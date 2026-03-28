@@ -1,0 +1,12 @@
+# Vercel deployment configuration
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "build",
+  "devCommand": "npm start",
+  "env": {
+    "REACT_APP_API_URL": {
+      "description": "Backend API URL for production",
+      "example": "https://your-backend-url.com"
+    }
+  }
+}

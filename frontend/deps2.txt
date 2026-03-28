@@ -1,0 +1,21 @@
+355:        initData[act.id][f.name] = f.type === "select" && f.options?.length ? f.options[0] : "";
+516:    if (files.length === 0) {
+520:    if (files.length === 1) {
+595:    return Object.values(sections).reduce((sum, arr) => sum + (arr || []).length, 0);
+609:        .filter(([, rows]) => (rows || []).length > 0)
+619:      .filter(([, rows]) => (rows || []).length > 0)
+621:        (rows || []).map((row, idx) => ({ 
+675:              {fileNames.map(fn => (
+768:                          {(flatSections || []).map(({ fileName, section, index, row }, tableIndex) => {
+797:                                <td title={fileName}>{fileName.length > 20 ? fileName.slice(0, 20) + "..." : fileName}</td>
+798:                                <td title={section}>{section.length > 25 ? section.slice(0, 25) + "..." : section}</td>
+801:                                <td title={title}>{title && title.length > 30 ? title.slice(0, 30) + "..." : title}</td>
+825:                      {(editingRow.values || []).map((val, ci) => (
+908:              {(ACTIVITY_TYPES || []).filter(a => (a.fields || []).length > 0).map(activity => (
+914:                    {(activity.fields || []).map(field => {
+922:                                {(field.options || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
+1038:                {(parsedExcelData.sections || []).length === 0 ? (
+1041:                   (parsedExcelData.sections || []).map((sec, sIdx) => (
+1044:                         {(sec.rows || []).map((row, rIdx) => (
+1045:                            <div key={rIdx} className="input-grid" style={{ marginBottom: "1.5rem", paddingBottom: "1.5rem", borderBottom: rIdx < (sec.rows || []).length -1 ? "1px solid var(--border-color)" : "none" }}>
+1046:                               {(sec.headers || []).map((hdr, cIdx) => (
