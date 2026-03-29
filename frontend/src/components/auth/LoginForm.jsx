@@ -32,7 +32,13 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
 
     setIsLoading(true);
     try {
-      const data = await login(email.trim(), password);
+      let loginId = email.trim();
+      // Allow logging in with ID by appending @admin.com if no '@' is present
+      if (!loginId.includes('@')) {
+        loginId = `${loginId}@admin.com`;
+      }
+      
+      const data = await login(loginId, password);
       // onAuthStateChange in useAuth will update loggedInUser automatically.
       // We call onSuccess with the raw Supabase auth data; App.js reads from loggedInUser.
       onSuccess(data);
