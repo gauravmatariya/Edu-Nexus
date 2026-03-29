@@ -555,8 +555,8 @@ app.post("/auth/signup", async (req, res) => {
     }
 
     // Role validation
-    if (!["admin", "faculty", "student"].includes(role)) {
-      return res.status(400).json({ success: false, message: "Role must be Admin, Faculty, or Student", field: "role" });
+    if (!["faculty", "student"].includes(role)) {
+      return res.status(400).json({ success: false, message: "Role must be Faculty or Student", field: "role" });
     }
 
     // ── Duplicate checks ───────────────────────────────────────────────────

@@ -1781,4 +1781,89 @@ body {
     align-items: center;
   }
 }
-
+ 
+ 
+
+/* =========================================
+   Manage Users Button (Admin)
+========================================= */
+.manage-users-btn {
+  /* Container & Typography */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0.6rem 1.4rem;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  
+  /* Structure & Look */
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  
+  /* Interactions & Animation */
+  transition: all 0.3s ease-in-out;
+  position: relative;
+  overflow: hidden;
+  z-index: 1;
+}
+
+/* Subtle inner highlight/ripple base */
+.manage-users-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.2) 0%, transparent 100%);
+  opacity: 0;
+  transition: opacity 0.3s ease-in-out;
+  z-index: -1;
+}
+
+/* Hover State */
+.manage-users-btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.5);
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+}
+
+.manage-users-btn:hover::after {
+  opacity: 1;
+}
+
+/* Icon Animation on Hover */
+.manage-users-btn .mu-icon {
+  display: inline-block;
+  font-size: 1.1rem;
+  transition: transform 0.3s ease-in-out, filter 0.3s ease-in-out;
+}
+
+.manage-users-btn:hover .mu-icon {
+  transform: translateY(-2px) scale(1.1);
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.4));
+}
+
+/* Active/Click State */
+.manage-users-btn:active {
+  transform: scale(0.96);
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.4);
+}
+
+/* Active Dashboard Tab State */
+.manage-users-btn.active {
+  background: linear-gradient(135deg, #4338ca 0%, #6d28d9 100%);
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.2);
+}
+
+/* Responsive padding adjustments */
+@media (max-width: 480px) {
+  .manage-users-btn {
+    padding: 0.5rem 1rem;
+    font-size: 0.85rem;
+    width: 100%;
+  }
+}

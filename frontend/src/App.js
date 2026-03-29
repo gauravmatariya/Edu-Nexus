@@ -846,10 +846,10 @@ function App() {
               {/* User Management Button for Admins */}
               {(loggedInUser?.role === "super_admin" || loggedInUser?.role === "admin") && (
                 <button 
-                  className={`btn small-btn glass ${currentView === "userManagement" ? "active" : ""}`}
+                  className={`btn manage-users-btn ${currentView === "userManagement" ? "active" : ""}`}
                   onClick={() => setCurrentView(currentView === "userManagement" ? "dashboard" : "userManagement")}
                 >
-                  👥 Manage Users
+                  <span className="mu-icon">👥</span> Manage Users
                 </button>
               )}
               {/* Logout */}
@@ -1631,7 +1631,7 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
   const [dateOfBirth,      setDateOfBirth]      = useState("");
   const [enrollmentNumber, setEnrollmentNumber] = useState("");
   const [password,         setPassword]         = useState("");
-  const [role,             setRole]             = useState("");
+  const [role,             setRole]             = useState("student");
   const [showPassword,     setShowPassword]     = useState(false);
 
   const [isLoading,   setIsLoading]   = useState(false);
@@ -1906,9 +1906,8 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
             <label>Select Your Role</label>
             <div className="role-selector">
               {[
-                { val: "admin",   icon: "🛡️", label: "Admin"   },
-                { val: "faculty", icon: "👩‍🏫", label: "Faculty" },
                 { val: "student", icon: "🎓", label: "Student"  },
+                { val: "faculty", icon: "👩‍🏫", label: "Faculty" },
               ].map(r => (
                 <button
                   key={r.val}
