@@ -27,8 +27,8 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
 async function setupSuperAdmin() {
   console.log("🚀 Setting up your Super Admin account on Supabase...");
 
-  const adminEmail    = "admin@example.com";
-  const adminPassword = "SuperAdmin@1234"; 
+  const adminEmail    = "9328780791@admin.com";
+  const adminPassword = "12081575";
 
   try {
     // 2. Create the user in auth.users via Admin API (bypasses email confirmation)
@@ -53,7 +53,7 @@ async function setupSuperAdmin() {
     // 3. Create their profile in public.profiles with role = 'super_admin'
     const { error: profileError } = await supabase.from('profiles').insert({
       id: userId,
-      username: "superadmin",
+      username: "9328780791",
       full_name: "Master Super Admin",
       display_name: "Super Admin",
       email: adminEmail,
