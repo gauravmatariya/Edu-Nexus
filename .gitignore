@@ -4,3 +4,4 @@ uploads/
 build/
 dist/
 *.log
+temp_restore/

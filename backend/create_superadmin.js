@@ -27,7 +27,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
 async function setupSuperAdmin() {
   console.log("🚀 Setting up your Super Admin account on Supabase...");
 
-  const adminEmail    = "9328780791@admin.com";
+  const adminEmail = "9328780791@admin.com";
   const adminPassword = "12081575";
 
   try {

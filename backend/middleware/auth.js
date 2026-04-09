@@ -15,15 +15,29 @@ const JWT_SECRET = process.env.JWT_SECRET || "AcademicPortal_SuperSecretKey_2026
  * Attaches decoded payload as req.user = { userId, username, role }.
  */
 const authenticateToken = (req, res, next) => {
+  console.log(`[Auth API] Request URL: ${req.originalUrl}`);
   const authHeader = req.headers["authorization"];
   const token      = authHeader && authHeader.split(" ")[1];
 
   if (!token) {
+    console.warn("[Auth API] Access denied. No token provided.");
     return res.status(401).json({ error: "Access denied. No token provided." });
   }
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.status(403).json({ error: "Invalid or expired token." });
+    if (err) {
+      console.error("[Auth API] Token verification failed:", err.message);
+      // Return 401 so the frontend axios interceptor triggers auto-logout
+      return res.status(401).json({ error: "Session expired. Please login again." });
+    }
+    
+    if (user.exp) {
+      const expDate = new Date(user.exp * 1000);
+      console.log(`[Auth API] Token valid for '${user.username}' (expires: ${expDate.toISOString()})`);
+    } else {
+      console.log(`[Auth API] Token valid for '${user.username}' (no expiry)`);
+    }
+    
     req.user = user;
     next();
   });
@@ -51,12 +65,24 @@ const authorizeRoles = (...allowedRoles) => {
 const authenticateDownload = (req, res, next) => {
   const token = req.query.token;
 
+  console.log(`[Auth Download] Request URL: ${req.originalUrl}`);
+
   if (!token) {
+    console.warn("[Auth Download] Access denied. No token provided.");
     return res.status(401).send("Access denied. No token provided.");
   }
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.status(403).send("Invalid token.");
+    if (err) {
+      console.error("[Auth Download] Token verification failed:", err.message);
+      return res.status(401).send("Session expired. Please login again.");
+    }
+    
+    if (user.exp) {
+      const expDate = new Date(user.exp * 1000);
+      console.log(`[Auth Download] Token valid for '${user.username}' (expires: ${expDate.toISOString()})`);
+    }
+
     req.user = user;
     next();
   });

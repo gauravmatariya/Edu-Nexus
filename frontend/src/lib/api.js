@@ -1,93 +1,73 @@
 /**
  * api.js — unified data layer for the Academic Data Portal.
  *
- * Auth and activity data now go through Supabase directly.
- * Google Drive/Sheets operations still go through the Node.js backend.
- *
- * Components import from here and never talk to Supabase or Axios directly.
+ * ALL operations go through the Node.js backend.
  */
 
 import axios from "axios";
-import {
-  fetchAllActivities,
-  insertActivityRows,
-  updateActivityRow,
-  deleteActivityRow,
-} from "../supabase/activities";
-
-// ---------------------------------------------------------------------------
-// Axios — ONLY used for Google Drive/Sheets operations & Excel export
-// (These still go through the Node.js backend)
-// ---------------------------------------------------------------------------
 
 const BACKEND_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 const backendApi = axios.create({ baseURL: BACKEND_URL });
 
-// Attach Supabase JWT to backend requests so the backend can verify identity
+// Attach JWT token from localStorage
 backendApi.interceptors.request.use((config) => {
-  // The Supabase session token is stored by the SDK in localStorage
-  const storageKey = Object.keys(localStorage).find((k) =>
-    k.startsWith("sb-") && k.endsWith("-auth-token")
-  );
-  if (storageKey) {
-    try {
-      const session = JSON.parse(localStorage.getItem(storageKey));
-      if (session?.access_token) {
-        config.headers.Authorization = `Bearer ${session.access_token}`;
-      }
-    } catch {
-      // ignore
-    }
-  }
+  const token = localStorage.getItem("auth_token");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
-// ---------------------------------------------------------------------------
-// Activity Records  →  Supabase
-// ---------------------------------------------------------------------------
+// Handle expired tokens globally by listening for 401 Unauthorized
+backendApi.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    console.log(error.response || error.message);
+    if (error.response && error.response.status === 401) {
+      console.warn("Session expired or invalid token. Automatically logging out.");
+      localStorage.removeItem("auth_token");
+      localStorage.removeItem("auth_role");
+      localStorage.removeItem("auth_username");
+      localStorage.removeItem("auth_displayName");
+      // This event is listened to by useAuth to update the UI state
+      window.dispatchEvent(new Event('auth_changed'));
+    }
+    return Promise.reject(error);
+  }
+);
 
-/** Fetch all stored activity data grouped by file name. */
-export const fetchActivities = async () => {
-  return fetchAllActivities();
-};
+// ── Activity Records ──────────────────────────────────────────────────────
 
-/**
- * Submit one or more activity sections in bulk.
- * @param {string} fileName
- * @param {Array}  parsedData - [{ section, rows }]
- */
-export const submitBulkActivity = async (fileName, parsedData) => {
-  const supabase = (await import("../supabase/client")).default;
-  const { data: { session } } = await supabase.auth.getSession();
-  const userId = session?.user?.id;
-  return insertActivityRows(fileName, parsedData, userId);
-};
+export const fetchActivities = () =>
+  backendApi.get("/activities").then((r) => r.data);
 
-/**
- * Update a single row in an activity section.
- */
-export const updateActivity = async (fileName, section, index, values) => {
-  // For Supabase we use the record UUID; fall back to positional for compatibility.
-  // The ExcelManager/StoredDataTable passes the record's id when available.
-  return updateActivityRow(index, values); // index here is the record UUID from Supabase
-};
+export const submitBulkActivity = (fileName, parsedData) =>
+  backendApi.post("/activity/bulk", { fileName, parsedData }).then((r) => r.data);
 
-/**
- * Delete a single row from an activity section.
- */
-export const deleteActivity = async (fileName, section, index) => {
-  return deleteActivityRow(index); // index here is the record UUID from Supabase
-};
+export const updateActivity = (fileName, section, index, values) =>
+  backendApi.put(`/activity/${encodeURIComponent(fileName)}/${encodeURIComponent(section)}/${index}`, { values }).then((r) => r.data);
 
-// ---------------------------------------------------------------------------
-// Excel Import (backend parses the file) / Export (backend generates xlsx)
-// ---------------------------------------------------------------------------
+export const deleteActivity = (fileName, section, index) =>
+  backendApi.delete(`/activity/${encodeURIComponent(fileName)}/${encodeURIComponent(section)}/${index}`).then((r) => r.data);
 
-/**
- * Parse an uploaded Excel file — still handled by Node.js backend
- * because it needs server-side XLSX processing.
- */
+// ── Central DB Records (New System) ───────────────────────────────────────
+
+export const fetchRecords = () =>
+  backendApi.get("/api/records").then((r) => r.data);
+
+export const fetchDataByModule = (moduleName) =>
+  backendApi.get(`/data?moduleName=${encodeURIComponent(moduleName)}`).then((r) => r.data);
+
+export const createRecord = (data) =>
+  backendApi.post("/api/records", data).then((r) => r.data);
+
+export const updateRecord = (id, data) =>
+  backendApi.put(`/api/records/${id}`, data).then((r) => r.data);
+
+export const deleteRecord = (id) =>
+  backendApi.delete(`/api/records/${id}`).then((r) => r.data);
+
+// ── Excel Import / Export ─────────────────────────────────────────────────
+
 export const importExcel = (file) => {
   const fd = new FormData();
   fd.append("excelFile", file);
@@ -96,30 +76,13 @@ export const importExcel = (file) => {
     .then((r) => r.data);
 };
 
-/**
- * Open the activity export URL — backend streams the generated Excel file.
- * Token is appended to query so the backend can authenticate the download.
- */
 export const exportActivities = (fileName) => {
-  const storageKey = Object.keys(localStorage).find(
-    (k) => k.startsWith("sb-") && k.endsWith("-auth-token")
-  );
-  let token = "";
-  if (storageKey) {
-    try {
-      const session = JSON.parse(localStorage.getItem(storageKey));
-      token = session?.access_token || "";
-    } catch {
-      // ignore
-    }
-  }
+  const token = localStorage.getItem("auth_token") || "";
   const url = `${BACKEND_URL}/export/activities?fileName=${encodeURIComponent(fileName)}&token=${token}`;
   window.open(url, "_blank");
 };
 
-// ---------------------------------------------------------------------------
-// Google Drive status — backend only
-// ---------------------------------------------------------------------------
+// ── Google Drive ──────────────────────────────────────────────────────────
 
 export const checkDriveStatus = () =>
   backendApi.get("/auth/google/status").then((r) => r.data);
@@ -127,35 +90,77 @@ export const checkDriveStatus = () =>
 export const getDriveUserProfile = () =>
   backendApi.get("/auth/user").then((r) => r.data);
 
-// ---------------------------------------------------------------------------
-// User Management — Supabase profiles table (admin only)
-// ---------------------------------------------------------------------------
+// ── User Management ─────────────────────────────────────────────────────
 
-export const fetchUsers = async () => {
-  const { data, error } = await import("../supabase/client").then((m) =>
-    m.default.from("profiles").select("*").order("created_at", { ascending: false })
-  );
-  if (error) throw error;
-  return data || [];
-};
+export const fetchUsers = (page = 1, limit = 50) =>
+  backendApi.get("/api/users", { params: { page, limit } }).then((r) => r.data);
 
-export const deleteUser = async (id) => {
-  // Deletes from profiles table; auth.users cascade handled by Supabase
-  const supabase = (await import("../supabase/client")).default;
-  const { error } = await supabase.from("profiles").delete().eq("id", id);
-  if (error) throw error;
-  return { message: "User deleted" };
-};
-
-export const updateUserRole = async (id, role) => {
-  const supabase = (await import("../supabase/client")).default;
-  const { error } = await supabase.from("profiles").update({ role }).eq("id", id);
-  if (error) throw error;
-  return { message: "Role updated" };
-};
-
-// createUser is still handled through backend (backend uses Admin SDK)
 export const createUser = (userData) =>
   backendApi.post("/api/users", userData).then((r) => r.data);
+
+export const deleteUser = (id) =>
+  backendApi.delete(`/api/users/${id}`).then((r) => r.data);
+
+export const updateUserRole = (id, role) =>
+  backendApi.patch(`/api/users/${id}/role`, { role }).then((r) => r.data);
+
+// ── Profile (Self-Service) ──────────────────────────────────────────────
+
+export const fetchMyProfile = () =>
+  backendApi.get("/api/users/me").then((r) => r.data);
+
+export const updateMyProfile = (data) =>
+  backendApi.put("/api/users/me", data).then((r) => r.data);
+
+export const changeMyPassword = (oldPassword, newPassword) =>
+  backendApi.put("/api/users/me/password", { oldPassword, newPassword }).then((r) => r.data);
+
+export const deactivateMyAccount = () =>
+  backendApi.put("/api/users/me/deactivate").then((r) => r.data);
+
+// ── Modules ─────────────────────────────────────────────────────────────
+
+export const fetchModules = () =>
+  backendApi.get("/api/modules").then((r) => r.data);
+
+export const createModule = (data) =>
+  backendApi.post("/api/modules", data).then((r) => r.data);
+
+export const updateModule = (id, data) =>
+  backendApi.put(`/api/modules/${id}`, data).then((r) => r.data);
+
+export const deleteModule = (id) =>
+  backendApi.delete(`/api/modules/${id}`).then((r) => r.data);
+
+export const updateModuleRoleAccess = (id, role_access) =>
+  backendApi.put(`/api/modules/${id}/role-access`, { role_access }).then((r) => r.data);
+
+// ── AI Excel Manager — Imported Files ──────────────────────────────────────
+
+export const uploadImportedFile = (file) => {
+  const fd = new FormData();
+  fd.append("file", file);
+  return backendApi
+    .post("/api/imported-files/upload", fd, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 120000, // 2 min timeout for large files
+    })
+    .then((r) => r.data);
+};
+
+export const fetchImportedFiles = (page = 1, limit = 20) =>
+  backendApi.get("/api/imported-files", { params: { page, limit } }).then((r) => r.data);
+
+export const fetchImportedFileById = (id, dataPage = 1, dataLimit = 50) =>
+  backendApi.get(`/api/imported-files/${id}`, { params: { dataPage, dataLimit } }).then((r) => r.data);
+
+export const deleteImportedFile = (id) =>
+  backendApi.delete(`/api/imported-files/${id}`).then((r) => r.data);
+
+export const exportImportedFile = (id, format = "xlsx") => {
+  const token = localStorage.getItem("auth_token") || "";
+  const url = `${BACKEND_URL}/api/imported-files/${id}/export?format=${format}&token=${token}`;
+  window.open(url, "_blank");
+};
 
 export default backendApi;

@@ -1,73 +1,43 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const getHeaders = () => {
+  const token = localStorage.getItem("auth_token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
 
-// --- SVG Icons ---
-function DashboardIcon() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" />
-      <rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" />
-    </svg>
-  );
-}
+function DashboardIcon() { return (<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>); }
+function DatabaseIcon() { return (<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>); }
+function StudentIcon() { return (<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 2 2 3 6 3s6-1 6-3v-5"/></svg>); }
 
-function DatabaseIcon() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
-      <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
-    </svg>
-  );
-}
-
-function StudentIcon() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M22 10v6M2 10l10-5 10 5-10 5z" /><path d="M6 12v5c0 2 2 3 6 3s6-1 6-3v-5" />
-    </svg>
-  );
-}
-
-function FacultyDashboard() {
+function FacultyDashboard({ setCurrentView }) {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(null);
-  const navigate = useNavigate();
 
   useEffect(() => {
     (async () => {
       try {
         const [statsRes, profileRes] = await Promise.all([
-          axios.get(`${API_BASE_URL}/api/dashboard/stats`),
-          axios.get(`${API_BASE_URL}/api/users/me`)
+          axios.get(`${API}/api/dashboard/stats`, { headers: getHeaders() }),
+          axios.get(`${API}/api/users/me`, { headers: getHeaders() }),
         ]);
         setStats(statsRes.data);
         setProfile(profileRes.data);
       } catch (err) {
         console.error("Dashboard load error:", err);
-      } finally {
-        setLoading(false);
-      }
+        setStats({ myRecords: 0, mySections: 0, myStudents: 0, totalAvailableSections: 0 });
+      } finally { setLoading(false); }
     })();
   }, []);
 
-  if (loading) {
-    return (
-      <div className="dashboard-loading">
-        <span className="spinner" /> 
-        <p>Loading Faculty Workspace...</p>
-      </div>
-    );
-  }
+  if (loading) return (<div className="dashboard-loading"><span className="spinner" /><p>Loading Faculty Workspace...</p></div>);
 
   const cards = [
     { icon: <DashboardIcon />, label: "Total Submissions", value: stats?.myRecords ?? 0, color: "indigo" },
     { icon: <DatabaseIcon />, label: "Active Sections", value: stats?.mySections ?? 0, color: "cyan" },
     { icon: <StudentIcon />, label: "Enrolled Students", value: stats?.myStudents ?? 0, color: "blue" },
-    { icon: <DatabaseIcon />, label: "Global Sections", value: stats?.totalAvailableSections ?? 0, color: "purple" },
   ];
 
   return (
@@ -77,7 +47,6 @@ function FacultyDashboard() {
         <p>Manage your academic records and student performance data.</p>
       </div>
 
-      {/* Profile Header Card */}
       {profile && (
         <div className="profile-hero-card">
           <div className="profile-hero-avatar">
@@ -89,14 +58,11 @@ function FacultyDashboard() {
             <span className="role-badge faculty">Faculty</span>
           </div>
           <div className="profile-hero-actions">
-             <button className="btn primary-btn small-btn" onClick={() => navigate("/faculty/data")}>
-                Maintain Records
-             </button>
+            <button className="btn primary-btn small-btn" onClick={() => setCurrentView("excelManager")}>Manage Records</button>
           </div>
         </div>
       )}
 
-      {/* Stats Grid */}
       <div className="stats-grid">
         {cards.map((card, i) => (
           <div key={i} className={`stat-card accent-${card.color}`}>
@@ -113,7 +79,7 @@ function FacultyDashboard() {
       <div className="dashboard-actions-section">
         <h3 className="section-title">Quick Operations</h3>
         <div className="dashboard-action-grid">
-          <button className="dashboard-action-card" onClick={() => navigate("/faculty/data")}>
+          <button className="dashboard-action-card" onClick={() => setCurrentView("excelManager")}>
             <div className="action-card-icon"><DatabaseIcon /></div>
             <div className="action-card-info">
               <h4>Manage Activity Data</h4>

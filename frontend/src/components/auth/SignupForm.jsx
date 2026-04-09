@@ -67,7 +67,10 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
           ? "Required for students"
           : "";
       case "password":
-        return !value ? "Password is required" : "";
+        if (!value) return "Password is required";
+        if (value.length < 8) return "Password must be at least 8 characters";
+        if (!/[A-Za-z]/.test(value) || !/[0-9]/.test(value)) return "Password must contain both letters and numbers";
+        return "";
       case "role":
         return !value ? "Please select a role" : "";
       default:
@@ -375,7 +378,7 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
             Already have an account?&nbsp;
             <button
               type="button"
-              className="login-cred-chip"
+              className="login-action-link"
               onClick={onSwitchToLogin}
             >
               Sign In

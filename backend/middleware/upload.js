@@ -18,6 +18,11 @@ const ALLOWED_MIME_TYPES = new Set([
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "text/csv",
+  "application/csv",
+  "application/json",
+  "text/tab-separated-values",
+  "application/octet-stream",
 ]);
 
 const upload = multer({

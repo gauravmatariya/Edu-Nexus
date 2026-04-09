@@ -1,12 +1,10 @@
 import { useState, useEffect } from "react";
-import supabase from "../supabase/client";
-import { getProfile, signIn, signUp, signOut } from "../supabase/auth";
+import axios from "axios";
 
 /**
- * useAuth — manages authentication state using Supabase Auth.
+ * useAuth — manages authentication state locally using JWT tokens.
  *
- * Session is persisted automatically by the Supabase SDK.
- * On every page load, onAuthStateChange fires and restores the session.
+ * Session is persisted in localStorage.
  *
  * Returns:
  *  isLoggedIn     - boolean
@@ -18,92 +16,98 @@ import { getProfile, signIn, signUp, signOut } from "../supabase/auth";
 function useAuth() {
   const [isLoggedIn,   setIsLoggedIn]   = useState(false);
   const [loggedInUser, setLoggedInUser] = useState(null);
-  const [loading,      setLoading]      = useState(true); // true until session resolves
+  const [loading,      setLoading]      = useState(true);
 
-  // ---------------------------------------------------------------------------
-  // Restore session on page load / listen for auth state changes
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    // Get the current session immediately on mount
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        _hydrateUser(session.user);
-      } else {
-        setLoading(false);
-      }
-    });
+  // Restore session
+  const checkAuth = () => {
+    const token = localStorage.getItem("auth_token");
+    const userRole = localStorage.getItem("auth_role");
+    const username = localStorage.getItem("auth_username");
+    const displayName = localStorage.getItem("auth_displayName");
 
-    // Subscribe to future changes (login, logout, token refresh)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        if (session?.user) {
-          _hydrateUser(session.user);
-        } else {
-          setIsLoggedIn(false);
-          setLoggedInUser(null);
-          setLoading(false);
-        }
-      }
-    );
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  /**
-   * Fetch the profile row from `public.profiles` and set React state.
-   * @param {object} authUser - Supabase auth user object
-   */
-  const _hydrateUser = async (authUser) => {
-    try {
-      const profile = await getProfile(authUser.id);
-      const user = {
-        id:          authUser.id,
-        email:       authUser.email,
-        role:        profile.role,
-        username:    profile.username,
-        displayName: profile.display_name || profile.full_name || profile.username,
-      };
-      setLoggedInUser(user);
-      setIsLoggedIn(true);
-    } catch (err) {
-      console.warn("Could not fetch profile:", err.message);
-      // Still mark as logged in with basic info even if profile fetch fails
+    if (token && username) {
       setLoggedInUser({
-        id:          authUser.id,
-        email:       authUser.email,
-        role:        "student",
-        username:    authUser.email,
-        displayName: authUser.email,
+        username,
+        role: userRole,
+        displayName: displayName || username,
+        email: username
       });
       setIsLoggedIn(true);
-    } finally {
-      setLoading(false);
+    } else {
+      setIsLoggedIn(false);
+      setLoggedInUser(null);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    checkAuth();
+    window.addEventListener('auth_changed', checkAuth);
+    return () => window.removeEventListener('auth_changed', checkAuth);
+  }, []);
+
+  const login = async (email, password) => {
+    try {
+      // Backend handles plain username and email seamlessly
+      const res = await axios.post("http://localhost:5000/api/login", { username: email, password }, { timeout: 5000 });
+      const { token, role, username, displayName } = res.data;
+      
+      localStorage.setItem("auth_token", token);
+      localStorage.setItem("auth_role", role);
+      localStorage.setItem("auth_username", username);
+      localStorage.setItem("auth_displayName", displayName || username);
+
+      const user = { username, role, displayName: displayName || username, email: username };
+      setLoggedInUser(user);
+      setIsLoggedIn(true);
+      
+      // Dispatch event to sync state across the app
+      window.dispatchEvent(new Event('auth_changed'));
+      
+      return user;
+    } catch (err) {
+      if (!err.response) {
+        throw new Error("Server not reachable");
+      }
+      throw new Error("Invalid credentials");
     }
   };
 
-  // ---------------------------------------------------------------------------
-  // Login — email + password via Supabase Auth
-  // ---------------------------------------------------------------------------
-  const login = async (email, password) => {
-    const data = await signIn(email, password); // { user, session }
-    // _hydrateUser will be called automatically by onAuthStateChange
-    return data;
-  };
-
-  // ---------------------------------------------------------------------------
-  // Signup — creates auth user + inserts profile row
-  // ---------------------------------------------------------------------------
   const signup = async (payload) => {
-    const data = await signUp(payload); // { user, session, profile }
-    return data;
+    try {
+      const res = await axios.post("http://localhost:5000/api/signup", payload, { timeout: 5000 });
+      const { token, role, username, displayName } = res.data;
+
+      localStorage.setItem("auth_token", token);
+      localStorage.setItem("auth_role", role);
+      localStorage.setItem("auth_username", username);
+      localStorage.setItem("auth_displayName", displayName || payload.fullName);
+
+      const user = { username, role, displayName: displayName || payload.fullName, email: payload.email };
+      setLoggedInUser(user);
+      setIsLoggedIn(true);
+      
+      // Dispatch event to sync state across the app
+      window.dispatchEvent(new Event('auth_changed'));
+      
+      return user;
+    } catch (err) {
+      if (!err.response) {
+        throw new Error("Server not reachable");
+      }
+      throw new Error(err.response?.data?.message || err.response?.data?.error || "Signup failed");
+    }
   };
 
-  // ---------------------------------------------------------------------------
-  // Logout
-  // ---------------------------------------------------------------------------
-  const logout = async () => {
-    await signOut();
-    // onAuthStateChange will clear state automatically
+  const logout = () => {
+    localStorage.removeItem("auth_token");
+    localStorage.removeItem("auth_role");
+    localStorage.removeItem("auth_username");
+    localStorage.removeItem("auth_displayName");
+    
+    setIsLoggedIn(false);
+    setLoggedInUser(null);
+    window.dispatchEvent(new Event('auth_changed'));
   };
 
   return { isLoggedIn, loggedInUser, login, signup, logout, loading };

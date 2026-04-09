@@ -4,27 +4,20 @@
  * Responsibilities:
  *  1. Auth gate — render LoginPage if the user is not logged in.
  *  2. Google Drive status check on mount.
- *  3. Top-level view routing (excelManager | addData | userManagement).
+ *  3. Sidebar + TopNavbar layout with role-based view routing.
  *  4. Fetch and own the storedData state (passed down as props).
- *
- * All heavy UI lives in the component files under src/components/.
  */
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, Suspense } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import "./App.css";
 
 // Layout
-import AppHeader from "./components/layout/AppHeader";
+import Sidebar from "./components/Sidebar";
+import TopNavbar from "./components/TopNavbar";
 
 // Auth
 import LoginPage from "./components/auth/LoginPage";
-
-// Dashboard
-import ExcelManager from "./components/dashboard/ExcelManager";
-import AddDataForm  from "./components/dashboard/AddDataForm";
-
-// Admin
-import UserManagement from "./components/admin/UserManagement";
 
 // Common
 import Toast from "./components/common/Toast";
@@ -41,32 +34,80 @@ import {
   getDriveUserProfile,
 } from "./lib/api";
 
-// ─────────────────────────────────────────────────────────────────────────────
+// Dashboard (Lazy loaded)
+const ExcelManager    = React.lazy(() => import("./components/dashboard/ExcelManager"));
+const AIExcelManager  = React.lazy(() => import("./components/dashboard/AIExcelManager"));
+const AddDataForm     = React.lazy(() => import("./components/dashboard/AddDataForm"));
+const ModuleManager   = React.lazy(() => import("./components/dashboard/ModuleManager"));
+const UserProfile     = React.lazy(() => import("./components/dashboard/UserProfile"));
+
+// Dashboards (Role-based, Lazy loaded)
+const AdminDashboard = React.lazy(() => import("./pages/admin/AdminDashboard"));
+const FacultyDashboard = React.lazy(() => import("./pages/faculty/FacultyDashboard"));
+const StudentDashboard = React.lazy(() => import("./pages/student/StudentDashboard"));
+
+// Role Logic Views (Lazy loaded)
+const FacultyData = React.lazy(() => import("./pages/faculty/FacultyData"));
+const StudentRecords = React.lazy(() => import("./pages/student/StudentRecords"));
+
+// Admin (Lazy loaded)
+const UserManagement = React.lazy(() => import("./components/admin/UserManagement"));
+
+
+function getDefaultView(role) {
+  if (role === "super_admin" || role === "admin") return "adminDashboard";
+  if (role === "faculty") return "facultyDashboard";
+  if (role === "student") return "studentDashboard";
+  return "excelManager";
+}
+
+// ── Role → allowed views ───────────────────────────────────────────────────
+const ALLOWED_VIEWS = {
+  super_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
+  admin:       ["adminDashboard", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
+  faculty:     ["facultyDashboard", "facultyData", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
+  student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile"],
+};
 
 function App() {
   const { isLoggedIn, loggedInUser, login, signup, logout, loading } = useAuth();
   const { toast, showToast } = useToast();
 
-  // ── View routing ────────────────────────────────────────────────────────────
-  // Possible values: "excelManager" | "addData" | "userManagement"
-  const [currentView, setCurrentView] = useState("excelManager");
+  // ── View routing ────────────────────────────────────────────────────────
+  const [currentView, setCurrentView] = useState("adminDashboard");
 
-  // ── Stored activity data ─────────────────────────────────────────────────
+  // ── Stored activity data ────────────────────────────────────────────────
   const [storedData, setStoredData] = useState({});
 
-  // ── File name for the current working export file ────────────────────────
+  // ── File name for exporting ────────────────────────────────────────────
   const [activeFileName,      setActiveFileName]      = useState("");
   const [showFileNamePrompt,  setShowFileNamePrompt]  = useState(false);
   const [newFileName,         setNewFileName]         = useState("");
 
-  // ── Google Drive ──────────────────────────────────────────────────────────
+  // ── Google Drive ──────────────────────────────────────────────────────
   const [isDriveConnected, setIsDriveConnected] = useState(false);
   const [driveUserName,    setDriveUserName]    = useState(null);
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // Data fetching
-  // ─────────────────────────────────────────────────────────────────────────
+  // ── Set default view when user logs in ────────────────────────────────
+  useEffect(() => {
+    if (isLoggedIn && loggedInUser?.role) {
+      setCurrentView(getDefaultView(loggedInUser.role));
+    }
+  }, [isLoggedIn, loggedInUser?.role]);
 
+  // ── Protected view enforcement ────────────────────────────────────────
+  const safeSetCurrentView = useCallback((view) => {
+    const role = loggedInUser?.role;
+    const allowed = ALLOWED_VIEWS[role] || [];
+    if (allowed.includes(view)) {
+      setCurrentView(view);
+    } else {
+      // Redirect to default dashboard if unauthorized
+      setCurrentView(getDefaultView(role));
+    }
+  }, [loggedInUser?.role]);
+
+  // ── Data fetching ─────────────────────────────────────────────────────
   const loadActivities = useCallback(async () => {
     try {
       const data = await fetchActivities();
@@ -96,17 +137,12 @@ function App() {
     }
   }, [isLoggedIn, checkDrive, loadActivities]);
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // Auth gate
-  // ─────────────────────────────────────────────────────────────────────────
-
-  // Show a full-screen spinner while Supabase resolves the session.
-  // Without this, there's a brief flash of the LoginPage on every page refresh.
+  // ── Auth gate ─────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", flexDirection: "column", gap: "1rem", background: "var(--bg-primary, #0f172a)" }}>
-        <span className="login-spinner" style={{ width: 40, height: 40, borderWidth: 4 }} />
-        <p style={{ color: "var(--text-muted, #94a3b8)", fontFamily: "Inter, sans-serif" }}>Loading…</p>
+      <div style={{ display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",flexDirection:"column",gap:"1rem",background:"#0f172a" }}>
+        <span className="spinner" style={{ width:40,height:40,borderWidth:4 }} />
+        <p style={{ color:"#94a3b8",fontFamily:"Inter,sans-serif" }}>Loading…</p>
       </div>
     );
   }
@@ -115,18 +151,21 @@ function App() {
     return (
       <LoginPage
         onLoginSuccess={(user) => {
-          // onAuthStateChange in useAuth sets loggedInUser automatically.
-          // We just handle post-login routing here.
-          setCurrentView("excelManager");
+          if (user.role === "super_admin" || user.role === "admin") {
+            setCurrentView("adminDashboard");
+          } else if (user.role === "faculty") {
+            setCurrentView("facultyDashboard");
+          } else if (user.role === "student") {
+            setCurrentView("studentDashboard");
+          } else {
+            setCurrentView("excelManager");
+          }
         }}
       />
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // Handlers
-  // ─────────────────────────────────────────────────────────────────────────
-
+  // ── Handlers ──────────────────────────────────────────────────────────
   const openAddDataFlow = () => {
     setNewFileName("");
     setShowFileNamePrompt(true);
@@ -136,122 +175,178 @@ function App() {
     if (!newFileName.trim()) return;
     setActiveFileName(newFileName.trim());
     setShowFileNamePrompt(false);
-    setCurrentView("addData");
+    safeSetCurrentView("addData");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleConnectDrive = () => {
-    const apiBase =
-      process.env.REACT_APP_API_URL || "http://localhost:5000";
-    window.location.href = `${apiBase}/auth/google`;
+  // ── Get the back-navigation target for sub-views ──────────────────────
+  const getDashboardView = () => {
+    const r = loggedInUser?.role;
+    if (r === "super_admin" || r === "admin") return "adminDashboard";
+    if (r === "faculty") return "facultyDashboard";
+    return "studentDashboard";
   };
 
-  const handleManageUsers = () => {
-    setCurrentView((prev) =>
-      prev === "userManagement" ? "excelManager" : "userManagement"
-    );
-  };
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Render
-  // ─────────────────────────────────────────────────────────────────────────
-
+  // ── Render ────────────────────────────────────────────────────────────
   return (
-    <div className="layout">
+    <div className="app-layout">
 
-      {/* ── File Name Prompt Modal ─────────────────────────────────────── */}
-      {showFileNamePrompt && (
-        <Modal onClose={() => setShowFileNamePrompt(false)}>
-          <h3>Enter Excel File Name</h3>
-          <p>This name will be used for the exported Excel file.</p>
-          <input
-            className="modal-input"
-            type="text"
-            placeholder="e.g. Faculty_Activity_Report_2026"
-            value={newFileName}
-            onChange={(e) => setNewFileName(e.target.value)}
-            autoFocus
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && newFileName.trim()) confirmFileName();
-            }}
-          />
-          <div className="modal-actions">
-            <button
-              className="btn small-btn cancel-btn"
-              onClick={() => setShowFileNamePrompt(false)}
-            >
-              Cancel
-            </button>
-            <button
-              className="btn primary-btn small-btn"
-              onClick={confirmFileName}
-              disabled={!newFileName.trim()}
-            >
-              Continue
-            </button>
-          </div>
-        </Modal>
-      )}
-
-      {/* ── App Header ──────────────────────────────────────────────────── */}
-      <AppHeader
-        loggedInUser={loggedInUser}
-        isDriveConnected={isDriveConnected}
-        driveUserName={driveUserName}
+      {/* ── Sidebar ──────────────────────────────────────────────── */}
+      <Sidebar
+        role={loggedInUser?.role}
         currentView={currentView}
+        setCurrentView={safeSetCurrentView}
         onLogout={logout}
-        onManageUsers={handleManageUsers}
-        onConnectDrive={handleConnectDrive}
       />
 
-      {/* ── Main Content ────────────────────────────────────────────────── */}
-      <main className="main-content">
+      {/* ── Main Area ────────────────────────────────────────────── */}
+      <div className="app-main">
+        <TopNavbar
+          user={loggedInUser}
+          isDriveConnected={isDriveConnected}
+          driveUserName={driveUserName}
+          currentView={currentView}
+          onNavigate={safeSetCurrentView}
+          onLogout={logout}
+        />
 
-        {/* Excel Manager (default view) */}
-        {currentView === "excelManager" && (
-          <ExcelManager
-            storedData={storedData}
-            activeFileName={activeFileName}
-            setActiveFileName={setActiveFileName}
-            onOpenAddData={openAddDataFlow}
-            onRefresh={loadActivities}
-            showToast={showToast}
-          />
-        )}
-
-        {/* Add Data — bulk form */}
-        {currentView === "addData" && (
-          <AddDataForm
-            activeFileName={activeFileName}
-            onBack={() => setCurrentView("excelManager")}
-            onRefresh={loadActivities}
-            showToast={showToast}
-          />
-        )}
-
-        {/* User Management (Admin/Super Admin only) */}
-        {currentView === "userManagement" && (
-          <div className="dashboard-view animate-fade-in">
-            <div className="form-header-bar">
-              <button
-                type="button"
-                className="btn icon-btn"
-                onClick={() => setCurrentView("excelManager")}
-              >
-                ← Back to Dashboard
-              </button>
-              <h2>👥 User Management</h2>
-              <div style={{ width: 44 }} />
+        {/* ── File Name Prompt Modal ────────────────────────────── */}
+        {showFileNamePrompt && (
+          <Modal onClose={() => setShowFileNamePrompt(false)}>
+            <h3>Enter Excel File Name</h3>
+            <p>This name will be used for the exported Excel file.</p>
+            <input
+              className="modal-input"
+              type="text"
+              placeholder="e.g. Faculty_Activity_Report_2026"
+              value={newFileName}
+              onChange={(e) => setNewFileName(e.target.value)}
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && newFileName.trim()) confirmFileName();
+              }}
+            />
+            <div className="modal-actions">
+              <button className="btn small-btn cancel-btn" onClick={() => setShowFileNamePrompt(false)}>Cancel</button>
+              <button className="btn primary-btn small-btn" onClick={confirmFileName} disabled={!newFileName.trim()}>Continue</button>
             </div>
-            <UserManagement currentUser={loggedInUser} />
-          </div>
+          </Modal>
         )}
 
-      </main>
+        <main className="main-content">
+          <Suspense fallback={
+            <div style={{ display:"flex",alignItems:"center",justifyContent:"center",height:"100%",padding:"4rem 0" }}>
+              <span className="spinner" style={{ width:30,height:30,borderWidth:3 }} />
+            </div>
+          }>
+            <AnimatePresence mode="wait">
+              {/* ── Role-Based Dashboards ── */}
+              {currentView === "adminDashboard" && (
+                <motion.div key="adminDashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                  <AdminDashboard setCurrentView={safeSetCurrentView} />
+                </motion.div>
+              )}
+              {currentView === "facultyDashboard" && (
+                <motion.div key="facultyDashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                  <FacultyDashboard setCurrentView={safeSetCurrentView} />
+                </motion.div>
+              )}
+              {currentView === "studentDashboard" && (
+                <motion.div key="studentDashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                  <StudentDashboard setCurrentView={safeSetCurrentView} />
+                </motion.div>
+              )}
 
-      {/* ── Global Toast ────────────────────────────────────────────────── */}
+              {/* ── Student Records ── */}
+              {currentView === "studentRecords" && (
+                <motion.div key="studentRecords" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                  <div className="form-header-bar">
+                    <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView("studentDashboard")}>← Back</button>
+                    <h2>📚 Student Records</h2>
+                    <div style={{ width: 44 }} />
+                  </div>
+                  <StudentRecords />
+                </motion.div>
+              )}
+
+              {/* ── Faculty Data ── */}
+              {currentView === "facultyData" && (
+                <motion.div key="facultyData" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                  <div className="form-header-bar">
+                    <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView("facultyDashboard")}>← Back</button>
+                    <h2>📋 Faculty Records</h2>
+                    <div style={{ width: 44 }} />
+                  </div>
+                  <FacultyData renderExcelManager={() => (
+                    <ExcelManager storedData={storedData} activeFileName={activeFileName} setActiveFileName={setActiveFileName} onOpenAddData={openAddDataFlow} onRefresh={loadActivities} showToast={showToast} />
+                  )} />
+                </motion.div>
+              )}
+
+              {/* ── Excel Manager ── */}
+              {currentView === "excelManager" && (
+                <motion.div key="excelManager" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                  <div className="form-header-bar">
+                    <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView(getDashboardView())}>← Dashboard</button>
+                    <h2>🗄️ Data Manager</h2>
+                    <div style={{ width: 44 }} />
+                  </div>
+                  <ExcelManager storedData={storedData} activeFileName={activeFileName} setActiveFileName={setActiveFileName} onOpenAddData={openAddDataFlow} onRefresh={loadActivities} showToast={showToast} />
+                </motion.div>
+              )}
+
+              {/* ── Add Data ── */}
+              {currentView === "addData" && (
+                <motion.div key="addData" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                  <AddDataForm activeFileName={activeFileName} onBack={() => safeSetCurrentView("excelManager")} onRefresh={loadActivities} showToast={showToast} />
+                </motion.div>
+              )}
+
+              {/* ── Module Manager (Add New Form) ── */}
+              {currentView === "moduleManager" && (
+                <motion.div key="moduleManager" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                  <ModuleManager showToast={showToast} onRefresh={loadActivities} onNavigate={setCurrentView} />
+                </motion.div>
+              )}
+
+
+              {/* ── AI Data Manager ── */}
+              {currentView === "aiExcelManager" && (
+                <motion.div key="aiExcelManager" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                  <div className="form-header-bar">
+                    <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView(getDashboardView())}>← Dashboard</button>
+                    <h2>🤖 AI Data Manager</h2>
+                    <div style={{ width: 44 }} />
+                  </div>
+                  <AIExcelManager showToast={showToast} />
+                </motion.div>
+              )}
+
+              {/* ── User Management (Super Admin only) ── */}
+              {currentView === "userManagement" && (
+                <motion.div key="userManagement" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                  <div className="form-header-bar">
+                    <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView("adminDashboard")}>← Dashboard</button>
+                    <h2>👥 User Management</h2>
+                    <div style={{ width: 44 }} />
+                  </div>
+                  <UserManagement currentUser={loggedInUser} />
+                </motion.div>
+              )}
+
+              {/* ── User Profile ── */}
+              {currentView === "userProfile" && (
+                <motion.div key="userProfile" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                  <UserProfile showToast={showToast} onLogout={logout} onBack={() => safeSetCurrentView(getDashboardView())} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </Suspense>
+        </main>
+      </div>
+
+      {/* ── Toast ────────────────────────────────────────────────── */}
       <Toast message={toast.message} type={toast.type} />
-
     </div>
   );
 }

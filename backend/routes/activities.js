@@ -84,7 +84,7 @@ router.get(
 // ---------------------------------------------------------------------------
 // POST /activity/bulk — bulk save (from ExcelManager or ImportExcel review)
 // ---------------------------------------------------------------------------
-router.post("/activity/bulk", authenticateToken, (req, res) => {
+router.post("/activity/bulk", authenticateToken, async (req, res) => {
   try {
     let { fileName, parsedData } = req.body;
     fileName = scopedFileName(req, fileName);
@@ -92,6 +92,25 @@ router.post("/activity/bulk", authenticateToken, (req, res) => {
     if (!fileName?.trim() || !parsedData) {
       return res.status(400).json({ error: "Missing fileName or parsedData" });
     }
+
+    // ── Role-based section access guard ──────────────────────────────────
+    const { role } = req.user;
+    if (role !== "super_admin" && role !== "admin") {
+      const { Module } = require("../models/Module");
+      const allModules = await Module.find({});
+      const sectionToModule = {};
+      allModules.forEach(m => { sectionToModule[m.sheetSection] = m; });
+
+      for (const { section } of parsedData) {
+        const mod = sectionToModule[section];
+        if (mod && !mod.role_access.includes(role)) {
+          return res.status(403).json({
+            error: `Access denied: your role (${role}) cannot submit to "${section}".`,
+          });
+        }
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────
 
     if (!activityStore[fileName]) activityStore[fileName] = {};
 

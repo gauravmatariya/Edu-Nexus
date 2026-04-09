@@ -20,6 +20,7 @@ export const ACTIVITY_TYPES = [
     icon: "💰",
     title: "Research Grant",
     sheetSection: "Research Grant",
+    role_access: ["faculty"],
     fields: [
       { name: "fundingAgency",       label: "Funding Agency",                                          type: "text",     required: true  },
       { name: "schemeName",          label: "Name of the Scheme",                                      type: "text",     required: true  },
@@ -38,13 +39,14 @@ export const ACTIVITY_TYPES = [
     icon: "🎤",
     title: "Conference Participation by Faculty / Students",
     sheetSection: "Conference Participation by Faculty / Students",
+    role_access: ["faculty", "student"],
     fields: [
       { name: "authors",           label: "Name of the author / Co-author",  type: "text",   required: true },
       { name: "paperTitle",        label: "Title of the paper",              type: "text",   required: true },
       { name: "conferenceDetails", label: "Conference Details",              type: "text",   required: true },
       { name: "level",             label: "National / International",        type: "select", options: ["National", "International"] },
       { name: "organizers",        label: "Organizers Details",              type: "text",   required: true },
-      { name: "conferenceDates",   label: "Dates of the conference",         type: "text",   required: true },
+      { name: "conferenceDates",   label: "Dates of the conference",         type: "date",   required: true },
       { name: "venue",             label: "Venue",                           type: "text",   required: true },
     ],
   },
@@ -54,6 +56,7 @@ export const ACTIVITY_TYPES = [
     icon: "🌱",
     title: "Seed Money",
     sheetSection: "Seed Money",
+    role_access: ["faculty"],
     fields: [
       { name: "projectCode",         label: "Project Code",                                               type: "text",     required: true  },
       { name: "facultyName",         label: "Faculty Name",                                               type: "text",     required: true  },
@@ -80,6 +83,7 @@ export const ACTIVITY_TYPES = [
     icon: "📄",
     title: "Research Paper / Conference Paper Publication",
     sheetSection: "Research Paper / Conference Paper Publication",
+    role_access: ["faculty"],
     fields: [
       { name: "authors",        label: "Name of the author(s)",                                 type: "text",   required: true  },
       { name: "articleTitle",   label: "Title of the Research Article",                         type: "text",   required: true  },
@@ -101,6 +105,7 @@ export const ACTIVITY_TYPES = [
     icon: "📚",
     title: "Book / Book Chapters",
     sheetSection: "Book/Book Chapters",
+    role_access: ["faculty"],
     fields: [
       { name: "authors",       label: "Name of the author(s)",         type: "text",   required: true  },
       { name: "chapterTitle",  label: "Title of the book chapter",     type: "text",   required: true  },
@@ -120,6 +125,7 @@ export const ACTIVITY_TYPES = [
     icon: "🤝",
     title: "Consultancy",
     sheetSection: "Consultancy",
+    role_access: ["faculty"],
     fields: [
       { name: "sponsoringAgency",    label: "Sponsoring agency / Name of the Industry",             type: "text",     required: true  },
       { name: "investigators",       label: "Names of Principal investigator / Co-investigator",    type: "text",     required: true  },
@@ -139,6 +145,7 @@ export const ACTIVITY_TYPES = [
     icon: "📜",
     title: "Patent Details",
     sheetSection: "Patent Details",
+    role_access: ["faculty"],
     fields: [
       { name: "inventors",     label: "Inventor(s) name",                             type: "text",     required: true  },
       { name: "applicant",     label: "Applicant name",                               type: "text",     required: true  },
@@ -159,6 +166,7 @@ export const ACTIVITY_TYPES = [
     icon: "💻",
     title: "E Contents Developed by Faculties",
     sheetSection: "E-Content Developed",
+    role_access: ["faculty"],
     fields: [
       { name: "teacherName", label: "Teacher's Name",            type: "text",  required: true  },
       { name: "moduleName",  label: "Name of Module developed",  type: "text",  required: true  },
@@ -174,6 +182,7 @@ export const ACTIVITY_TYPES = [
     icon: "🏫",
     title: "Workshops / Seminar / Symposium / FDP / STTP Organized",
     sheetSection: "Workshops / Seminar / Symposium / FDP / STTP Organized by the Institute",
+    role_access: ["faculty"],
     fields: [
       { name: "year",                label: "Year",                                                             type: "number",   required: true },
       { name: "workshopDetails",     label: "Details of Workshops / Seminar / Symposium / FDP / STTP Organized", type: "textarea", required: true },
@@ -192,6 +201,7 @@ export const ACTIVITY_TYPES = [
     icon: "🎓",
     title: "Fellowships",
     sheetSection: "Fellowships",
+    role_access: ["faculty", "student"],
     fields: [
       { name: "fellowName",      label: "Name of Research fellow",                       type: "text",     required: true  },
       { name: "fellowshipType",  label: "Type of the fellowship",                        type: "text",     required: true  },
@@ -209,6 +219,7 @@ export const ACTIVITY_TYPES = [
     icon: "🏆",
     title: "Award / Recognitions won by Faculty / Students",
     sheetSection: "Award/Recognitions won by Faculty / Students",
+    role_access: ["faculty", "student"],
     fields: [
       { name: "awardee",         label: "Name of the Awardee",                               type: "text",     required: true  },
       { name: "awardingAgency",  label: "Name of the Awarding Agency with contact details",  type: "text",     required: true  },
@@ -225,6 +236,7 @@ export const ACTIVITY_TYPES = [
     icon: "🧭",
     title: "Career Counseling & Guidance",
     sheetSection: "Career Counseling & Guidance",
+    role_access: ["faculty"],
     fields: [
       { name: "programDetails",  label: "Details of program",                          type: "textarea", required: true  },
       { name: "date",            label: "Date",                                         type: "date",     required: true  },
@@ -241,6 +253,7 @@ export const ACTIVITY_TYPES = [
     icon: "🧠",
     title: "Capacity & Skill Development Programs",
     sheetSection: "Capacity & Skill Development Programs for Students",
+    role_access: ["faculty", "student"],
     fields: [
       { name: "programDetails",  label: "Details of program",                          type: "textarea", required: true  },
       { name: "date",            label: "Date",                                         type: "date",     required: true  },
@@ -258,6 +271,7 @@ export const ACTIVITY_TYPES = [
     icon: "🏅",
     title: "Sports / Cultural / Events",
     sheetSection: "Sports / Events / Competitions / Cultural Programs organized by Department",
+    role_access: ["faculty", "student"],
     fields: [
       { name: "eventName",        label: "Name of the Event",   type: "text",   required: true  },
       { name: "eventType",        label: "Type of event",       type: "select", options: ["Sports","Cultural","Competition","Other"] },
@@ -275,6 +289,7 @@ export const ACTIVITY_TYPES = [
     icon: "📈",
     title: "Professional Development / Administrative Training",
     sheetSection: "Professional Development / Administrative Training",
+    role_access: ["faculty"],
     fields: [
       { name: "employeeCode",     label: "Employee Code",                              type: "text",     required: true },
       { name: "staffName",        label: "Name of Teaching / Non Teaching Staff",      type: "text",     required: true },
@@ -294,6 +309,7 @@ export const ACTIVITY_TYPES = [
     icon: "🏆",
     title: "Students Qualifying National / International Exams",
     sheetSection: "Students Qualifying Exams",
+    role_access: ["faculty", "student"],
     fields: [
       { name: "studentName", label: "Student Name",        type: "text", required: true  },
       { name: "exam",        label: "Exam (NET/GATE/etc.)",type: "text", required: true  },
@@ -306,6 +322,7 @@ export const ACTIVITY_TYPES = [
     icon: "💻",
     title: "Students Undergoing Online Courses",
     sheetSection: "Students Undergoing Online Courses",
+    role_access: ["faculty", "student"],
     fields: [
       { name: "rollNo",               label: "Student Roll No",                                    type: "text",   required: true  },
       { name: "programName",          label: "Name of Program",                                    type: "text",   required: true  },
@@ -326,6 +343,7 @@ export const ACTIVITY_TYPES = [
     icon: "📈",
     title: "Faculty Development Program Attended",
     sheetSection: "Faculty Development Program Attended by Faculty",
+    role_access: ["faculty"],
     fields: [
       { name: "facultyNameAttended",label: "Name of Faculty who attended",  type: "text",   required: true },
       { name: "programTitle",       label: "Title of Program",              type: "text",   required: true },
@@ -333,7 +351,7 @@ export const ACTIVITY_TYPES = [
       { name: "toDate",             label: "To",                            type: "date",   required: true },
       { name: "level",              label: "National / International",      type: "select", options: ["National","International"] },
       { name: "organizer",          label: "Organizer Details",             type: "text",   required: true },
-      { name: "conferenceDates",    label: "Dates of Conference",           type: "text",   required: true },
+      { name: "conferenceDates",    label: "Dates of Conference",           type: "date",   required: true },
       { name: "mode",               label: "Online / Offline",              type: "select", options: ["Online","Offline"] },
       { name: "venue",              label: "Venue",                         type: "text",   required: true },
     ],
@@ -344,6 +362,7 @@ export const ACTIVITY_TYPES = [
     icon: "🤝",
     title: "Collaboration / MoU",
     sheetSection: "Collaboration / MoU",
+    role_access: ["faculty"],
     fields: [
       { name: "collaboratingOrgDetails",label: "Details of Collaborating Organization", type: "text",     required: true  },
       { name: "institutionName",         label: "Name of Institution / Industry",       type: "text",     required: true  },
@@ -360,6 +379,7 @@ export const ACTIVITY_TYPES = [
     icon: "🎓",
     title: "PhD Award",
     sheetSection: "PhD Award",
+    role_access: ["faculty"],
     fields: [
       { name: "scholarName",     label: "Name of the PhD scholar",        type: "text",     required: true  },
       { name: "guideName",       label: "Name of Guide / Co-Guide",       type: "text",     required: true  },
@@ -376,6 +396,7 @@ export const ACTIVITY_TYPES = [
     icon: "🏢",
     title: "Placement Details",
     sheetSection: "Placement Details",
+    role_access: ["faculty", "student"],
     fields: [
       { name: "batchSize",       label: "Batch Size",                   type: "number", required: true  },
       { name: "studentsApplied", label: "No of Students Applied",       type: "number", required: true  },
@@ -391,3 +412,12 @@ export const ACTIVITY_TYPES = [
 
 /** Activity types that have at least one input field (excludes placeholder modules). */
 export const FORM_ACTIVITY_TYPES = ACTIVITY_TYPES.filter((a) => a.fields.length > 0);
+
+/**
+ * Filter activity types by role.
+ * Admin and super_admin see all; faculty/student see only matching role_access.
+ */
+export function getFilteredActivityTypes(role) {
+  if (role === "super_admin" || role === "admin") return FORM_ACTIVITY_TYPES;
+  return FORM_ACTIVITY_TYPES.filter(a => !a.role_access || a.role_access.includes(role));
+}

@@ -12,6 +12,7 @@ import { fetchUsers, createUser, deleteUser, updateUserRole } from "../../lib/ap
  */
 function UserManagement({ currentUser }) {
   const [users,    setUsers]    = useState([]);
+  const [pageTotal, setPageTotal] = useState(0);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState("");
 
@@ -29,8 +30,9 @@ function UserManagement({ currentUser }) {
   const loadUsers = async () => {
     try {
       setLoading(true);
-      const data = await fetchUsers();
-      setUsers(data);
+      const payload = await fetchUsers(1, 50); // Using limit 50 for now
+      setUsers(payload.data || payload); // Handle both formats in case backend hasn't restarted
+      setPageTotal(payload.total || payload.length || 0);
       setError("");
     } catch (err) {
       setError(err.response?.data?.error || "Failed to fetch users");
@@ -85,8 +87,35 @@ function UserManagement({ currentUser }) {
   // ---------------------------------------------------------------------------
   if (loading) {
     return (
-      <div style={{ textAlign: "center", padding: "2rem" }}>
-        <span className="spinner" /> Loading users…
+      <div className="glass-form module-form" style={{ padding: "2rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1.5rem" }}>
+          <div className="skeleton-box" style={{ width: 140, height: 32 }} />
+          <div className="skeleton-box" style={{ width: 150, height: 36, borderRadius: 8 }} />
+        </div>
+        <div className="table-wrapper">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th><div className="skeleton-box" style={{ width: 80, height: 20 }} /></th>
+                <th><div className="skeleton-box" style={{ width: 80, height: 20 }} /></th>
+                <th><div className="skeleton-box" style={{ width: 80, height: 20 }} /></th>
+                <th><div className="skeleton-box" style={{ width: 120, height: 20 }} /></th>
+                <th><div className="skeleton-box" style={{ width: 60, height: 20 }} /></th>
+              </tr>
+            </thead>
+            <tbody>
+              {[1, 2, 3, 4, 5].map((i) => (
+                <tr key={i}>
+                  <td><div className="skeleton-box" style={{ width: '80%', height: 20 }} /></td>
+                  <td><div className="skeleton-box" style={{ width: '70%', height: 20 }} /></td>
+                  <td><div className="skeleton-box" style={{ width: 80, height: 24, borderRadius: 50 }} /></td>
+                  <td><div className="skeleton-box" style={{ width: '90%', height: 20 }} /></td>
+                  <td><div className="skeleton-box" style={{ width: 60, height: 28 }} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   }

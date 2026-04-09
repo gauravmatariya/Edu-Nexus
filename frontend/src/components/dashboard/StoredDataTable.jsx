@@ -14,6 +14,8 @@ function StoredDataTable({ flatSections, onRefresh, showToast }) {
   const [editingRow,  setEditingRow]  = useState(null); // { fileName, section, index, values }
   const [deletingRow, setDeletingRow] = useState(null); // { fileName, section, index }
   const [fadeOutRow,  setFadeOutRow]  = useState(null); // rowKey
+  const [currentPage, setCurrentPage] = useState(1);
+  const rowsPerPage = 50;
 
   // ---------------------------------------------------------------------------
   // Edit
@@ -128,7 +130,9 @@ function StoredDataTable({ flatSections, onRefresh, showToast }) {
             </tr>
           </thead>
           <tbody>
-            {flatSections.map(({ fileName, section, index, row }) => {
+            {flatSections
+              .slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage)
+              .map(({ fileName, section, index, row }) => {
               const rowKey = `${fileName}_${section}_${index}`;
               const { faculty, dept, title } = getDisplayValues(section, row);
 
@@ -162,6 +166,35 @@ function StoredDataTable({ flatSections, onRefresh, showToast }) {
           </tbody>
         </table>
       </div>
+
+      {/* Pagination Controls */}
+      {flatSections.length > rowsPerPage && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "1rem", padding: "0 10px" }}>
+          <div>
+            <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+              Showing {(currentPage - 1) * rowsPerPage + 1} to {Math.min(currentPage * rowsPerPage, flatSections.length)} of {flatSections.length}
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button 
+              className="btn small-btn" 
+              style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)" }}
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(p => p - 1)}
+            >
+              Previous
+            </button>
+            <button 
+              className="btn small-btn" 
+              style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)" }}
+              disabled={currentPage * rowsPerPage >= flatSections.length}
+              onClick={() => setCurrentPage(p => p + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Edit Modal */}
       {editingRow && (

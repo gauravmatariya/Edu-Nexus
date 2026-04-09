@@ -18,9 +18,14 @@
 
 require("dotenv").config();
 
-const express    = require("express");
-const cors       = require("cors");
-const path       = require("path");
+const express       = require("express");
+const cors          = require("cors");
+const path          = require("path");
+const compression   = require("compression");
+const helmet        = require("helmet");
+const morgan        = require("morgan");
+const rateLimit     = require("express-rate-limit");
+const mongoSanitize = require("express-mongo-sanitize");
 
 const connectDB        = require("./config/db");
 const { seedDefaultUsers } = require("./models/User");
@@ -30,25 +35,48 @@ const authRoutes      = require("./routes/auth");
 const userRoutes      = require("./routes/users");
 const studentRoutes   = require("./routes/students");
 const activityRoutes  = require("./routes/activities");
+const dashboardRoutes = require("./routes/dashboard");
+const moduleRoutes    = require("./routes/modules");
+const importedFilesRoutes  = require("./routes/importedFiles");
+const recordsRoutes        = require("./routes/records");
 
 // ──────────────────────────────────────────────────────────────────────────
 // Express app setup
 // ──────────────────────────────────────────────────────────────────────────
-
 const app = express();
 
-// CORS — allow the frontend origin (default: localhost:3000)
-const allowedOrigins = [
-  process.env.FRONTEND_URL || "http://localhost:3000",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-];
+// Security and Performance Middleware
+app.use(helmet());
+app.use(compression());
+app.use(morgan('dev'));
+// Workaround for Express 5 where req.query is read-only
+app.use((req, res, next) => {
+  if (req.body) mongoSanitize.sanitize(req.body);
+  if (req.query) mongoSanitize.sanitize(req.query);
+  if (req.params) mongoSanitize.sanitize(req.params);
+  if (req.headers) mongoSanitize.sanitize(req.headers);
+  next();
+});
+
+// Rate Limiting
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 1000, // Limit each IP to 1000 requests per `window` (here, per 15 minutes)
+  message: "Too many requests from this IP, please try again later."
+});
+app.use("/api", limiter);
+app.use("/auth", limiter);
+
+// Request logger for debugging (now handled by morgan)
+// app.use((req, res, next) => {
+//   console.log(`[REQ] ${req.method} ${req.url}`);
+//   next();
+// });
+
+// CORS — allow the frontend origin
 app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    callback(new Error(`CORS: ${origin} not allowed`));
-  },
-  credentials: true,
+  origin: "http://localhost:3000",
+  credentials: true
 }));
 
 // Body parsers
@@ -65,6 +93,7 @@ app.get("/health", (req, res) => {
 
 // ── Route mounting ─────────────────────────────────────────────────────────
 app.use("/auth",       authRoutes);
+app.use("/api",        authRoutes);
 
 // User management  (paths like /api/users)
 app.use("/api/users",  userRoutes);
@@ -74,7 +103,12 @@ app.use("/student",    studentRoutes);
 app.use("/export",     studentRoutes);   // export/excel, /csv, /json
 
 // Activity records (paths like /activities, /activity/bulk, /export/activities …)
-app.use("/",           activityRoutes);
+app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/modules",   moduleRoutes);
+app.use("/api/imported-files",  importedFilesRoutes);
+app.use("/api/records",         recordsRoutes);
+app.use("/data",                recordsRoutes);
+app.use("/",                    activityRoutes);
 
 // ── Global error handler ───────────────────────────────────────────────────
 app.use((err, req, res, next) => {
@@ -83,14 +117,15 @@ app.use((err, req, res, next) => {
 });
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────
-const PORT = process.env.PORT || 5000;
+
+const { seedDefaultModules } = require("./models/Module");
 
 (async () => {
   await connectDB();
   await seedDefaultUsers();
+  await seedDefaultModules();
 
-  app.listen(PORT, "localhost", () => {
-    console.log(`✓ Server running on http://localhost:${PORT}`);
-    console.log("✓ Routes: /auth  /api/users  /student  /activities");
+  app.listen(5000, () => {
+    console.log("Server running on port 5000");
   });
 })();

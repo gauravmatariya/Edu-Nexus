@@ -32,13 +32,7 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
 
     setIsLoading(true);
     try {
-      let loginId = email.trim();
-      // Allow logging in with ID by appending @admin.com if no '@' is present
-      if (!loginId.includes('@')) {
-        loginId = `${loginId}@admin.com`;
-      }
-      
-      const data = await login(loginId, password);
+      const data = await login(email.trim(), password);
       // onAuthStateChange in useAuth will update loggedInUser automatically.
       // We call onSuccess with the raw Supabase auth data; App.js reads from loggedInUser.
       onSuccess(data);
@@ -60,14 +54,14 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
         </div>
       )}
 
-      {/* Email */}
+      {/* Email / Username */}
       <div className="login-field">
-        <label htmlFor="l-email">Email Address</label>
+        <label htmlFor="l-email">Username or Email</label>
         <div className="login-input-wrap">
           <input
             id="l-email"
-            type="email"
-            placeholder="you@example.com"
+            type="text"
+            placeholder="Username or Email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
@@ -122,7 +116,7 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
           Need an account?&nbsp;
           <button
             type="button"
-            className="login-cred-chip"
+            className="login-action-link"
             onClick={onSwitchToSignup}
           >
             Register Here

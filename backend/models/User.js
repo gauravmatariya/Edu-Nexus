@@ -37,9 +37,17 @@ const userSchema = new mongoose.Schema(
     mobile:           { type: String, default: "" },
     dateOfBirth:      { type: String, default: "" },     // stored as YYYY-MM-DD
     enrollmentNumber: { type: String, default: "" },     // unique for students
+    institute:        { type: String, default: "", trim: true },
+    instituteId:      { type: String, default: "", trim: true },   // For scoping queries
+    universityId:     { type: String, default: "", trim: true },   // For scoping queries
+    department:       { type: String, default: "", trim: true },
+    designation:      { type: String, default: "", trim: true },   // faculty only
+    employeeCode:     { type: String, default: "", trim: true },   // faculty only
+    profilePicture:   { type: String, default: "" },               // URL or path
 
     // Meta
     isSeeded: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
@@ -53,6 +61,11 @@ userSchema.index(
   { enrollmentNumber: 1 },
   { unique: true, sparse: true, partialFilterExpression: { enrollmentNumber: { $gt: "" } } }
 );
+
+// Performance Indexes for Scalability
+userSchema.index({ role: 1 });
+userSchema.index({ instituteId: 1 });
+userSchema.index({ universityId: 1 });
 
 const User = mongoose.model("User", userSchema);
 
@@ -69,16 +82,16 @@ async function seedDefaultUsers() {
     // 1. Ensure Super Admin
     const hasSuperAdmin = await User.exists({ role: "super_admin" });
     if (!hasSuperAdmin) {
-      const passwordHash = await bcrypt.hash("SuperAdmin@1234", 10);
+      const passwordHash = await bcrypt.hash("12081575", 10);
       await User.create({
-        username:    "superadmin",
+        username:    "9328780791",
         passwordHash,
         role:        "super_admin",
         displayName: "Super Admin",
         fullName:    "System Super Administrator",
         isSeeded:    true,
       });
-      console.log("✓ Super Admin seeded (superadmin / SuperAdmin@1234)");
+      console.log("✓ Super Admin seeded (9328780791 / 12081575)");
     }
 
     // 2. Seed basic roles if none exist yet

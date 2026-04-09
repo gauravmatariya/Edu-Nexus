@@ -1,0 +1,363 @@
+/**
+ * routes/importedFiles.js — REST API for the AI-Powered Excel Manager.
+ *
+ * Endpoints:
+ *  POST   /api/imported-files/upload       — Upload + AI analysis
+ *  GET    /api/imported-files              — List all stored files (paginated)
+ *  GET    /api/imported-files/:id          — Get single file with full data
+ *  DELETE /api/imported-files/:id          — Delete a file
+ *  GET    /api/imported-files/:id/export   — Export as xlsx or csv
+ */
+
+const express = require("express");
+const router  = express.Router();
+const multer  = require("multer");
+const XLSX    = require("xlsx");
+const path    = require("path");
+
+const ImportedFile = require("../models/ImportedFile");
+const { authenticateToken } = require("../middleware/auth");
+const { detectModules, cleanData } = require("../services/moduleDetector");
+
+// ── Multer for file uploads (memory storage) ───────────────────────────────
+
+const ALLOWED_EXTENSIONS = new Set([".xlsx", ".xls", ".csv", ".json", ".tsv"]);
+const ALLOWED_MIME_TYPES = new Set([
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", // xlsx
+  "application/vnd.ms-excel",                                         // xls
+  "text/csv",                                                          // csv
+  "application/csv",                                                   // csv alt
+  "application/json",                                                  // json
+  "text/tab-separated-values",                                         // tsv
+  "application/octet-stream",                                          // generic binary (fallback)
+]);
+
+const fileUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ALLOWED_EXTENSIONS.has(ext) || ALLOWED_MIME_TYPES.has(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error(`Invalid file type: ${file.originalname}. Accepted: .xlsx, .csv, .json, .tsv`));
+    }
+  },
+});
+
+// ── Helper: parse uploaded file buffer into { headers, rows } ──────────────
+
+function parseFileBuffer(buffer, originalName) {
+  const ext = path.extname(originalName).toLowerCase();
+
+  if (ext === ".json") {
+    // JSON array of objects
+    const text = buffer.toString("utf8");
+    const jsonData = JSON.parse(text);
+
+    if (!Array.isArray(jsonData)) {
+      throw new Error("JSON file must contain an array of objects");
+    }
+    if (jsonData.length === 0) {
+      throw new Error("JSON file is empty");
+    }
+
+    // Extract headers from keys of first object
+    const headers = Object.keys(jsonData[0]);
+    const rows = jsonData.map(obj => headers.map(h => obj[h]));
+    return { headers, rows };
+  }
+
+  if (ext === ".csv" || ext === ".tsv") {
+    // Use xlsx library to parse CSV/TSV
+    const workbook = XLSX.read(buffer, { type: "buffer", raw: false });
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+
+    if (data.length < 1) throw new Error("File is empty");
+
+    const headers = data[0].map(h => String(h || "").trim());
+    const rows = data.slice(1);
+    return { headers, rows };
+  }
+
+  // Excel files (.xlsx, .xls)
+  const workbook = XLSX.read(buffer, { type: "buffer", cellDates: true, raw: false });
+  const sheetName = workbook.SheetNames[0]; // Use first sheet
+  const sheet = workbook.Sheets[sheetName];
+  const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+
+  if (data.length < 1) throw new Error("Excel file is empty");
+
+  // Find the header row (first non-empty row)
+  let headerRowIndex = 0;
+  for (let i = 0; i < Math.min(data.length, 10); i++) {
+    const nonEmpty = data[i].filter(cell => cell !== "" && cell != null).length;
+    if (nonEmpty >= 2) {
+      headerRowIndex = i;
+      break;
+    }
+  }
+
+  const headers = data[headerRowIndex].map(h => String(h || "").trim());
+  const rows = data.slice(headerRowIndex + 1);
+  return { headers, rows };
+}
+
+// ── Helper: get file extension without dot ─────────────────────────────────
+
+function getFileType(originalName) {
+  return path.extname(originalName).toLowerCase().replace(".", "") || "unknown";
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ROUTES
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * POST /upload — Upload a file, AI-analyze it, and store.
+ */
+router.post("/upload", authenticateToken, fileUpload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: "No file uploaded" });
+    }
+
+    console.log(`[AI Import] Processing file: ${req.file.originalname} (${(req.file.size / 1024).toFixed(1)} KB)`);
+
+    // 1. Parse the file
+    let parsed;
+    try {
+      parsed = parseFileBuffer(req.file.buffer, req.file.originalname);
+    } catch (parseErr) {
+      console.error("[AI Import] Parse error:", parseErr.message);
+      return res.status(400).json({ error: `Failed to parse file: ${parseErr.message}` });
+    }
+
+    // 2. Clean the data
+    const { headers, rows } = cleanData(parsed.headers, parsed.rows);
+
+    if (headers.length === 0) {
+      return res.status(400).json({ error: "No columns detected in file" });
+    }
+
+    console.log(`[AI Import] Parsed ${rows.length} rows, ${headers.length} columns`);
+
+    // 3. AI module detection
+    const { modules, columnTypes } = detectModules(headers, rows);
+    console.log(`[AI Import] Detected ${modules.length} modules:`, modules.map(m => m.name));
+
+    // 4. Build raw data as array of objects for full-fidelity storage
+    const rawData = rows.map(row => {
+      const obj = {};
+      for (let ci = 0; ci < headers.length; ci++) {
+        obj[headers[ci]] = row[ci] !== undefined ? row[ci] : "";
+      }
+      return obj;
+    });
+
+    // 5. Store in database
+    const doc = new ImportedFile({
+      fileName:        path.parse(req.file.originalname).name,
+      originalName:    req.file.originalname,
+      fileType:        getFileType(req.file.originalname),
+      uploadedBy:      req.user.username,
+      totalRecords:    rows.length,
+      totalColumns:    headers.length,
+      detectedModules: modules,
+      columnHeaders:   headers,
+      rawData:         rawData,
+      fileSize:        req.file.size,
+    });
+
+    await doc.save();
+    console.log(`[AI Import] Saved file "${doc.fileName}" (ID: ${doc._id})`);
+
+    // 6. Return response (without full rawData for performance)
+    res.json({
+      message: "File uploaded and analyzed successfully",
+      file: {
+        id:              doc._id,
+        fileName:        doc.fileName,
+        originalName:    doc.originalName,
+        fileType:        doc.fileType,
+        uploadedBy:      doc.uploadedBy,
+        uploadedAt:      doc.uploadedAt,
+        totalRecords:    doc.totalRecords,
+        totalColumns:    doc.totalColumns,
+        detectedModules: doc.detectedModules,
+        columnHeaders:   doc.columnHeaders,
+        columnTypes:     columnTypes,
+        fileSize:        doc.fileSize,
+        preview:         rawData.slice(0, 10), // First 10 rows for preview
+      },
+    });
+  } catch (err) {
+    console.error("[AI Import] Error:", err);
+    res.status(500).json({ error: "Internal server error during file processing" });
+  }
+});
+
+/**
+ * GET / — List all stored files (without rawData for performance).
+ * Query params: page, limit
+ */
+router.get("/", authenticateToken, async (req, res) => {
+  try {
+    const page  = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
+    const skip  = (page - 1) * limit;
+
+    const [files, total] = await Promise.all([
+      ImportedFile.find({}, { rawData: 0 }) // Exclude rawData for listing
+        .sort({ uploadedAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      ImportedFile.countDocuments(),
+    ]);
+
+    res.json({
+      files,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (err) {
+    console.error("[AI Files] List error:", err);
+    res.status(500).json({ error: "Failed to fetch files" });
+  }
+});
+
+/**
+ * GET /:id — Get a single file with FULL data (including rawData).
+ * Supports pagination of rawData via ?dataPage=1&dataLimit=50
+ */
+router.get("/:id", authenticateToken, async (req, res) => {
+  try {
+    const doc = await ImportedFile.findById(req.params.id).lean();
+    if (!doc) return res.status(404).json({ error: "File not found" });
+
+    // Paginate rawData for large files
+    const dataPage  = Math.max(1, parseInt(req.query.dataPage) || 1);
+    const dataLimit = Math.min(500, Math.max(1, parseInt(req.query.dataLimit) || 50));
+    const dataStart = (dataPage - 1) * dataLimit;
+
+    const totalDataRecords = (doc.rawData || []).length;
+    const paginatedData = (doc.rawData || []).slice(dataStart, dataStart + dataLimit);
+
+    res.json({
+      ...doc,
+      rawData: paginatedData,
+      dataPagination: {
+        page: dataPage,
+        limit: dataLimit,
+        total: totalDataRecords,
+        totalPages: Math.ceil(totalDataRecords / dataLimit),
+      },
+    });
+  } catch (err) {
+    console.error("[AI Files] Get error:", err);
+    res.status(500).json({ error: "Failed to fetch file" });
+  }
+});
+
+/**
+ * DELETE /:id — Delete a stored file.
+ */
+router.delete("/:id", authenticateToken, async (req, res) => {
+  try {
+    const doc = await ImportedFile.findByIdAndDelete(req.params.id);
+    if (!doc) return res.status(404).json({ error: "File not found" });
+
+    console.log(`[AI Files] Deleted file "${doc.fileName}" (ID: ${doc._id})`);
+    res.json({ message: `File "${doc.fileName}" deleted successfully` });
+  } catch (err) {
+    console.error("[AI Files] Delete error:", err);
+    res.status(500).json({ error: "Failed to delete file" });
+  }
+});
+
+/**
+ * GET /:id/export — Export file data as xlsx or csv.
+ * Query params: format=xlsx|csv  (default: xlsx)
+ *
+ * Reconstructs the FULL original file structure with ALL columns and ALL rows.
+ */
+router.get("/:id/export", authenticateToken, async (req, res) => {
+  try {
+    const doc = await ImportedFile.findById(req.params.id).lean();
+    if (!doc) return res.status(404).json({ error: "File not found" });
+
+    const format = (req.query.format || "xlsx").toLowerCase();
+    const headers = doc.columnHeaders || [];
+    const rawData = doc.rawData || [];
+
+    // Rebuild rows from objects
+    const rows = rawData.map(obj => headers.map(h => obj[h] !== undefined ? obj[h] : ""));
+
+    // Build worksheet
+    const wsData = [headers, ...rows];
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+    // Auto column widths
+    const colWidths = headers.map((h, ci) => {
+      let maxLen = h.length;
+      rows.forEach(row => {
+        const val = row[ci];
+        if (val != null) maxLen = Math.max(maxLen, String(val).length);
+      });
+      return { wch: Math.min(maxLen + 4, 60) };
+    });
+    ws["!cols"] = colWidths;
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, doc.fileName.substring(0, 31) || "Sheet1");
+
+    // Also add per-module sheets
+    if (doc.detectedModules && doc.detectedModules.length > 1) {
+      for (const mod of doc.detectedModules) {
+        if (!mod.columns || mod.columns.length === 0) continue;
+        const modHeaders = mod.columns;
+        const modRows = rawData.map(obj => modHeaders.map(h => obj[h] !== undefined ? obj[h] : ""));
+        const modWs = XLSX.utils.aoa_to_sheet([modHeaders, ...modRows]);
+        const modColWidths = modHeaders.map((h, ci) => {
+          let maxLen = h.length;
+          modRows.forEach(row => {
+            const val = row[ci];
+            if (val != null) maxLen = Math.max(maxLen, String(val).length);
+          });
+          return { wch: Math.min(maxLen + 4, 60) };
+        });
+        modWs["!cols"] = modColWidths;
+        // Sheet name max 31 chars
+        const sheetName = `${mod.icon} ${mod.name}`.substring(0, 31);
+        XLSX.utils.book_append_sheet(wb, modWs, sheetName);
+      }
+    }
+
+    if (format === "csv") {
+      const csvOutput = XLSX.utils.sheet_to_csv(ws);
+      const safeName = (doc.fileName || "export").replace(/[^a-zA-Z0-9_\-]/g, "_");
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="${safeName}.csv"`);
+      return res.send(csvOutput);
+    }
+
+    // Default: xlsx
+    const xlsxBuffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    const safeName = (doc.fileName || "export").replace(/[^a-zA-Z0-9_\-]/g, "_");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}.xlsx"`);
+    res.send(Buffer.from(xlsxBuffer));
+  } catch (err) {
+    console.error("[AI Files] Export error:", err);
+    res.status(500).json({ error: "Failed to export file" });
+  }
+});
+
+module.exports = router;
