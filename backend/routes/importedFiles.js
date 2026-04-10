@@ -163,6 +163,7 @@ router.post("/upload", authenticateToken, fileUpload.single("file"), async (req,
       originalName:    req.file.originalname,
       fileType:        getFileType(req.file.originalname),
       uploadedBy:      req.user.username,
+      uploadedByUserId: req.user.userId.toString(),
       totalRecords:    rows.length,
       totalColumns:    headers.length,
       detectedModules: modules,
@@ -209,13 +210,21 @@ router.get("/", authenticateToken, async (req, res) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
     const skip  = (page - 1) * limit;
 
+    const { role, userId, username } = req.user;
+    console.log(`[Data Isolation] GET /imported-files | user=${userId} (${username}) role=${role}`);
+
+    // Admin/super_admin can see all files; everyone else only their own
+    const query = (role === "super_admin" || role === "admin")
+      ? {}
+      : { uploadedByUserId: userId.toString() };
+
     const [files, total] = await Promise.all([
-      ImportedFile.find({}, { rawData: 0 }) // Exclude rawData for listing
+      ImportedFile.find(query, { rawData: 0 }) // Exclude rawData for listing
         .sort({ uploadedAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
-      ImportedFile.countDocuments(),
+      ImportedFile.countDocuments(query),
     ]);
 
     res.json({
@@ -241,6 +250,20 @@ router.get("/:id", authenticateToken, async (req, res) => {
   try {
     const doc = await ImportedFile.findById(req.params.id).lean();
     if (!doc) return res.status(404).json({ error: "File not found" });
+
+    const { role, userId, username } = req.user;
+    console.log(`[Data Isolation] GET /imported-files/${req.params.id} | user=${userId} (${username}) role=${role}`);
+
+    // Ownership check: only owner or admin can access
+    const isOwner = doc.uploadedByUserId
+      ? doc.uploadedByUserId === userId.toString()
+      : doc.uploadedBy === username;  // fallback for legacy records
+    const isAdmin = (role === "super_admin" || role === "admin");
+
+    if (!isOwner && !isAdmin) {
+      console.warn(`[Security] User ${userId} attempted to access file ${req.params.id} owned by ${doc.uploadedByUserId || doc.uploadedBy}`);
+      return res.status(403).json({ error: "Access denied." });
+    }
 
     // Paginate rawData for large files
     const dataPage  = Math.max(1, parseInt(req.query.dataPage) || 1);
@@ -271,8 +294,24 @@ router.get("/:id", authenticateToken, async (req, res) => {
  */
 router.delete("/:id", authenticateToken, async (req, res) => {
   try {
-    const doc = await ImportedFile.findByIdAndDelete(req.params.id);
+    const doc = await ImportedFile.findById(req.params.id);
     if (!doc) return res.status(404).json({ error: "File not found" });
+
+    const { role, userId, username } = req.user;
+    console.log(`[Data Isolation] DELETE /imported-files/${req.params.id} | user=${userId} (${username}) role=${role}`);
+
+    // Ownership check: only owner or admin can delete
+    const isOwner = doc.uploadedByUserId
+      ? doc.uploadedByUserId === userId.toString()
+      : doc.uploadedBy === username;
+    const isAdmin = (role === "super_admin" || role === "admin");
+
+    if (!isOwner && !isAdmin) {
+      console.warn(`[Security] User ${userId} attempted to delete file ${req.params.id} owned by ${doc.uploadedByUserId || doc.uploadedBy}`);
+      return res.status(403).json({ error: "Access denied." });
+    }
+    
+    await doc.deleteOne();
 
     console.log(`[AI Files] Deleted file "${doc.fileName}" (ID: ${doc._id})`);
     res.json({ message: `File "${doc.fileName}" deleted successfully` });
@@ -292,6 +331,18 @@ router.get("/:id/export", authenticateToken, async (req, res) => {
   try {
     const doc = await ImportedFile.findById(req.params.id).lean();
     if (!doc) return res.status(404).json({ error: "File not found" });
+
+    const { role, userId, username } = req.user;
+    // Ownership check: only owner or admin can export
+    const isOwner = doc.uploadedByUserId
+      ? doc.uploadedByUserId === userId.toString()
+      : doc.uploadedBy === username;
+    const isAdmin = (role === "super_admin" || role === "admin");
+
+    if (!isOwner && !isAdmin) {
+      console.warn(`[Security] User ${userId} attempted to export file ${req.params.id} owned by ${doc.uploadedByUserId || doc.uploadedBy}`);
+      return res.status(403).json({ error: "Access denied." });
+    }
 
     const format = (req.query.format || "xlsx").toLowerCase();
     const headers = doc.columnHeaders || [];

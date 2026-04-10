@@ -159,6 +159,44 @@ router.put(
 );
 
 // ---------------------------------------------------------------------------
+// GET /api/users/faculty
+// ---------------------------------------------------------------------------
+router.get(
+  "/faculty",
+  authenticateToken,
+  authorizeRoles("super_admin", "admin"),
+  async (req, res) => {
+    try {
+      const users = await User.find({ role: "faculty" }, { passwordHash: 0 }).sort({ createdAt: -1 });
+      res.json({ data: users });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch faculty" });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
+// GET /api/users/students
+// ---------------------------------------------------------------------------
+router.get(
+  "/students",
+  authenticateToken,
+  authorizeRoles("super_admin", "admin"),
+  async (req, res) => {
+    try {
+      const query = { role: "student" };
+      if (req.query.status === "active") query.isActive = true;
+      if (req.query.status === "inactive") query.isActive = false;
+
+      const users = await User.find(query, { passwordHash: 0 }).sort({ createdAt: -1 });
+      res.json({ data: users });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch students" });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
 // GET /api/users
 // ---------------------------------------------------------------------------
 router.get(

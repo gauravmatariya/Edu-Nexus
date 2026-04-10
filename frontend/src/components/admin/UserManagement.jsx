@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
-import { fetchUsers, createUser, deleteUser, updateUserRole } from "../../lib/api";
+import { fetchUsers, fetchFaculty, fetchStudents, createUser, deleteUser, updateUserRole } from "../../lib/api";
 
 /**
  * UserManagement — RBAC administration panel.
@@ -30,9 +30,29 @@ function UserManagement({ currentUser }) {
   const loadUsers = async () => {
     try {
       setLoading(true);
-      const payload = await fetchUsers(1, 50); // Using limit 50 for now
-      setUsers(payload.data || payload); // Handle both formats in case backend hasn't restarted
-      setPageTotal(payload.total || payload.length || 0);
+      const path = window.location.pathname;
+      let payload;
+      
+      if (path === "/faculty") {
+        payload = await fetchFaculty();
+      } else if (path === "/students") {
+        // Option to pass status="active" if needed
+        payload = await fetchStudents();
+      } else {
+        payload = await fetchUsers(1, 50); // Using limit 50 for now
+      }
+      
+      let fetchedUsers = payload.data || payload; 
+      
+      // Strict frontend filtering (as required)
+      if (path === "/faculty") {
+         fetchedUsers = fetchedUsers.filter(u => u.role === "faculty");
+      } else if (path === "/students") {
+         fetchedUsers = fetchedUsers.filter(u => u.role === "student");
+      }
+      
+      setUsers(fetchedUsers);
+      setPageTotal(payload.total || fetchedUsers.length || 0);
       setError("");
     } catch (err) {
       setError(err.response?.data?.error || "Failed to fetch users");
@@ -87,30 +107,37 @@ function UserManagement({ currentUser }) {
   // ---------------------------------------------------------------------------
   if (loading) {
     return (
-      <div className="glass-form module-form" style={{ padding: "2rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1.5rem" }}>
-          <div className="skeleton-box" style={{ width: 140, height: 32 }} />
-          <div className="skeleton-box" style={{ width: 150, height: 36, borderRadius: 8 }} />
+      <div className="um-container">
+        <div className="um-header">
+          <div className="skeleton-box" style={{ width: 160, height: 32 }} />
+          <div className="skeleton-box" style={{ width: 160, height: 40, borderRadius: 50 }} />
         </div>
-        <div className="table-wrapper">
-          <table className="data-table">
+        <div className="um-table-wrapper">
+          <table className="um-table">
             <thead>
               <tr>
                 <th><div className="skeleton-box" style={{ width: 80, height: 20 }} /></th>
                 <th><div className="skeleton-box" style={{ width: 80, height: 20 }} /></th>
-                <th><div className="skeleton-box" style={{ width: 80, height: 20 }} /></th>
                 <th><div className="skeleton-box" style={{ width: 120, height: 20 }} /></th>
-                <th><div className="skeleton-box" style={{ width: 60, height: 20 }} /></th>
+                <th style={{ textAlign: "right" }}><div className="skeleton-box" style={{ width: 60, height: 20, display: "inline-block" }} /></th>
               </tr>
             </thead>
             <tbody>
               {[1, 2, 3, 4, 5].map((i) => (
-                <tr key={i}>
-                  <td><div className="skeleton-box" style={{ width: '80%', height: 20 }} /></td>
-                  <td><div className="skeleton-box" style={{ width: '70%', height: 20 }} /></td>
-                  <td><div className="skeleton-box" style={{ width: 80, height: 24, borderRadius: 50 }} /></td>
+                <tr key={i} className="um-row">
+                  <td>
+                    <div className="um-user-info">
+                      <div className="skeleton-box" style={{ width: 120, height: 22, marginBottom: 4 }} />
+                      <div className="skeleton-box" style={{ width: 80, height: 16 }} />
+                    </div>
+                  </td>
+                  <td><div className="skeleton-box" style={{ width: 80, height: 26, borderRadius: 20 }} /></td>
                   <td><div className="skeleton-box" style={{ width: '90%', height: 20 }} /></td>
-                  <td><div className="skeleton-box" style={{ width: 60, height: 28 }} /></td>
+                  <td>
+                    <div className="um-actions">
+                      <div className="skeleton-box" style={{ width: 32, height: 32, borderRadius: "50%" }} />
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -124,61 +151,87 @@ function UserManagement({ currentUser }) {
     return <div className="login-error shake">⚠️ {error}</div>;
   }
 
+  const path = window.location.pathname;
+  let pageTitle = "System Users";
+  let countLabel = "Total Users";
+  if (path === "/faculty") {
+     pageTitle = "Faculty Members";
+     countLabel = "Faculty Count";
+  } else if (path === "/students") {
+     pageTitle = "Active Students";
+     countLabel = "Students Count";
+  }
+
   return (
-    <div className="glass-form module-form" style={{ padding: "2rem" }}>
+    <div className="um-container">
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
-        <h3 style={{ margin: 0, color: "var(--primary-color)" }}>System Users</h3>
+      <div className="um-header">
+        <h3 className="um-title">
+          {pageTitle}
+          <span style={{ fontSize: "0.6em", fontWeight: "normal", color: "var(--text-muted)", marginLeft: "12px", background: "var(--surface)", padding: "4px 10px", borderRadius: "12px", border: "1px solid var(--border)" }}>
+            {countLabel}: {users.length}
+          </span>
+        </h3>
         <button
-          className="btn primary-btn small-btn"
+          className="um-create-btn"
           onClick={() => setShowCreateModal(true)}
         >
-          + Create New User
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          Create New User
         </button>
       </div>
 
       {/* Users Table */}
-      <div className="table-wrapper">
-        <table className="data-table">
+      <div className="um-table-wrapper">
+        <table className="um-table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Username</th>
+              <th>User</th>
               <th>Role</th>
               <th>Email</th>
-              <th>Actions</th>
+              <th style={{ textAlign: "right" }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {users.map((u) => (
-              <tr key={u._id}>
-                <td>{u.fullName || "—"}</td>
-                <td>{u.username}</td>
+              <tr key={u._id} className="um-row">
+                <td>
+                  <div className="um-user-info">
+                    <span className="um-name">{u.fullName || "—"}</span>
+                    <span className="um-username">@{u.username}</span>
+                  </div>
+                </td>
                 <td>
                   {currentUser.role === "super_admin" && u.role !== "super_admin" ? (
-                    <select
-                      value={u.role}
-                      onChange={(e) => handleRoleChange(u._id, e.target.value)}
-                      style={{ padding: "0.2rem", borderRadius: "4px" }}
-                    >
-                      <option value="admin">Admin</option>
-                      <option value="faculty">Faculty</option>
-                      <option value="student">Student</option>
-                    </select>
+                    <div className="um-role-edit-wrapper">
+                      <select
+                        className="um-role-select"
+                        value={u.role}
+                        onChange={(e) => handleRoleChange(u._id, e.target.value)}
+                      >
+                        <option value="admin">Admin</option>
+                        <option value="faculty">Faculty</option>
+                        <option value="student">Student</option>
+                      </select>
+                      <svg className="um-role-select-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </div>
                   ) : (
-                    <span className={`role-badge ${u.role}`}>{u.role}</span>
+                    <span className={`um-role-badge um-role-${u.role}`}>{u.role.replace('_', ' ')}</span>
                   )}
                 </td>
-                <td>{u.email}</td>
-                <td className="action-cell">
-                  {u.role !== "super_admin" && (
-                    <button
-                      className="btn small-btn delete-btn"
-                      onClick={() => handleDeleteUser(u._id, u.username)}
-                    >
-                      Delete
-                    </button>
-                  )}
+                <td className="um-email">{u.email}</td>
+                <td>
+                  <div className="um-actions">
+                    {u.role !== "super_admin" && (
+                      <button
+                        className="um-icon-btn delete"
+                        onClick={() => handleDeleteUser(u._id, u.username)}
+                        title="Delete User"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

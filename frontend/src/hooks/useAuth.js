@@ -100,14 +100,22 @@ function useAuth() {
   };
 
   const logout = () => {
+    // Clear ALL auth data from storage
     localStorage.removeItem("auth_token");
     localStorage.removeItem("auth_role");
     localStorage.removeItem("auth_username");
     localStorage.removeItem("auth_displayName");
     
+    // Clear sessionStorage to prevent any cached data leakage
+    sessionStorage.clear();
+    
     setIsLoggedIn(false);
     setLoggedInUser(null);
     window.dispatchEvent(new Event('auth_changed'));
+    
+    // Force full page reload to destroy ALL React state
+    // This prevents any stale data from previous user lingering in component state
+    window.location.href = window.location.origin;
   };
 
   return { isLoggedIn, loggedInUser, login, signup, logout, loading };

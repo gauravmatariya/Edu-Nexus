@@ -39,6 +39,7 @@ const dashboardRoutes = require("./routes/dashboard");
 const moduleRoutes    = require("./routes/modules");
 const importedFilesRoutes  = require("./routes/importedFiles");
 const recordsRoutes        = require("./routes/records");
+const exportReportRoutes   = require("./routes/exportReport");
 
 // ──────────────────────────────────────────────────────────────────────────
 // Express app setup
@@ -107,6 +108,7 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/modules",   moduleRoutes);
 app.use("/api/imported-files",  importedFilesRoutes);
 app.use("/api/records",         recordsRoutes);
+app.use("/api/export",          exportReportRoutes);
 app.use("/data",                recordsRoutes);
 app.use("/",                    activityRoutes);
 

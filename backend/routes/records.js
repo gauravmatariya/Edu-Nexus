@@ -10,6 +10,7 @@ const cache = new NodeCache({ stdTTL: 60 }); // 60 seconds TTL
 // ---------------------------------------------------------------------------
 router.get("/", authenticateToken, async (req, res) => {
   try {
+    console.log("Logged user:", req.user.userId);
     let filter = { userId: req.user.userId };
     if (req.query.moduleName) {
       filter.moduleName = req.query.moduleName;
@@ -49,6 +50,7 @@ router.post("/", authenticateToken, async (req, res) => {
     const finalFields = formFields || fields;
     const finalSheetSection = sheetSection || moduleName;
 
+    console.log("Logged user:", req.user.userId, "| POST /records");
     console.log("POST /records payload:", { moduleName, sheetSection: finalSheetSection, finalFields });
 
     if (!moduleName) {
@@ -82,6 +84,7 @@ router.post("/", authenticateToken, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.put("/:id", authenticateToken, async (req, res) => {
   try {
+    console.log("Logged user:", req.user.userId, "| PUT /records/" + req.params.id);
     const { formFields, fields } = req.body;
     const finalFields = formFields || fields;
 
@@ -110,6 +113,7 @@ router.put("/:id", authenticateToken, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.delete("/:id", authenticateToken, async (req, res) => {
   try {
+    console.log("Logged user:", req.user.userId, "| DELETE /records/" + req.params.id);
     const deleted = await ActivityRecord.findOneAndDelete({ _id: req.params.id, userId: req.user.userId });
     if (!deleted) return res.status(404).json({ error: "Record not found or unauthorized" });
     

@@ -208,15 +208,9 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           )}
 
           {isSuperAdmin && (
-            <button className={`btn small-btn ${customizeMode ? "primary-btn" : "outline-btn"}`}
-              style={{
-                transition: "all 0.2s ease",
-                transform: customizeMode ? "scale(1.05)" : "scale(1)",
-                border: customizeMode ? "none" : "1px solid var(--surface-border)",
-                background: customizeMode ? "var(--primary-color)" : "transparent"
-              }}
+            <button className={`btn small-btn mm-customize-toggle ${customizeMode ? "mm-customize-active" : ""}`}
               onClick={() => setCustomizeMode(!customizeMode)}>
-              {customizeMode ? "✅ Done" : "⚙️ Customize"}
+              {customizeMode ? <><span className="mm-customize-dot active"></span> Done</> : <><SettingsIcon/> Customize</>}
             </button>
           )}
 
@@ -253,26 +247,18 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           return (
             <div
               key={mod._id}
-              className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""}`}
+              className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} ${customizeMode ? "mm-card-editable" : ""}`}
               onClick={() => setActiveModule(mod)} style={{ cursor: "pointer" }}
             >
               {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
-              {customizeMode && !isStudent && (
-                <div className="mm-card-controls" style={{opacity: 1, animation: "fadeIn 0.2s ease"}}>
-                  <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module" style={{background: "var(--text-secondary)", color: "white"}}
+              {isSuperAdmin && !isStudent && (
+                <div className="mm-card-controls">
+                  <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
                     onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
                   <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
                     onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
-                </div>
-              )}
-
-              {/* Role access badges — super admin only */}
-              {isSuperAdmin && (
-                <div className="mm-card-role-badges">
-                  <button className="mm-role-edit-btn" title="Edit role access" onClick={e => {
-                    e.stopPropagation();
-                    setRoleAccessEditing(mod);
-                  }}><ShieldIcon/></button>
+                  <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
+                    onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
                 </div>
               )}
 
@@ -305,23 +291,16 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
             {customModules.map((mod, idx) => {
               const isFilled = !!filledModules[mod.moduleId];
               return (
-                <div key={mod._id} className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""}`} onClick={() => setActiveModule(mod)} style={{ animationDelay: `${idx * 0.04}s`, cursor: "pointer" }}>
+                <div key={mod._id} className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} ${customizeMode ? "mm-card-editable" : ""}`} onClick={() => setActiveModule(mod)} style={{ animationDelay: `${idx * 0.04}s`, cursor: "pointer" }}>
                   {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
-                  {customizeMode && !isStudent && (
-                    <div className="mm-card-controls" style={{opacity: 1, animation: "fadeIn 0.2s ease"}}>
-                      <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module" style={{background: "var(--text-secondary)", color: "white"}}
+                  {isSuperAdmin && !isStudent && (
+                    <div className="mm-card-controls">
+                      <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
                         onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
                       <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
                         onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
-                    </div>
-                  )}
-                  {/* Role access badges for super admin */}
-                  {isSuperAdmin && (
-                    <div className="mm-card-role-badges">
-                      <button className="mm-role-edit-btn" title="Edit role access" onClick={e => {
-                        e.stopPropagation();
-                        setRoleAccessEditing(mod);
-                      }}><ShieldIcon/></button>
+                      <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
+                        onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
                     </div>
                   )}
                   <div className="mm-card-icon">{mod.icon}</div>
@@ -601,9 +580,9 @@ export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperA
                 </div>
             </label>
             {field.type === "textarea" ? (
-              <textarea value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} rows={3} className="mm-textarea" disabled={role !== "super_admin" && role !== "admin"} />
+              <textarea value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} rows={3} className="mm-textarea" />
             ) : field.type === "select" ? (
-              <select value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} disabled={role !== "super_admin" && role !== "admin"}>
+              <select value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)}>
                 <option value="">Select option...</option>
                 {(field.options || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
               </select>
@@ -618,20 +597,20 @@ export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperA
                         if (e.target.checked) newArray = [...items, opt];
                         else newArray = items.filter(v => v !== opt);
                         handleChange(field.name, newArray.join(','));
-                      }} disabled={role !== "super_admin" && role !== "admin"} />
+                      }} />
                       {opt}
                     </label>
                   );
                 })}
               </div>
             ) : field.type === "file" ? (
-              <input type="file" onChange={e => handleChange(field.name, e.target.files[0] ? e.target.files[0].name : "")} disabled={role !== "super_admin" && role !== "admin"} />
+              <input type="file" onChange={e => handleChange(field.name, e.target.files[0] ? e.target.files[0].name : "")} />
             ) : field.type === "year" ? (
-              <input type="number" min="1900" max="2100" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder={field.label} disabled={role !== "super_admin" && role !== "admin"} />
+              <input type="number" min="1900" max="2100" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder={field.label} />
             ) : (
               <input type={field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "month" ? "month" : field.type === "url" ? "url" : field.type === "email" ? "email" : "text"}
                 value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)}
-                placeholder={field.label} disabled={role !== "super_admin" && role !== "admin"} />
+                placeholder={field.label} />
             )}
           </div>
         ))}

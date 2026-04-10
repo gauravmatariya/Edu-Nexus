@@ -9,22 +9,23 @@ const fs     = require("fs");
 const path   = require("path");
 
 const { User }              = require("../models/User");
+const ActivityRecord        = require("../models/ActivityRecord");
 const { authenticateToken } = require("../middleware/auth");
 const NodeCache             = require("node-cache");
 
 const ACTIVITY_STORE = path.join(__dirname, "..", "activityStore.json");
 const cache = new NodeCache({ stdTTL: 120 }); // Cache dashboard stats for 2 mins
 
-/** Count total activity rows across every file / section in the JSON store. */
-function countActivityRecords() {
+/** Count total activity rows across the user's specific file in the JSON store. */
+function countActivityRecords(username) {
   try {
     if (!fs.existsSync(ACTIVITY_STORE)) return 0;
     const data = JSON.parse(fs.readFileSync(ACTIVITY_STORE, "utf-8"));
+    if (!data[username]) return 0;
+    
     let total = 0;
-    for (const file of Object.values(data)) {
-      for (const rows of Object.values(file)) {
-        total += Array.isArray(rows) ? rows.length : 0;
-      }
+    for (const rows of Object.values(data[username])) {
+      total += Array.isArray(rows) ? rows.length : 0;
     }
     return total;
   } catch {
@@ -32,15 +33,15 @@ function countActivityRecords() {
   }
 }
 
-/** Count distinct section names in the store. */
-function countSections() {
+/** Count distinct section names in the user's file. */
+function countSections(username) {
   try {
     if (!fs.existsSync(ACTIVITY_STORE)) return 0;
     const data = JSON.parse(fs.readFileSync(ACTIVITY_STORE, "utf-8"));
+    if (!data[username]) return 0;
+
     const set = new Set();
-    for (const file of Object.values(data)) {
-      for (const section of Object.keys(file)) set.add(section);
-    }
+    for (const section of Object.keys(data[username])) set.add(section);
     return set.size;
   } catch {
     return 0;
@@ -52,21 +53,25 @@ function countSections() {
 // ---------------------------------------------------------------------------
 router.get("/stats", authenticateToken, async (req, res) => {
   try {
-    const { role } = req.user;
+    const { role, username, userId } = req.user;
     
-    // Use role + user id as cache key if necessary, or just role if stats are global for role
-    const cacheKey = `stats_${role}`;
+    console.log(`[Data Isolation] GET /dashboard/stats | user=${userId} (${username}) role=${role}`);
+
+    // Cache specific to the user ID
+    const cacheKey = `stats_${userId}`;
     if (cache.has(cacheKey)) {
       return res.json(cache.get(cacheKey));
     }
 
     if (role === "super_admin" || role === "admin") {
-      const [totalUsers, facultyCount, studentCount, adminCount] =
+      // Admin sees system-wide totals
+      const [totalUsers, facultyCount, studentCount, adminCount, totalDbRecords] =
         await Promise.all([
-          User.countDocuments().lean(),
-          User.countDocuments({ role: "faculty" }).lean(),
-          User.countDocuments({ role: "student" }).lean(),
-          User.countDocuments({ role: "admin" }).lean(),
+          User.countDocuments(),
+          User.countDocuments({ role: "faculty" }),
+          User.countDocuments({ role: "student" }),
+          User.countDocuments({ role: "admin" }),
+          ActivityRecord.countDocuments(),  // All records across all users
         ]);
 
       const data = {
@@ -74,22 +79,25 @@ router.get("/stats", authenticateToken, async (req, res) => {
         facultyCount,
         studentCount,
         adminCount,
-        totalActivityRecords: countActivityRecords(),
-        totalSections: countSections(),
+        totalActivityRecords: countActivityRecords(username),
+        totalDbRecords,       // MongoDB-based record count (all users)
+        totalSections: countSections(username),
       };
       
       cache.set(cacheKey, data);
       return res.json(data);
     }
 
-    // Faculty / Student — lighter stats
-    const totalActivityRecords = countActivityRecords();
-    const totalSections        = countSections();
-    const studentCount         = await User.countDocuments({ role: "student" }).lean();
+    // Faculty / Student — ONLY their own data counts
+    const [myDbRecords, totalActivityRecords, totalSections] = await Promise.all([
+      ActivityRecord.countDocuments({ userId }),  // Only this user's MongoDB records
+      Promise.resolve(countActivityRecords(username)),
+      Promise.resolve(countSections(username)),
+    ]);
 
     const data = {
-      myRecords:              totalActivityRecords,
-      myStudents:             studentCount,
+      myRecords:              totalActivityRecords + myDbRecords,
+      myDbRecords,            // Records in MongoDB for this user only
       mySections:             totalSections,
       myStudentRecords:       totalActivityRecords,
       totalAvailableSections: totalSections,

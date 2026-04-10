@@ -17,7 +17,7 @@ const path   = require("path");
 const fs     = require("fs");
 
 const Student   = require("../models/Student");
-const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+const { authenticateToken, authenticateDownload } = require("../middleware/auth");
 const upload    = require("../middleware/upload");
 const {
   googleDrive,
@@ -104,13 +104,12 @@ router.post("/", authenticateToken, upload.single("marksheet"), async (req, res)
 // ---------------------------------------------------------------------------
 router.get("/", authenticateToken, async (req, res) => {
   try {
+    console.log("Logged user:", req.user.userId, "| GET /student list");
     const page  = parseInt(req.query.page, 10)  || 1;
     const limit = parseInt(req.query.limit, 10) || 50;
     const skip  = (page - 1) * limit;
 
-    const query = ["faculty", "student"].includes(req.user.role)
-      ? { createdBy: req.user.userId }
-      : {};
+    const query = { createdBy: req.user.userId };
 
     const [students, total] = await Promise.all([
       Student.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -133,13 +132,11 @@ router.get("/", authenticateToken, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.get("/:id", authenticateToken, async (req, res) => {
   try {
+    console.log("Logged user:", req.user.userId, "| GET /student/" + req.params.id);
     const student = await Student.findById(req.params.id).lean();
     if (!student) return res.status(404).json({ error: "Student not found" });
 
-    if (
-      ["faculty", "student"].includes(req.user.role) &&
-      student.createdBy?.toString() !== req.user.userId
-    ) {
+    if (student.createdBy?.toString() !== req.user.userId.toString()) {
       return res.status(403).json({ error: "Access denied." });
     }
 
@@ -154,13 +151,11 @@ router.get("/:id", authenticateToken, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.put("/:id", authenticateToken, upload.single("marksheet"), async (req, res) => {
   try {
+    console.log("Logged user:", req.user.userId, "| PUT /student/" + req.params.id);
     const student = await Student.findById(req.params.id);
     if (!student) return res.status(404).json({ error: "Student not found" });
 
-    if (
-      ["faculty", "student"].includes(req.user.role) &&
-      student.createdBy?.toString() !== req.user.userId
-    ) {
+    if (student.createdBy?.toString() !== req.user.userId.toString()) {
       return res.status(403).json({ error: "Access denied." });
     }
 
@@ -209,11 +204,15 @@ router.put("/:id", authenticateToken, upload.single("marksheet"), async (req, re
 router.delete(
   "/:id",
   authenticateToken,
-  authorizeRoles("super_admin", "admin"),
   async (req, res) => {
     try {
+      console.log("Logged user:", req.user.userId, "| DELETE /student/" + req.params.id);
       const student = await Student.findById(req.params.id);
       if (!student) return res.status(404).json({ error: "Student not found" });
+
+      if (student.createdBy?.toString() !== req.user.userId.toString()) {
+        return res.status(403).json({ error: "Access denied." });
+      }
 
       await Student.findByIdAndDelete(req.params.id);
       res.json({ message: "Student and associated documents permanently deleted." });
@@ -239,12 +238,20 @@ router.delete(
 // ---------------------------------------------------------------------------
 // GET /student/:id/marksheet  — redirect to the actual file URL
 // ---------------------------------------------------------------------------
-router.get("/:id/marksheet", async (req, res) => {
+router.get("/:id/marksheet", authenticateToken, async (req, res) => {
   try {
     const student = await Student.findById(req.params.id).lean();
-    if (!student?.marksheet?.googleDriveUrl) {
+    if (!student || !student.marksheet?.googleDriveUrl) {
       return res.status(404).send("Marksheet not found");
     }
+
+    // Security: ensure user can only access their own students' marksheets
+    if (student.createdBy?.toString() !== req.user.userId.toString()) {
+      console.warn(`[Security] User ${req.user.userId} attempted to access marksheet of student ${req.params.id} owned by ${student.createdBy}`);
+      return res.status(403).send("Access denied.");
+    }
+
+    console.log("Logged user:", req.user.userId, "| Accessing marksheet for student:", req.params.id);
 
     const isLocal =
       student.marksheet.isLocal ||
@@ -264,8 +271,8 @@ router.get("/:id/marksheet", async (req, res) => {
 // ---------------------------------------------------------------------------
 // Export helpers
 // ---------------------------------------------------------------------------
-const getExportData = async () => {
-  const students = await Student.find().sort({ createdAt: -1 }).lean();
+const getExportData = async (userId) => {
+  const students = await Student.find({ createdBy: userId }).sort({ createdAt: -1 }).lean();
   return students.map((s, i) => {
     const isLocal =
       s.marksheet?.isLocal || s.marksheet?.googleDriveFileId?.startsWith("local_");
@@ -285,10 +292,10 @@ const getExportData = async () => {
 };
 
 // GET /export/excel
-router.get("/export/excel", async (req, res) => {
+router.get("/export/excel", authenticateDownload, async (req, res) => {
   try {
     const XLSX = require("xlsx");
-    const rows = await getExportData();
+    const rows = await getExportData(req.user.userId);
     const data = rows.map((r) => ({
       No:        r.No,
       FirstName: r.FirstName,
@@ -310,10 +317,10 @@ router.get("/export/excel", async (req, res) => {
 });
 
 // GET /export/csv
-router.get("/export/csv", async (req, res) => {
+router.get("/export/csv", authenticateDownload, async (req, res) => {
   try {
     const XLSX = require("xlsx");
-    const rows = await getExportData();
+    const rows = await getExportData(req.user.userId);
     const data = rows.map((r) => ({ No: r.No, FirstName: r.FirstName, LastName: r.LastName, Marksheet: r.MarksheetUrl }));
     const ws   = XLSX.utils.json_to_sheet(data);
     res.attachment("Student_Data.csv");
@@ -324,9 +331,9 @@ router.get("/export/csv", async (req, res) => {
 });
 
 // GET /export/json
-router.get("/export/json", async (req, res) => {
+router.get("/export/json", authenticateDownload, async (req, res) => {
   try {
-    const rows = await getExportData();
+    const rows = await getExportData(req.user.userId);
     const data = rows.map(({ MarksheetUrl, ...r }) => ({ ...r, Marksheet: MarksheetUrl }));
     res.attachment("Student_Data.json");
     res.send(JSON.stringify(data, null, 2));

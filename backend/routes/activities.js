@@ -47,21 +47,26 @@ const SECTION_TEMPLATE = {
 const SECTION_ORDER = Object.keys(SECTION_TEMPLATE);
 
 /** Return the scoped fileName for faculty/student users. */
-const scopedFileName = (req, fileName) =>
-  ["faculty", "student"].includes(req.user.role) ? req.user.username : fileName;
+const scopedFileName = (req, fileName) => req.user.username;
 
 // ---------------------------------------------------------------------------
 // GET /activities
 // ---------------------------------------------------------------------------
 router.get("/activities", authenticateToken, (req, res) => {
-  if (["faculty", "student"].includes(req.user.role)) {
-    const scoped = {};
-    if (activityStore[req.user.username]) {
-      scoped[req.user.username] = activityStore[req.user.username];
-    }
-    return res.json(scoped);
+  const { role, userId, username } = req.user;
+  console.log(`[Data Isolation] GET /activities | user=${userId} (${username}) role=${role}`);
+
+  // Admin/super_admin can see all users' activity data
+  if (role === "super_admin" || role === "admin") {
+    return res.json(activityStore);
   }
-  res.json(activityStore);
+
+  // Faculty/student: only own data, keyed by username
+  const scoped = {};
+  if (activityStore[username]) {
+    scoped[username] = activityStore[username];
+  }
+  return res.json(scoped);
 });
 
 // ---------------------------------------------------------------------------
@@ -224,7 +229,7 @@ router.put("/activity/:fileName/:section/:index", authenticateToken, (req, res) 
   try {
     const { fileName, section, index } = req.params;
 
-    if (["faculty", "student"].includes(req.user.role) && fileName !== req.user.username) {
+    if (fileName !== req.user.username) {
       return res.status(403).json({ error: "Access denied." });
     }
 
@@ -248,7 +253,7 @@ router.delete("/activity/:fileName/:section/:index", authenticateToken, (req, re
   try {
     const { fileName, section, index } = req.params;
 
-    if (["faculty", "student"].includes(req.user.role) && fileName !== req.user.username) {
+    if (fileName !== req.user.username) {
       return res.status(403).json({ error: "Access denied." });
     }
 
@@ -342,11 +347,11 @@ router.post("/import/excel", authenticateToken, upload.single("excelFile"), (req
 // ---------------------------------------------------------------------------
 router.get("/export/activities", authenticateDownload, (req, res) => {
   try {
-    let fileName = req.query.fileName;
-    if (["faculty", "student"].includes(req.user.role)) fileName = req.user.username;
+    // ALWAYS force the filename to the user's username for export
+    const fileName = req.user.username;
 
     if (!fileName || !activityStore[fileName]) {
-      return res.status(400).json({ error: "File not found. Use ?fileName=<name>" });
+      return res.status(400).json({ error: "No data found to export." });
     }
 
     const fileData  = activityStore[fileName];

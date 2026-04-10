@@ -10,10 +10,13 @@ const BACKEND_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 const backendApi = axios.create({ baseURL: BACKEND_URL });
 
-// Attach JWT token from localStorage
+// Attach JWT token from localStorage and prevent response caching
 backendApi.interceptors.request.use((config) => {
   const token = localStorage.getItem("auth_token");
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // Prevent browser from caching API responses (critical for multi-user isolation)
+  config.headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+  config.headers["Pragma"] = "no-cache";
   return config;
 });
 
@@ -95,6 +98,12 @@ export const getDriveUserProfile = () =>
 export const fetchUsers = (page = 1, limit = 50) =>
   backendApi.get("/api/users", { params: { page, limit } }).then((r) => r.data);
 
+export const fetchFaculty = () =>
+  backendApi.get("/api/users/faculty").then((r) => r.data);
+
+export const fetchStudents = (status) =>
+  backendApi.get("/api/users/students", { params: { status } }).then((r) => r.data);
+
 export const createUser = (userData) =>
   backendApi.post("/api/users", userData).then((r) => r.data);
 
@@ -134,6 +143,28 @@ export const deleteModule = (id) =>
 
 export const updateModuleRoleAccess = (id, role_access) =>
   backendApi.put(`/api/modules/${id}/role-access`, { role_access }).then((r) => r.data);
+
+// ── Excel Report Export ─────────────────────────────────────────────────
+
+export const exportFacultyReport = async () => {
+  const response = await backendApi.get("/api/export/report", {
+    responseType: "blob",
+  });
+  // Trigger browser download
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  a.href = url;
+  a.download = `Faculty_Report_${dateStr}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  window.URL.revokeObjectURL(url);
+  a.remove();
+};
 
 // ── AI Excel Manager — Imported Files ──────────────────────────────────────
 

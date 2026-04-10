@@ -23,6 +23,7 @@ const importedFileSchema = new mongoose.Schema(
     originalName:    { type: String, required: true },
     fileType:        { type: String, required: true, enum: ["xlsx", "csv", "json", "xls", "tsv"] },
     uploadedBy:      { type: String, required: true },
+    uploadedByUserId: { type: String, required: true, index: true }, // User ID for robust ownership verification
     uploadedAt:      { type: Date, default: Date.now },
     totalRecords:    { type: Number, default: 0 },
     totalColumns:    { type: Number, default: 0 },
@@ -39,6 +40,7 @@ const importedFileSchema = new mongoose.Schema(
 
 // Indexes for efficient queries
 importedFileSchema.index({ uploadedBy: 1, uploadedAt: -1 });
+importedFileSchema.index({ uploadedByUserId: 1, uploadedAt: -1 });
 importedFileSchema.index({ uploadedAt: -1 });
 
 module.exports = mongoose.model("ImportedFile", importedFileSchema);
