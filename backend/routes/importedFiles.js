@@ -290,6 +290,97 @@ router.get("/:id", authenticateToken, async (req, res) => {
 });
 
 /**
+ * PUT /:id/row/:rowIndex — Update a single row in an imported file.
+ */
+router.put("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
+  try {
+    const doc = await ImportedFile.findById(req.params.id);
+    if (!doc) return res.status(404).json({ error: "File not found" });
+
+    const { role, userId, username } = req.user;
+    // Ownership check: only owner or admin can edit
+    const isOwner = doc.uploadedByUserId
+      ? doc.uploadedByUserId === userId.toString()
+      : doc.uploadedBy === username;
+    const isAdmin = (role === "super_admin" || role === "admin");
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ error: "Access denied." });
+    }
+
+    const rowIndex = parseInt(req.params.rowIndex);
+    if (rowIndex < 0 || rowIndex >= (doc.rawData ? doc.rawData.length : 0)) {
+      return res.status(400).json({ error: "Invalid row index" });
+    }
+
+    if (!doc.rawData) doc.rawData = [];
+    doc.rawData[rowIndex] = req.body.row;
+    doc.markModified("rawData");
+    await doc.save();
+
+    res.json({ message: "Row updated successfully" });
+  } catch (err) {
+    console.error("[AI Files] Update row error:", err);
+    res.status(500).json({ error: "Failed to update row" });
+  }
+});
+
+/**
+ * PUT /:id/schema — Update column definitions (add, delete, rename).
+ */
+router.put("/:id/schema", authenticateToken, async (req, res) => {
+  try {
+    const doc = await ImportedFile.findById(req.params.id);
+    if (!doc) return res.status(404).json({ error: "File not found" });
+
+    const { role, userId, username } = req.user;
+    const isOwner = doc.uploadedByUserId ? doc.uploadedByUserId === userId.toString() : doc.uploadedBy === username;
+    const isAdmin = (role === "super_admin" || role === "admin");
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ error: "Access denied." });
+    }
+
+    const { actions } = req.body; 
+    // actions: [{ type: "add", header: "H" }, { type: "delete", header: "H" }, { type: "rename", oldHeader: "H", newHeader: "N" }]
+    if (!actions || !Array.isArray(actions)) return res.status(400).json({ error: "Invalid actions" });
+
+    let headers = [...(doc.columnHeaders || [])];
+    let rawData = [...(doc.rawData || [])];
+
+    for (const action of actions) {
+      if (action.type === "add" && action.header) {
+        if (!headers.includes(action.header)) headers.push(action.header);
+        rawData.forEach(row => row[action.header] = "");
+      } else if (action.type === "delete" && action.header) {
+        headers = headers.filter(h => h !== action.header);
+        rawData.forEach(row => delete row[action.header]);
+      } else if (action.type === "rename" && action.oldHeader && action.newHeader) {
+        const idx = headers.indexOf(action.oldHeader);
+        if (idx !== -1) {
+          headers[idx] = action.newHeader;
+          rawData.forEach(row => {
+            row[action.newHeader] = row[action.oldHeader];
+            delete row[action.oldHeader];
+          });
+        }
+      }
+    }
+
+    doc.columnHeaders = headers;
+    doc.rawData = rawData;
+    doc.markModified("columnHeaders");
+    doc.markModified("rawData");
+    await doc.save();
+
+    res.json({ message: "Schema updated successfully", columnHeaders: headers });
+  } catch (err) {
+    console.error("[AI Files] Schema update error:", err);
+    res.status(500).json({ error: "Failed to update schema" });
+  }
+});
+
+/**
  * DELETE /:id — Delete a stored file.
  */
 router.delete("/:id", authenticateToken, async (req, res) => {

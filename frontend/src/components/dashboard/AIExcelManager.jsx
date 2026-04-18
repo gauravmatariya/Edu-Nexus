@@ -5,6 +5,8 @@ import {
   fetchImportedFileById,
   deleteImportedFile,
   exportImportedFile,
+  updateImportedFileRow,
+  updateImportedFileSchema
 } from "../../lib/api";
 
 // ── SVG Icons ──────────────────────────────────────────────────────────────
@@ -19,6 +21,9 @@ function TrashIcon() {
 }
 function EyeIcon() {
   return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>);
+}
+function EditIcon() {
+  return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>);
 }
 function FileIcon() {
   return (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>);
@@ -88,6 +93,13 @@ function AIExcelManager({ showToast }) {
   const [viewLoading, setViewLoading] = useState(false);
   const [viewDataPage, setViewDataPage] = useState(1);
   const [viewDataPagination, setViewDataPagination] = useState(null);
+  const [editingRow, setEditingRow] = useState(null); // { globalIndex, rowData }
+  
+  // ── Schema editing ──
+  const [isEditingSchema, setIsEditingSchema] = useState(false);
+  const [schemaHeaders, setSchemaHeaders] = useState([]);
+  const [schemaActions, setSchemaActions] = useState([]);
+  const [editingColumnIdx, setEditingColumnIdx] = useState(null);
 
   // ── Delete confirmation ──
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -179,6 +191,9 @@ function AIExcelManager({ showToast }) {
       const data = await fetchImportedFileById(fileId, dataPage, 50);
       setViewingFile(data);
       setViewDataPagination(data.dataPagination);
+      setSchemaHeaders([...(data.columnHeaders || [])]);
+      setSchemaActions([]);
+      setIsEditingSchema(false);
     } catch (err) {
       showToast("Failed to load file data", "error");
     } finally {
@@ -190,6 +205,7 @@ function AIExcelManager({ showToast }) {
     setViewingFile(null);
     setViewDataPagination(null);
     setViewDataPage(1);
+    setIsEditingSchema(false);
   };
 
   // ── Delete File ──────────────────────────────────────────────────────────
@@ -513,6 +529,9 @@ function AIExcelManager({ showToast }) {
                               <button className="ai-em-icon-action view" onClick={() => openViewFile(file._id)} title="View Data">
                                 <EyeIcon />
                               </button>
+                              <button className="ai-em-icon-action edit" onClick={() => openViewFile(file._id)} title="Edit Data">
+                                <EditIcon />
+                              </button>
                               <button className="ai-em-icon-action export" onClick={() => handleExport(file._id, "xlsx")} title="Export xlsx">
                                 <DownloadIcon />
                               </button>
@@ -570,12 +589,19 @@ function AIExcelManager({ showToast }) {
                 </div>
               </div>
               <div className="ai-em-view-header-actions">
-                <button className="ai-em-action-btn export-xlsx" onClick={() => handleExport(viewingFile._id, "xlsx")}>
-                  <DownloadIcon /> Export .xlsx
+                <button className="ai-em-action-btn" onClick={() => setIsEditingSchema(!isEditingSchema)}>
+                  {isEditingSchema ? "🔙 Back to Data" : "⚙️ Edit Module Form"}
                 </button>
-                <button className="ai-em-action-btn export-csv" onClick={() => handleExport(viewingFile._id, "csv")}>
-                  <DownloadIcon /> Export .csv
-                </button>
+                {!isEditingSchema && (
+                  <>
+                    <button className="ai-em-action-btn export-xlsx" onClick={() => handleExport(viewingFile._id, "xlsx")}>
+                      <DownloadIcon /> Export .xlsx
+                    </button>
+                    <button className="ai-em-action-btn export-csv" onClick={() => handleExport(viewingFile._id, "csv")}>
+                      <DownloadIcon /> Export .csv
+                    </button>
+                  </>
+                )}
                 <button className="ai-em-close-btn" onClick={closeViewFile}>
                   <CloseIcon />
                 </button>
@@ -596,6 +622,89 @@ function AIExcelManager({ showToast }) {
               <div className="ai-em-loading" style={{ padding: "3rem" }}>
                 <span className="spinner" style={{ width: 28, height: 28 }} />
               </div>
+            ) : isEditingSchema ? (
+              <div className="ai-em-schema-builder" style={{ padding: '1rem', overflowY: 'auto', maxHeight: '60vh' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                  <h4>Customize Module Form</h4>
+                  <button className="btn primary-btn small-btn" onClick={() => {
+                    const name = prompt("Enter new field name:");
+                    if (name && !schemaHeaders.includes(name)) {
+                      setSchemaHeaders([...schemaHeaders, name]);
+                      setSchemaActions([...schemaActions, { type: "add", header: name }]);
+                    }
+                  }}>
+                    + Add Field
+                  </button>
+                </div>
+                
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "20px" }}>
+                  {schemaHeaders.map((h, i) => (
+                    <div key={i} className="input-field" style={{ background: "var(--input-bg)", padding: "12px", borderRadius: "8px", border: "1px solid var(--surface-border)" }}>
+                      {editingColumnIdx === i ? (
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <input 
+                            autoFocus
+                            defaultValue={h}
+                            onBlur={(e) => {
+                              const newName = e.target.value.trim();
+                              if (newName && newName !== h && !schemaHeaders.includes(newName)) {
+                                const newHeaders = [...schemaHeaders];
+                                newHeaders[i] = newName;
+                                setSchemaHeaders(newHeaders);
+                                setSchemaActions([...schemaActions, { type: "rename", oldHeader: h, newHeader: newName }]);
+                              }
+                              setEditingColumnIdx(null);
+                            }}
+                            onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}
+                            style={{ flex: 1, padding: '4px 8px', background: 'var(--bg-primary)', border: '1px solid var(--primary-color)', color: 'var(--text-primary)' }}
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                            <label style={{ margin: 0 }}>{h}</label>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                              <button className="icon-btn edit-btn" style={{ background: "transparent", border: "none" }} onClick={() => setEditingColumnIdx(i)}>✏️</button>
+                              <button className="icon-btn delete-btn" style={{ background: "transparent", border: "none" }} onClick={() => {
+                                if (window.confirm(`Remove field "${h}" from all records?`)) {
+                                  setSchemaHeaders(schemaHeaders.filter((_, idx) => idx !== i));
+                                  setSchemaActions([...schemaActions, { type: "delete", header: h }]);
+                                }
+                              }}>❌</button>
+                            </div>
+                          </div>
+                          <input disabled className="modal-input" placeholder="Field Data Example..." style={{ opacity: 0.5 }} />
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                
+                {schemaActions.length > 0 && (
+                  <div style={{ marginTop: '2rem', padding: '1rem', background: 'rgba(56, 189, 248, 0.1)', borderRadius: '8px', border: '1px solid var(--primary-color)' }}>
+                    <p style={{ color: 'var(--primary-color)', marginBottom: '1rem', fontWeight: 600 }}>Unsaved Module Changes ({schemaActions.length})</p>
+                    <div style={{ display: 'flex', gap: '10px' }}>
+                      <button className="btn primary-btn small-btn" onClick={async () => {
+                        try {
+                          setViewLoading(true);
+                          await updateImportedFileSchema(viewingFile._id, schemaActions);
+                          showToast("Module form updated successfully!");
+                          openViewFile(viewingFile._id, viewDataPage); // reload current page
+                        } catch (err) {
+                          showToast("Failed to update module", "error");
+                          setViewLoading(false);
+                        }
+                      }}>
+                        Save Form Structure
+                      </button>
+                      <button className="btn small-btn cancel-btn" onClick={() => {
+                        setSchemaHeaders([...(viewingFile.columnHeaders || [])]);
+                        setSchemaActions([]);
+                      }}>Discard</button>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="ai-em-table-wrap" style={{ maxHeight: "55vh" }}>
                 <table className="ai-em-table">
@@ -605,6 +714,7 @@ function AIExcelManager({ showToast }) {
                       {(viewingFile.columnHeaders || []).map((h, i) => (
                         <th key={i}>{h}</th>
                       ))}
+                      <th style={{ width: '80px', textAlign: 'center' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -614,6 +724,9 @@ function AIExcelManager({ showToast }) {
                         {(viewingFile.columnHeaders || []).map((h, ci) => (
                           <td key={ci}>{row[h] !== undefined ? String(row[h]) : ""}</td>
                         ))}
+                        <td style={{ textAlign: 'center' }}>
+                          <button className="btn icon-btn" onClick={() => setEditingRow({ globalIndex: (viewDataPage - 1) * 50 + ri, rowData: { ...row } })} title="Edit Row" style={{ background: "transparent", border: "none" }}>✏️</button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -622,7 +735,7 @@ function AIExcelManager({ showToast }) {
             )}
 
             {/* Data pagination */}
-            {viewDataPagination && viewDataPagination.totalPages > 1 && (
+            {viewDataPagination && viewDataPagination.totalPages > 1 && !isEditingSchema && (
               <div className="ai-em-pagination" style={{ borderTop: "1px solid var(--surface-border)", paddingTop: 12, marginTop: 12 }}>
                 <button
                   className="ai-em-page-btn"
@@ -663,6 +776,63 @@ function AIExcelManager({ showToast }) {
               <button className="btn small-btn" style={{ background: "#ef4444", color: "#fff", border: "none" }} onClick={confirmDelete} disabled={isDeleting}>
                 {isDeleting ? <span className="spinner" /> : "Delete"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════
+          EDIT ROW MODAL (Proper Expanded Layout)
+      ═══════════════════════════════════════════ */}
+      {editingRow && (
+        <div className="modal-overlay" onClick={() => setEditingRow(null)}>
+          <div className="modal-box" onClick={e => e.stopPropagation()} style={{ maxWidth: '900px', width: '95%', maxHeight: '90vh', overflowY: 'auto', padding: '2rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', borderBottom: '1px solid var(--surface-border)', paddingBottom: '1rem' }}>
+               <h3 style={{ margin: 0 }}>✏️ Edit Module Data</h3>
+               <button className="btn small-btn" onClick={() => setEditingRow(null)}>Close</button>
+            </div>
+            
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(350px, 1fr))", gap: "24px" }}>
+              {(viewingFile?.columnHeaders || []).map((h, ci) => (
+                <div key={ci} className="input-field">
+                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-primary)' }}>{h}</label>
+                  <input
+                    className="modal-input"
+                    style={{ width: '100%', padding: '10px 12px', background: 'var(--input-bg)', border: '1px solid var(--surface-border)', borderRadius: '6px' }}
+                    value={editingRow.rowData[h] !== undefined && editingRow.rowData[h] !== null ? editingRow.rowData[h] : ""}
+                    onChange={(e) => {
+                      setEditingRow(prev => ({
+                        ...prev,
+                        rowData: { ...prev.rowData, [h]: e.target.value }
+                      }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="modal-actions" style={{ marginTop: "2.5rem", paddingTop: '1.5rem', borderTop: '1px solid var(--surface-border)', display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+              <button className="btn small-btn cancel-btn" onClick={() => setEditingRow(null)}>Discard Changes</button>
+              <button className="btn primary-btn small-btn" onClick={async () => {
+                try {
+                  await updateImportedFileRow(viewingFile._id, editingRow.globalIndex, editingRow.rowData);
+                  showToast("Record updated successfully");
+                  
+                  // Update viewingFile UI correctly
+                  setViewingFile(prev => {
+                    if (!prev) return prev;
+                    const newRawData = [...prev.rawData];
+                    const localIndex = editingRow.globalIndex - (viewDataPage - 1) * 50;
+                    if (localIndex >= 0 && localIndex < newRawData.length) {
+                      newRawData[localIndex] = editingRow.rowData;
+                    }
+                    return { ...prev, rawData: newRawData };
+                  });
+                  setEditingRow(null);
+                } catch (err) {
+                  showToast("Update failed: " + (err.response?.data?.error || err.message), "error");
+                }
+              }}>Save Changes</button>
             </div>
           </div>
         </div>

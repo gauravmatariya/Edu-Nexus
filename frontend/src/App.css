@@ -1182,16 +1182,16 @@ body {
 
 .module-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
 }
 
 .module-card {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 16px;
-  background: var(--surface);
+  padding: 16px 18px;
+  background: var(--bg-secondary);
   border: 1px solid var(--surface-border);
   border-left: 3px solid transparent;
   border-radius: var(--radius-md);
@@ -1199,10 +1199,11 @@ body {
   transition: var(--transition);
   position: relative;
   overflow: hidden;
+  min-height: 72px;
 }
 
 .module-card:hover {
-  transform: translateX(3px) translateY(-2px);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-md);
   border-left-color: var(--primary);
   background: var(--surface-hover);
@@ -1211,13 +1212,13 @@ body {
 .module-card-icon {
   font-size: 1.4rem;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-tertiary);
-  border-radius: 10px;
+  background: var(--bg-primary);
+  border-radius: 12px;
 }
 
 .module-card-body {
@@ -1233,6 +1234,8 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   transition: color 0.2s;
+  margin-bottom: 3px;
+  max-width: 180px;
 }
 
 .module-card:hover .module-card-title {
@@ -1240,31 +1243,55 @@ body {
 }
 
 .module-card-meta {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
-  margin-top: 2px;
 }
 
 .module-card-badge {
   background: var(--primary);
   color: #fff;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  padding: 2px 9px;
+  padding: 2px 8px;
   border-radius: 50px;
   flex-shrink: 0;
+  min-width: 22px;
+  text-align: center;
 }
 
 .module-card-arrow {
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--text-muted);
   flex-shrink: 0;
-  transition: transform 0.2s;
+  transition: color 0.2s;
+  opacity: 0.5;
 }
 
 .module-card:hover .module-card-arrow {
-  transform: translateX(3px);
   color: var(--primary-hover);
+  opacity: 0.8;
+}
+
+.dm-fullscreen-view {
+  background: var(--bg-primary);
+  min-height: calc(100vh - 120px);
+  animation: slideUp 0.3s ease-out;
+  padding-bottom: 2rem;
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 1400px) {
+  .module-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 1024px) {
+  .module-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 768px) {
+  .module-grid { grid-template-columns: 1fr; }
 }
 
 .excel-manager {

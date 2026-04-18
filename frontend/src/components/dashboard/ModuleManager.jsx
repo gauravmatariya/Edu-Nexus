@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, fetchRecords, fetchDataByModule, createRecord, updateRecord } from "../../lib/api";
+import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, fetchRecords, fetchDataByModule, createRecord, updateRecord, deleteRecord } from "../../lib/api";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
@@ -344,12 +344,16 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // Dynamic Form — renders fields based on module definition
 // ═══════════════════════════════════════════════════════════════════════════
-export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperAdmin, role }) {
+export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperAdmin, role, editingRecordId: initialEditingId = "" }) {
   const [fields, setFields] = useState(() => [...(module.fields || [])]);
   const [values, setValues] = useState(() => {
-    if (existingValues) return { ...existingValues };
+    if (existingValues) {
+      // Exclude _id if it's there, as we use it metadata-wise
+      const { _id, ...rest } = existingValues;
+      return { ...rest };
+    }
     const savedDraft = localStorage.getItem(`draft_${module.name}`);
-    if (savedDraft) {
+    if (savedDraft && !initialEditingId) {
       try {
         return JSON.parse(savedDraft);
       } catch (e) {}
@@ -362,7 +366,7 @@ export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperA
   });
 
   const [dbRecords, setDbRecords] = useState([]);
-  const [editingRecordId, setEditingRecordId] = useState("");
+  const [editingRecordId, setEditingRecordId] = useState(initialEditingId || "");
 
   useEffect(() => {
     fetchDataByModule(module.name).then(all => {
@@ -456,8 +460,21 @@ export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperA
     }
   };
 
-  const handleReset = () => {
-    if (window.confirm("Clear all data in this form? This cannot be undone.")) {
+  const handleReset = async () => {
+    if (window.confirm("Clear all data in this form? If this is a saved record, it will be deleted permanently.")) {
+      if (editingRecordId) {
+        try {
+          await deleteRecord(editingRecordId);
+          console.log("Record deleted via Clear Form");
+          loadDbRecords();
+          window.dispatchEvent(new Event("records_changed"));
+        } catch (err) {
+          console.error("Delete error:", err);
+          alert(err.response?.data?.error || "Failed to delete record");
+          return;
+        }
+      }
+      
       const init = {};
       module.fields.forEach(f => { init[f.name] = f.type === "select" && f.options?.length ? f.options[0] : ""; });
       setValues(init);
@@ -512,12 +529,6 @@ export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperA
       <div className="module-form-header">
         <h3 className="section-title"><span className="module-form-icon">{module.icon}</span> {module.name}</h3>
         <div style={{display: "flex", gap: "12px", alignItems: "center"}}>
-          <select value={editingRecordId} onChange={e => loadRecord(e.target.value)} style={{padding: "4px 8px", borderRadius: "4px", background: "var(--bg-secondary)", color: "var(--text-primary)", border: "1px solid var(--surface-border)"}}>
-            <option value="">➕ Create New Record</option>
-            {dbRecords.map((r, idx) => (
-               <option key={r._id} value={r._id}>✏️ Edit: Record {dbRecords.length - idx} ({new Date(r.createdAt).toLocaleDateString()})</option>
-            ))}
-          </select>
           <span className="module-record-badge">{fields.length} fields</span>
           <button type="button" className="btn primary-btn small-btn" onClick={openAddBuilder} style={{padding: "4px 10px", fontSize: "0.85rem", boxShadow: "none"}}>
              + Add Field
@@ -618,7 +629,7 @@ export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperA
       <div className="module-form-actions">
         <div style={{ display: "flex", gap: "10px" }}>
           <button type="button" className="btn small-btn cancel-btn" onClick={onCancel}>← Back</button>
-          <button type="button" className="btn small-btn" onClick={handleReset} style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}>🧹 Clear Form</button>
+          <button type="button" className="btn small-btn" onClick={handleReset} style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}>Clear Data</button>
         </div>
           <button type="submit" className="btn primary-btn module-submit-btn">
             💾 {editingRecordId ? "Update Module Data" : "Save Module Data"}

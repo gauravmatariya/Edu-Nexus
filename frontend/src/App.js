@@ -286,10 +286,12 @@ function App() {
               {/* ── Excel Manager ── */}
               {currentView === "excelManager" && (
                 <motion.div key="excelManager" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
-                  <div className="form-header-bar">
-                    <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView(getDashboardView())}>← Dashboard</button>
-                    <h2>🗄️ Data Manager</h2>
-                    <div style={{ width: 44 }} />
+                  <div className="form-header-bar" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center" }}>
+                    <div style={{ justifySelf: "start" }}>
+                      <button type="button" className="btn small-btn" style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }} onClick={() => safeSetCurrentView(getDashboardView())}>← Dashboard</button>
+                    </div>
+                    <h2 style={{ justifySelf: "center", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>🗄️ Data Manager</h2>
+                    <div />
                   </div>
                   <ExcelManager storedData={storedData} activeFileName={activeFileName} setActiveFileName={setActiveFileName} onOpenAddData={openAddDataFlow} onRefresh={loadActivities} showToast={showToast} />
                 </motion.div>
