@@ -1,37 +1,30 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
 /**
- * useAuth — manages authentication state locally using JWT tokens.
+ * useAuth — central authentication hook.
  *
- * Session is persisted in localStorage.
- *
- * Returns:
- *  isLoggedIn     - boolean
- *  loggedInUser   - { role, username, displayName, email } | null
- *  login()        - call with (email, password); throws on failure
- *  signup()       - call with form payload; throws on failure
- *  logout()       - signs out and clears state
+ * - login()  → POST /login  with { username, password }  (NOT email)
+ * - signup() → POST /signup with full form payload
+ * - logout() → clears all auth keys and redirects to root
  */
 function useAuth() {
   const [isLoggedIn,   setIsLoggedIn]   = useState(false);
   const [loggedInUser, setLoggedInUser] = useState(null);
   const [loading,      setLoading]      = useState(true);
 
-  // Restore session
+  // ── Session restore ──────────────────────────────────────────────────────
   const checkAuth = () => {
-    const token = localStorage.getItem("auth_token");
-    const userRole = localStorage.getItem("auth_role");
-    const username = localStorage.getItem("auth_username");
-    const displayName = localStorage.getItem("auth_displayName");
+    const token  = localStorage.getItem("auth_token");
+    const userId = localStorage.getItem("auth_userId");
+    const name   = localStorage.getItem("auth_name");
+    const email  = localStorage.getItem("auth_email");
+    const role   = localStorage.getItem("auth_role") || "student";
 
-    if (token && username) {
-      setLoggedInUser({
-        username,
-        role: userRole,
-        displayName: displayName || username,
-        email: username
-      });
+    if (token && userId) {
+      setLoggedInUser({ userId, name, email, role, displayName: name });
       setIsLoggedIn(true);
     } else {
       setIsLoggedIn(false);
@@ -42,79 +35,68 @@ function useAuth() {
 
   useEffect(() => {
     checkAuth();
-    window.addEventListener('auth_changed', checkAuth);
-    return () => window.removeEventListener('auth_changed', checkAuth);
+    window.addEventListener("auth_changed", checkAuth);
+    return () => window.removeEventListener("auth_changed", checkAuth);
   }, []);
 
-  const login = async (email, password) => {
+  // ── Login (username + password) ──────────────────────────────────────────
+  const login = async (username, password) => {
     try {
-      // Backend handles plain username and email seamlessly
-      const res = await axios.post("http://localhost:5000/api/login", { username: email, password }, { timeout: 5000 });
-      const { token, role, username, displayName } = res.data;
-      
-      localStorage.setItem("auth_token", token);
-      localStorage.setItem("auth_role", role);
-      localStorage.setItem("auth_username", username);
-      localStorage.setItem("auth_displayName", displayName || username);
+      const res = await axios.post(
+        `${API_URL}/login`,
+        { username: username.trim().toLowerCase(), password },
+        { timeout: 8000 }
+      );
+      const { token, userId, user } = res.data;
 
-      const user = { username, role, displayName: displayName || username, email: username };
-      setLoggedInUser(user);
+      // Store minimal session data — NO sensitive user data in localStorage
+      localStorage.setItem("auth_token",  token);
+      localStorage.setItem("auth_userId", userId);
+      localStorage.setItem("auth_name",   user?.name  || "");
+      localStorage.setItem("auth_email",  user?.email || "");
+      localStorage.setItem("auth_role",   user?.role  || "student");
+
+      const loggedIn = {
+        userId,
+        name:        user?.name  || "",
+        email:       user?.email || "",
+        role:        user?.role  || "student",
+        displayName: user?.name  || "",
+      };
+      setLoggedInUser(loggedIn);
       setIsLoggedIn(true);
-      
-      // Dispatch event to sync state across the app
-      window.dispatchEvent(new Event('auth_changed'));
-      
-      return user;
+      window.dispatchEvent(new Event("auth_changed"));
+      return loggedIn;
     } catch (err) {
-      if (!err.response) {
-        throw new Error("Server not reachable");
-      }
-      throw new Error("Invalid credentials");
+      if (!err.response) throw new Error("Server not reachable. Is the backend running?");
+      throw new Error(err.response?.data?.message || err.response?.data?.error || "Login failed.");
     }
   };
 
+  // ── Signup (all form fields; does NOT auto-login) ────────────────────────
   const signup = async (payload) => {
     try {
-      const res = await axios.post("http://localhost:5000/api/signup", payload, { timeout: 5000 });
-      const { token, role, username, displayName } = res.data;
-
-      localStorage.setItem("auth_token", token);
-      localStorage.setItem("auth_role", role);
-      localStorage.setItem("auth_username", username);
-      localStorage.setItem("auth_displayName", displayName || payload.fullName);
-
-      const user = { username, role, displayName: displayName || payload.fullName, email: payload.email };
-      setLoggedInUser(user);
-      setIsLoggedIn(true);
-      
-      // Dispatch event to sync state across the app
-      window.dispatchEvent(new Event('auth_changed'));
-      
-      return user;
-    } catch (err) {
-      if (!err.response) {
-        throw new Error("Server not reachable");
+      const res = await axios.post(`${API_URL}/signup`, payload, { timeout: 8000 });
+      if (!res.data.success) {
+        throw new Error(res.data.message || "Signup failed.");
       }
-      throw new Error(err.response?.data?.message || err.response?.data?.error || "Signup failed");
+      // Return success — caller (SignupForm) handles redirect to login tab
+      return res.data;
+    } catch (err) {
+      if (!err.response) throw new Error("Server not reachable. Is the backend running?");
+      throw new Error(err.response?.data?.message || err.response?.data?.error || "Signup failed.");
     }
   };
 
+  // ── Logout ───────────────────────────────────────────────────────────────
   const logout = () => {
-    // Clear ALL auth data from storage
-    localStorage.removeItem("auth_token");
-    localStorage.removeItem("auth_role");
-    localStorage.removeItem("auth_username");
-    localStorage.removeItem("auth_displayName");
-    
-    // Clear sessionStorage to prevent any cached data leakage
+    ["auth_token", "auth_userId", "auth_name", "auth_email", "auth_role", "userId"].forEach(
+      (key) => localStorage.removeItem(key)
+    );
     sessionStorage.clear();
-    
     setIsLoggedIn(false);
     setLoggedInUser(null);
-    window.dispatchEvent(new Event('auth_changed'));
-    
-    // Force full page reload to destroy ALL React state
-    // This prevents any stale data from previous user lingering in component state
+    window.dispatchEvent(new Event("auth_changed"));
     window.location.href = window.location.origin;
   };
 

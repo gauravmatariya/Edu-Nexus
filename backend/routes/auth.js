@@ -1,210 +1,189 @@
-/**
- * routes/auth.js — Login, Signup, Logout, Google OAuth routes.
- */
-
-const router  = require("express").Router();
+const express = require("express");
+const router  = express.Router();
 const bcrypt  = require("bcryptjs");
 const jwt     = require("jsonwebtoken");
-const googleDrive = require("../googleDrive");
-
-const { User }             = require("../models/User");
-const { JWT_SECRET }       = require("../middleware/auth");
+const { User } = require("../models/User");
+const { JWT_SECRET } = require("../middleware/auth");
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "8h";
 
-// ---------------------------------------------------------------------------
-// Google OAuth (for Drive / Sheets integration)
-// ---------------------------------------------------------------------------
-
-/** Redirect browser to Google's OAuth consent screen. */
-router.get("/google", (req, res) => {
+/* ═══════════════════════════════════════════════════════════════════
+ * POST /signup
+ *
+ * Accepts:
+ *   name, username, email, mobile, dob, enrollment_no, password, role
+ *
+ * - Hashes password with bcrypt before storage
+ * - Enforces uniqueness: username, email, enrollment_no (students)
+ * - Does NOT return user data beyond the new userId
+ * ═══════════════════════════════════════════════════════════════════ */
+router.post("/signup", async (req, res) => {
   try {
-    const authUrl = googleDrive.getAuthUrl();
-    res.redirect(authUrl);
+    const {
+      name,
+      username,
+      email,
+      mobile,
+      dob,
+      enrollment_no,
+      password,
+      role,
+      instituteName
+    } = req.body;
+
+    // ── Required field validation ──────────────────────────────────
+    if (!name || !username || !email || !password || !role) {
+      return res.status(400).json({
+        success: false,
+        message: "Required fields missing: name, username, email, password, role."
+      });
+    }
+
+    // ── Role whitelist ─────────────────────────────────────────────
+    const allowedRoles = ["student", "faculty"];
+    if (!allowedRoles.includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: "Role must be 'student' or 'faculty'."
+      });
+    }
+
+    // ── Uniqueness checks ──────────────────────────────────────────
+    const [emailExists, usernameExists] = await Promise.all([
+      User.findOne({ email:    email.toLowerCase()    }),
+      User.findOne({ username: username.toLowerCase() }),
+    ]);
+
+    if (emailExists) {
+      return res.status(409).json({ success: false, message: "Email is already registered." });
+    }
+    if (usernameExists) {
+      return res.status(409).json({ success: false, message: "Username is already taken." });
+    }
+
+    // enrollment_no must be unique for students (optional for faculty)
+    if (enrollment_no && enrollment_no.trim()) {
+      const enrollExists = await User.findOne({ enrollment_no: enrollment_no.trim() });
+      if (enrollExists) {
+        return res.status(409).json({ success: false, message: "Enrollment number already exists." });
+      }
+    }
+
+    // ── Hash password ──────────────────────────────────────────────
+    const hashedPassword = await bcrypt.hash(password, 12);
+
+    // ── Create user ────────────────────────────────────────────────
+    const newUser = await User.create({
+      name:          name.trim(),
+      username:      username.trim().toLowerCase(),
+      email:         email.trim().toLowerCase(),
+      mobile:        mobile    ? mobile.trim()           : undefined,
+      dob:           dob       ? new Date(dob)           : undefined,
+      enrollment_no: enrollment_no ? enrollment_no.trim() : undefined,
+      password:      hashedPassword,
+      role,
+      instituteName: instituteName ? instituteName.trim() : "",
+      created_at:    new Date()
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Account created successfully.",
+      userId:  newUser.userId
+    });
   } catch (err) {
-    console.error("Auth URL error:", err.message);
-    res.status(500).send("Auth URL generation error: " + err.message);
+    console.error("Signup error:", err);
+    // Mongoose duplicate key error (E11000)
+    if (err.code === 11000) {
+      const field = Object.keys(err.keyPattern || {})[0] || "field";
+      return res.status(409).json({
+        success: false,
+        message: `${field.charAt(0).toUpperCase() + field.slice(1)} already exists.`
+      });
+    }
+    return res.status(500).json({ success: false, message: "Internal server error." });
   }
 });
 
-/** Google OAuth callback — exchanges code for tokens. */
-router.get("/google/callback", async (req, res) => {
-  try {
-    const { code } = req.query;
-    if (!code) return res.status(400).json({ error: "Missing authorization code" });
-
-    await googleDrive.exchangeCodeForToken(code);
-    console.log("✓ Google Drive authentication successful");
-
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-    res.redirect(`${frontendUrl}?auth_success=true`);
-  } catch (err) {
-    console.error("OAuth callback error:", err.message);
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-    res.redirect(`${frontendUrl}?auth_error=${encodeURIComponent(err.message)}`);
-  }
-});
-
-/** Check whether Google Drive is authenticated. */
-router.get("/google/status", (req, res) => {
-  res.json({
-    authenticated: googleDrive.isReady(),
-    message: googleDrive.isReady()
-      ? "✓ Google Drive authenticated"
-      : "⚠ Google Drive not authenticated",
-  });
-});
-
-/** Get the Google profile of the authenticated Drive user. */
-router.get("/user", async (req, res) => {
-  if (!googleDrive.isReady()) {
-    return res.status(401).json({ error: "Not authenticated with Google Drive" });
-  }
-  const profile = await googleDrive.getUserProfile();
-  res.json(profile || {});
-});
-
-// ---------------------------------------------------------------------------
-// Local JWT Auth
-// ---------------------------------------------------------------------------
-
-/** POST /auth/login — validate credentials, return JWT + role. */
+/* ═══════════════════════════════════════════════════════════════════
+ * POST /login
+ *
+ * Accepts: { username, password }   (NOT email)
+ *
+ * - Look up user by username (case-insensitive)
+ * - Verify password with bcrypt
+ * - Return JWT + minimal user info (name, email, role)
+ * ═══════════════════════════════════════════════════════════════════ */
 router.post("/login", async (req, res) => {
   try {
     const { username, password } = req.body;
 
     if (!username || !password) {
-      return res.status(400).json({ error: "Please enter username and password" });
+      return res.status(400).json({
+        success: false,
+        message: "Username and password are required."
+      });
     }
 
+    // ── Find by username (stored lowercase) ────────────────────────
     const user = await User.findOne({ username: username.trim().toLowerCase() });
     if (!user) {
-      return res.status(401).json({ error: "Invalid username or password" });
+      return res.status(401).json({
+        success: false,
+        message: "Invalid username or password."
+      });
     }
 
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    // ── Verify password ────────────────────────────────────────────
+    const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      return res.status(401).json({ error: "Invalid username or password" });
+      return res.status(401).json({
+        success: false,
+        message: "Invalid username or password."
+      });
     }
 
+    // ── Persist userId to DB if Mongoose only generated it in-memory ──
+    // Mongoose schema defaults are applied in-memory when reading a doc that
+    // has no value for that field.  Without this save the JWT would contain a
+    // UUID that never exists in MongoDB, causing "User not found" on every API call.
+    let finalUserId = user.userId;
+    if (!user.$__isNew && !(await User.exists({ _id: user._id, userId: { $exists: true, $ne: null } }))) {
+      // userId is missing in DB — persist what Mongoose generated in-memory
+      const updated = await User.findByIdAndUpdate(
+        user._id,
+        { $set: { userId: finalUserId } },
+        { new: true, projection: { userId: 1 } }
+      );
+      finalUserId = updated.userId;
+      console.log(`🔧 Persisted missing userId for '${user.username}': ${finalUserId}`);
+    }
+
+    // ── Issue JWT ──────────────────────────────────────────────
+    // Include the MongoDB _id (as string) so downstream routes can use it
+    // directly without a secondary User.findOne lookup.
     const token = jwt.sign(
-      { userId: user._id, username: user.username, role: user.role },
+      { userId: finalUserId, _id: user._id.toString(), role: user.role, instituteName: user.instituteName },
       JWT_SECRET,
       { expiresIn: JWT_EXPIRES_IN }
     );
 
-    console.log(`✓ Login: ${user.username} (${user.role})`);
-    res.json({
+    return res.json({
+      success: true,
       token,
-      role:        user.role,
-      username:    user.username,
-      displayName: user.displayName || user.username,
-    });
-  } catch (err) {
-    console.error("✗ POST /auth/login:", err.message);
-    res.status(500).json({ error: "Login failed. Please try again." });
-  }
-});
-
-/** POST /auth/logout — stateless; client discards the token. */
-router.post("/logout", (req, res) => {
-  res.json({ message: "Logged out successfully" });
-});
-
-/** POST /auth/signup — register a new user account (faculty or student). */
-router.post("/signup", async (req, res) => {
-  try {
-    const {
-      fullName, username, password, mobile, email,
-      dateOfBirth, enrollmentNumber, role,
-    } = req.body;
-
-    // ── Required field check ──────────────────────────────────────────────
-    const required = { fullName, username, password, mobile, email, dateOfBirth, role };
-    for (const [key, val] of Object.entries(required)) {
-      if (!val || !String(val).trim()) {
-        return res.status(400).json({ success: false, message: "All fields are required", field: key });
+      userId:  finalUserId,
+      mongoId: user._id.toString(),   // MongoDB _id — use this for createdBy references
+      user: {
+        name:          user.name,
+        username:      user.username,
+        email:         user.email,
+        role:          user.role,
+        instituteName: user.instituteName
       }
-    }
-
-    if (role === "student" && (!enrollmentNumber || !String(enrollmentNumber).trim())) {
-      return res.status(400).json({ success: false, message: "All fields are required", field: "enrollmentNumber" });
-    }
-
-    // ── Format validation ─────────────────────────────────────────────────
-    const fUsername   = username.trim().toLowerCase();
-    const fEmail      = email.trim().toLowerCase();
-    const fMobile     = mobile.replace(/\s/g, "");
-    const fFullName   = fullName.trim();
-    const fEnrollment = (enrollmentNumber || "").trim();
-
-    if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(fEmail)) {
-      return res.status(400).json({ success: false, message: "Invalid email format", field: "email" });
-    }
-    if (!/^\d{10}$/.test(fMobile)) {
-      return res.status(400).json({ success: false, message: "Mobile must be exactly 10 digits", field: "mobile" });
-    }
-    if (!/^[a-z0-9_]{3,30}$/.test(fUsername)) {
-      return res.status(400).json({ success: false, message: "Username must be 3–30 characters", field: "username" });
-    }
-    if (!["faculty", "student"].includes(role)) {
-      return res.status(400).json({ success: false, message: "Role must be Faculty or Student", field: "role" });
-    }
-
-    // ── Duplicate checks ──────────────────────────────────────────────────
-    const dupChecks = [
-      { field: "username",         query: { username: fUsername },              msg: "Username already exists"        },
-      { field: "email",            query: { email: fEmail },                    msg: "Email already registered"       },
-      { field: "mobile",           query: { mobile: fMobile },                  msg: "Mobile number already used"     },
-    ];
-    if (role === "student" && fEnrollment) {
-      dupChecks.push({ field: "enrollmentNumber", query: { enrollmentNumber: fEnrollment }, msg: "Enrollment number already registered" });
-    }
-
-    for (const { field, query, msg } of dupChecks) {
-      const exists = await User.findOne(query);
-      if (exists) return res.status(409).json({ success: false, message: msg, field });
-    }
-
-    // ── Create user ───────────────────────────────────────────────────────
-    const passwordHash = await bcrypt.hash(password, 10);
-    const newUser = await User.create({
-      username:         fUsername,
-      passwordHash,
-      role,
-      fullName:         fFullName,
-      displayName:      fFullName,
-      email:            fEmail,
-      mobile:           fMobile,
-      dateOfBirth,
-      enrollmentNumber: fEnrollment,
-      isSeeded:         false,
-    });
-
-    const token = jwt.sign(
-      { userId: newUser._id, username: newUser.username, role: newUser.role },
-      JWT_SECRET,
-      { expiresIn: JWT_EXPIRES_IN }
-    );
-
-    console.log(`✓ Signup: ${newUser.username} (${newUser.role})`);
-    res.status(201).json({
-      success:     true,
-      message:     "Account created successfully! Welcome aboard.",
-      token,
-      role:        newUser.role,
-      username:    newUser.username,
-      displayName: newUser.fullName,
     });
   } catch (err) {
-    console.error("✗ POST /auth/signup:", err.message);
-    if (err.code === 11000) {
-      const field = Object.keys(err.keyPattern || {})[0] || "field";
-      return res.status(409).json({ success: false, message: `${field} already exists.`, field });
-    }
-    if (!res.headersSent) {
-      res.status(500).json({ success: false, message: "Signup failed. Please try again." });
-    }
+    console.error("Login error:", err);
+    return res.status(500).json({ success: false, message: "Internal server error." });
   }
 });
 

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, fetchRecords, fetchDataByModule, createRecord, updateRecord, deleteRecord } from "../../lib/api";
+// eslint-disable-next-line
+import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData } from "../../lib/api";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
 function CheckIcon() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>; }
 function TrashIcon() { return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>; }
-function EditIcon() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>; }
+
 function ShieldIcon() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>; }
 function SettingsIcon() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>; }
 
@@ -29,7 +30,6 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [customizeMode, setCustomizeMode] = useState(false);
 
   const role = localStorage.getItem("auth_role");
-  const isSuperAdmin = role === "super_admin";
   const isStudent = role === "student";
 
   const loadModules = useCallback(async () => {
@@ -41,25 +41,19 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   useEffect(() => { loadModules(); }, [loadModules]);
 
   // ── Form handling ──
-  const handleFormSave = async (moduleData, formValues, updatedFields, editingRecordId = null) => {
+  const handleFormSave = async (moduleData, formValues) => {
     try {
-      if (editingRecordId) {
-        await updateRecord(editingRecordId, { formFields: formValues });
-        showToast?.(`✅ ${moduleData.name} updated successfully`);
-        onRefresh?.();
-        window.dispatchEvent(new Event("records_changed"));
-        return editingRecordId;
-      } else {
-        const res = await createRecord({ moduleName: moduleData.name, sheetSection: moduleData.sheetSection, formFields: formValues });
-        console.log("Saved data from Add New Form:", res);
-        showToast?.(`✅ ${moduleData.name} saved successfully`);
-        onRefresh?.();
-        window.dispatchEvent(new Event("records_changed"));
-        return res.record?._id;
-      }
-      // Notice: We purposefully keep data available in form and do NOT call setActiveModule(null)
+      const userId = localStorage.getItem("auth_userId");
+      await saveUserData(userId, moduleData.name, formValues);
+      showToast?.(`✅ ${moduleData.name} saved successfully`);
+      // Tell ExcelManager (Data Manager) to reload its records
+      window.dispatchEvent(new Event("records_changed"));
+      onRefresh?.();
+      return true;
     } catch (e) {
-      showToast?.(e.response?.data?.error || "Failed to save data", "error");
+      const msg = e.response?.data?.message || e.message || "Failed to save data";
+      console.error("handleFormSave error:", msg, e);
+      showToast?.(msg, "error");
       throw e;
     }
   };
@@ -141,8 +135,8 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           <h2>{activeModule.icon} {activeModule.name}</h2>
           <span className="module-record-badge">{activeModule.fields.length} fields</span>
         </div>
-        <DynamicForm module={activeModule} existingValues={filledModules[activeModule.moduleId]?.values}
-          onSave={(values, updatedFields, editingId) => handleFormSave(activeModule, values, updatedFields, editingId)} onCancel={() => setActiveModule(null)} isSuperAdmin={isSuperAdmin} role={role} />
+        <DynamicForm module={activeModule}
+          onSave={(values, updatedFields) => handleFormSave(activeModule, values, updatedFields)} onCancel={() => setActiveModule(null)} />
       </div>
     );
   }
@@ -207,18 +201,14 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
             </button>
           )}
 
-          {isSuperAdmin && (
-            <button className={`btn small-btn mm-customize-toggle ${customizeMode ? "mm-customize-active" : ""}`}
-              onClick={() => setCustomizeMode(!customizeMode)}>
-              {customizeMode ? <><span className="mm-customize-dot active"></span> Done</> : <><SettingsIcon/> Customize</>}
-            </button>
-          )}
+          <button className={`btn small-btn mm-customize-toggle ${customizeMode ? "mm-customize-active" : ""}`}
+            onClick={() => setCustomizeMode(!customizeMode)}>
+            {customizeMode ? <><span className="mm-customize-dot active"></span> Done</> : <><SettingsIcon/> Customize</>}
+          </button>
 
-          {isSuperAdmin && (
-            <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateModal(true)}>
-              <PlusIcon/> Create Form
-            </button>
-          )}
+          <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateModal(true)}>
+            <PlusIcon/> Create Form
+          </button>
           {!isStudent && onNavigate && (
             <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#8b5cf6,#6d28d9)"}} onClick={() => onNavigate("aiExcelManager")}>
               🧠 AI Data Manager
@@ -251,16 +241,14 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
               onClick={() => setActiveModule(mod)} style={{ cursor: "pointer" }}
             >
               {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
-              {isSuperAdmin && !isStudent && (
-                <div className="mm-card-controls">
-                  <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
-                    onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
-                  <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
-                    onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
-                  <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
-                    onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
-                </div>
-              )}
+              <div className="mm-card-controls">
+                <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
+                  onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
+                <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
+                  onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
+                <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
+                  onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
+              </div>
 
               <div className="mm-card-icon">{mod.icon}</div>
               <div className="mm-card-body">
@@ -274,17 +262,16 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       </div>
 
       {/* ── Custom Modules Section ── */}
-      {(customModules.length > 0 || isSuperAdmin) && (
-        <>
+      <>
         <div className="mm-section-label" style={{marginTop:"28px"}}>
           <span className="mm-section-dot custom"></span>
           Custom Modules <span className="mm-section-count">{customModules.length}</span>
-          {isSuperAdmin && <span style={{fontSize:"0.72rem",color:"var(--text-muted)",marginLeft:"auto"}}>Super Admin • Full Control</span>}
+          <span style={{fontSize:"0.72rem",color:"var(--text-muted)",marginLeft:"auto"}}>Full Control</span>
         </div>
         {customModules.length === 0 ? (
           <div className="mm-empty-custom">
             <p>No custom modules yet.</p>
-            {isSuperAdmin && <p style={{fontSize:"0.8rem",color:"var(--text-muted)"}}>Click "Create Form" above to add one.</p>}
+            <p style={{fontSize:"0.8rem",color:"var(--text-muted)"}}>Click "Create Form" above to add one.</p>
           </div>
         ) : (
           <div className={`mm-grid ${isStudent ? "mm-grid-student" : ""}`}>
@@ -293,16 +280,14 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
               return (
                 <div key={mod._id} className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} ${customizeMode ? "mm-card-editable" : ""}`} onClick={() => setActiveModule(mod)} style={{ animationDelay: `${idx * 0.04}s`, cursor: "pointer" }}>
                   {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
-                  {isSuperAdmin && !isStudent && (
-                    <div className="mm-card-controls">
-                      <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
-                        onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
-                      <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
-                        onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
-                      <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
-                        onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
-                    </div>
-                  )}
+                  <div className="mm-card-controls">
+                    <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
+                      onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
+                    <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
+                      onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
+                    <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
+                      onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
+                  </div>
                   <div className="mm-card-icon">{mod.icon}</div>
                   <div className="mm-card-body">
                     <div className="mm-card-title">{mod.name}</div>
@@ -314,8 +299,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
             })}
           </div>
         )}
-        </>
-      )}
+      </>
 
       {/* Create Module Modal */}
       {showCreateModal && (
@@ -344,20 +328,9 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // Dynamic Form — renders fields based on module definition
 // ═══════════════════════════════════════════════════════════════════════════
-export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperAdmin, role, editingRecordId: initialEditingId = "" }) {
+export function DynamicForm({ module, onSave, onCancel }) {
   const [fields, setFields] = useState(() => [...(module.fields || [])]);
   const [values, setValues] = useState(() => {
-    if (existingValues) {
-      // Exclude _id if it's there, as we use it metadata-wise
-      const { _id, ...rest } = existingValues;
-      return { ...rest };
-    }
-    const savedDraft = localStorage.getItem(`draft_${module.name}`);
-    if (savedDraft && !initialEditingId) {
-      try {
-        return JSON.parse(savedDraft);
-      } catch (e) {}
-    }
     const init = {};
     module.fields.forEach(f => {
       init[f.name] = f.type === "select" && f.options?.length ? f.options[0] : "";
@@ -365,121 +338,66 @@ export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperA
     return init;
   });
 
-  const [dbRecords, setDbRecords] = useState([]);
-  const [editingRecordId, setEditingRecordId] = useState(initialEditingId || "");
+  const userId = localStorage.getItem("auth_userId");
 
   useEffect(() => {
-    fetchDataByModule(module.name).then(all => {
-      setDbRecords(all);
-    }).catch(console.error);
-  }, [module.name]);
-
-  const loadDbRecords = () => {
-    fetchDataByModule(module.name).then(all => {
-      setDbRecords(all);
-    }).catch(console.error);
-  };
-
-  const loadRecord = (id) => {
-    setEditingRecordId(id);
-    if (!id) {
-      // Reset form
-      const init = {};
-      module.fields.forEach(f => { init[f.name] = f.type === "select" && f.options?.length ? f.options[0] : ""; });
-      setValues(init);
-      localStorage.setItem(`draft_${module.name}`, JSON.stringify(init));
-    } else {
-      const rec = dbRecords.find(r => r._id === id);
-      const recFields = rec?.formFields || rec?.fields;
-      if (rec && recFields) {
-        setValues(recFields);
-        localStorage.setItem(`draft_${module.name}`, JSON.stringify(recFields));
+    fetchUserData(userId).then(data => {
+      if (data.modules && data.modules[module.name]) {
+        setValues(data.modules[module.name]);
       }
-    }
-  };
+    }).catch(console.error);
+  }, [module.name, userId]);
 
   const [showFieldBuilder, setShowFieldBuilder] = useState(false);
   const [editingFieldIndex, setEditingFieldIndex] = useState(null);
   const [newField, setNewField] = useState({ label: "", type: "text", required: false, options: "" });
 
   const handleChange = (name, val) => {
-    setValues(prev => {
-      const next = { ...prev, [name]: val };
-      localStorage.setItem(`draft_${module.name}`, JSON.stringify(next));
-      return next;
-    });
+    setValues(prev => ({ ...prev, [name]: val }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    console.log("== FORM DATA BEFORE SUBMIT ==");
-    console.log("Values:", values);
-
-    // Trim all values and find any missing required field
     const missing = fields.find(f => {
       if (!f.required) return false;
-      
       const val = values[f.name];
-      // Instead of !val, check for null/undefined/empty
-      if (val === null || val === undefined || String(val).trim() === "") {
-        return true;
-      }
+      if (val === null || val === undefined || String(val).trim() === "") return true;
       return false;
     });
 
     if (missing) { 
       const exactName = missing.label || missing.name;
-      if (missing.type === "date" || missing.type === "month") {
-        alert(`Please enter a valid date in '${exactName}'`);
-      } else {
-        alert(`Please fill: ${exactName}`); 
-      }
+      alert(`Please fill: ${exactName}`); 
       return; 
     }
     
     try {
-      // Ensure all sent values are trimmed
       const trimmedValues = {};
       Object.keys(values).forEach(k => {
         trimmedValues[k] = values[k] !== null && values[k] !== undefined ? String(values[k]).trim() : values[k];
       });
 
-      const newId = await onSave(trimmedValues, fields, editingRecordId);
-      console.log("== DEBUG LOG ==");
-      console.log("moduleName:", module.name);
-      console.log("Saved data (formFields):", trimmedValues);
-      console.log("API response ID:", newId);
-      
-      loadDbRecords(); // Immediately update state
-      if (newId && !editingRecordId) {
-        setEditingRecordId(newId);
-      }
+      await onSave(trimmedValues, fields);
     } catch(err) {
       console.error("Save error:", err);
     }
   };
 
+
   const handleReset = async () => {
-    if (window.confirm("Clear all data in this form? If this is a saved record, it will be deleted permanently.")) {
-      if (editingRecordId) {
-        try {
-          await deleteRecord(editingRecordId);
-          console.log("Record deleted via Clear Form");
-          loadDbRecords();
-          window.dispatchEvent(new Event("records_changed"));
-        } catch (err) {
-          console.error("Delete error:", err);
-          alert(err.response?.data?.error || "Failed to delete record");
-          return;
-        }
+    if (window.confirm("Clear all data in this form? It will be deleted permanently.")) {
+      try {
+        await clearUserData(userId, module.name);
+        // Notify Data Manager to remove this module's card immediately
+        window.dispatchEvent(new Event("records_changed"));
+        console.log(`✅ Module '${module.name}' data cleared — Data Manager notified.`);
+        // Navigate back to the module list (don't leave user on empty form)
+        onCancel?.();
+      } catch (err) {
+        console.error("Clear error:", err);
+        alert(err.response?.data?.message || "Failed to clear data. Please try again.");
       }
-      
-      const init = {};
-      module.fields.forEach(f => { init[f.name] = f.type === "select" && f.options?.length ? f.options[0] : ""; });
-      setValues(init);
-      setEditingRecordId("");
-      localStorage.removeItem(`draft_${module.name}`);
     }
   };
 
@@ -632,7 +550,7 @@ export function DynamicForm({ module, existingValues, onSave, onCancel, isSuperA
           <button type="button" className="btn small-btn" onClick={handleReset} style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}>Clear Data</button>
         </div>
           <button type="submit" className="btn primary-btn module-submit-btn">
-            💾 {editingRecordId ? "Update Module Data" : "Save Module Data"}
+            💾 Save Module Data
           </button>
       </div>
     </form>
@@ -649,6 +567,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
   const [roleAccess, setRoleAccess] = useState(
     isEdit && module.role_access ? [...module.role_access] : ["faculty", "student"]
   );
+  const [year, setYear] = useState(isEdit ? module.year || new Date().getFullYear() : new Date().getFullYear());
   const [fields, setFields] = useState(() => {
     if (isEdit && module.fields?.length) {
       return module.fields.map(f => ({
@@ -686,7 +605,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
     if (cleanFields.length === 0) { alert("At least one field is required"); return; }
     if (roleAccess.length === 0) { alert("Select at least one role"); return; }
     setSaving(true);
-    try { await onSubmit({ name: name.trim(), icon, fields: cleanFields, role_access: roleAccess }); }
+    try { await onSubmit({ name: name.trim(), icon, fields: cleanFields, role_access: roleAccess, year: parseInt(year, 10) }); }
     finally { setSaving(false); }
   };
 
@@ -709,6 +628,10 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
                     className={`mm-icon-btn ${icon === ic ? "mm-icon-active" : ""}`}>{ic}</button>
                 ))}
               </div>
+            </div>
+            <div className="input-field" style={{gridColumn:"1/-1"}}>
+              <label>Year</label>
+              <input type="number" min="1900" max="2100" value={year} onChange={e => setYear(e.target.value)} required />
             </div>
             {/* Role Access Selection */}
             <div className="input-field" style={{gridColumn:"1/-1"}}>

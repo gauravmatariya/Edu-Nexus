@@ -10,6 +10,7 @@
 
 const router = require("express").Router();
 const { Module } = require("../models/Module");
+const { User } = require("../models/User");
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 
 // ── GET all modules (filtered by role) ─────────────────────────────────────
@@ -18,10 +19,19 @@ router.get("/", authenticateToken, async (req, res) => {
     const { role } = req.user;
     let query = {};
 
-    // Admin and super_admin see everything
-    // Faculty and student only see modules they have access to
-    if (role !== "super_admin" && role !== "admin") {
+    // Admin, super_admin, university_admin see everything
+    // Faculty, student, and institute_admin only see modules they have access to or their institute
+    if (role !== "super_admin" && role !== "admin" && role !== "university_admin") {
+      // By default, check role_access
       query.role_access = role;
+      
+      // If the user belongs to an institute, only show modules that are either default OR belong to their institute
+      if (req.user.instituteName) {
+        query.$or = [
+          { isDefault: true },
+          { instituteName: req.user.instituteName }
+        ];
+      }
     }
 
     const modules = await Module.find(query).sort({ isDefault: -1, createdAt: 1 });
@@ -31,10 +41,10 @@ router.get("/", authenticateToken, async (req, res) => {
   }
 });
 
-// ── POST create custom module (super_admin only) ───────────────────────────
-router.post("/", authenticateToken, authorizeRoles("super_admin"), async (req, res) => {
+// ── POST create custom module (super_admin, institute_admin only) ───────────────────────────
+router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_admin", "university_admin"), async (req, res) => {
   try {
-    const { name, icon, fields, role_access } = req.body;
+    const { name, icon, fields, role_access, year } = req.body;
     if (!name || !fields || !fields.length) {
       return res.status(400).json({ error: "Module name and fields are required" });
     }
@@ -42,8 +52,25 @@ router.post("/", authenticateToken, authorizeRoles("super_admin"), async (req, r
     const moduleId = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
     const sheetSection = name;
 
+    const instituteName = req.user.role === "institute_admin" ? req.user.instituteName : req.body.instituteName || "";
+
     const exists = await Module.findOne({ moduleId });
     if (exists) return res.status(409).json({ error: "Module with this name already exists" });
+
+    // Use the MongoDB _id embedded in the JWT — avoids a User.findOne lookup
+    // and guarantees createdBy is always a valid ObjectId (not a UUID string).
+    const mongoose = require("mongoose");
+    let createdById;
+    if (req.user._id && mongoose.Types.ObjectId.isValid(req.user._id)) {
+      createdById = new mongoose.Types.ObjectId(req.user._id);
+    } else {
+      // Fallback: look up by userId if the JWT predates the _id-in-JWT change
+      const userDoc = await User.findOne({ userId: req.user.userId });
+      if (!userDoc) {
+        return res.status(404).json({ error: "User not found. Please log in again." });
+      }
+      createdById = userDoc._id;
+    }
 
     const mod = await Module.create({
       moduleId,
@@ -52,11 +79,27 @@ router.post("/", authenticateToken, authorizeRoles("super_admin"), async (req, r
       sheetSection,
       fields,
       isDefault: false,
-      createdBy: req.user.userId,
+      createdBy: createdById,
+      instituteName,
+      year: year || new Date().getFullYear(),
       role_access: Array.isArray(role_access) && role_access.length > 0
         ? role_access
         : ["faculty", "student"],
     });
+
+    // Send notifications to all faculty in that institute if instituteName is set
+    if (instituteName) {
+      const Notification = require("../models/Notification");
+      const faculties = await User.find({ role: "faculty", instituteName });
+      const notifications = faculties.map(faculty => ({
+        userId: faculty.userId,
+        message: `New module form has been assigned. Please fill it. Module: ${name}`,
+        moduleId: mod.moduleId
+      }));
+      if (notifications.length > 0) {
+        await Notification.insertMany(notifications);
+      }
+    }
 
     res.status(201).json(mod);
   } catch (err) {

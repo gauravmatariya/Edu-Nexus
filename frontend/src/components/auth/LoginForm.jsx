@@ -1,46 +1,50 @@
 import React, { useState } from "react";
-import useAuth from "../../hooks/useAuth";
+
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 /**
- * LoginForm — email + password login form (Supabase Auth).
- *
- * Props:
- *  onSuccess        - (user) => void
- *  onSwitchToSignup - () => void
+ * LoginForm — login via username + password (NOT email).
  */
 function LoginForm({ onSuccess, onSwitchToSignup }) {
-  const { login } = useAuth();
-
-  const [email,        setEmail]        = useState("");
+  const [username,     setUsername]     = useState("");
   const [password,     setPassword]     = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading,    setIsLoading]    = useState(false);
   const [error,        setError]        = useState("");
-  const [shakeKey,     setShakeKey]     = useState(0);
-
-  const triggerShake = () => setShakeKey((k) => k + 1);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
-    if (!email.trim() || !password.trim()) {
-      setError("Please enter your email and password");
-      triggerShake();
-      return;
+    if (!username.trim() || !password) {
+      return setError("Username and Password are required.");
     }
 
     setIsLoading(true);
     try {
-      const data = await login(email.trim(), password);
-      // onAuthStateChange in useAuth will update loggedInUser automatically.
-      // We call onSuccess with the raw Supabase auth data; App.js reads from loggedInUser.
-      onSuccess(data);
+      const response = await fetch(`${API_URL}/login`, {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ username: username.trim().toLowerCase(), password }),
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Login failed.");
+      }
+
+      // Store minimal session identifiers only (JWT + userId + MongoDB _id)
+      localStorage.setItem("auth_token",   data.token);
+      localStorage.setItem("auth_userId",  data.userId);
+      localStorage.setItem("auth_mongoId", data.mongoId || "");  // real MongoDB _id for ObjectId references
+      localStorage.setItem("auth_name",    data.user?.name  || "");
+      localStorage.setItem("auth_email",   data.user?.email || "");
+      localStorage.setItem("auth_role",    data.user?.role  || "student");
+
+      window.dispatchEvent(new Event("auth_changed"));
+      if (onSuccess) onSuccess(data.user || data);
     } catch (err) {
-      // Supabase throws an Error object (not an axios response)
-      const msg = err?.message || "Login failed. Please check your credentials.";
-      setError(msg);
-      triggerShake();
+      setError(err.message || "Login failed. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -48,48 +52,45 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
 
   return (
     <form className="login-form" onSubmit={handleSubmit} noValidate>
-      {error && (
-        <div key={shakeKey} className="login-error shake">
-          ⚠️ {error}
-        </div>
-      )}
+      {error && <div className="login-error shake">⚠️ {error}</div>}
 
-      {/* Email / Username */}
-      <div className="login-field">
-        <label htmlFor="l-email">Username or Email</label>
+      {/* Username */}
+      <div className="login-field full-width">
+        <label>USERNAME</label>
         <div className="login-input-wrap">
           <input
-            id="l-email"
+            id="login-username"
             type="text"
-            placeholder="Username or Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            autoFocus
+            placeholder="e.g. john_doe"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
             disabled={isLoading}
+            autoComplete="username"
+            required
           />
         </div>
       </div>
 
       {/* Password */}
-      <div className="login-field">
-        <label htmlFor="l-password">Password</label>
-        <div className="login-input-wrap">
+      <div className="login-field full-width">
+        <label>PASSWORD</label>
+        <div className="login-input-wrap password-wrap">
           <input
-            id="l-password"
+            id="login-password"
             type={showPassword ? "text" : "password"}
             placeholder="Enter your password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
             disabled={isLoading}
+            autoComplete="current-password"
+            required
           />
           <button
             type="button"
-            className="login-eye-btn"
-            tabIndex={-1}
+            className="pw-toggle"
+            aria-label={showPassword ? "Hide password" : "Show password"}
             onClick={() => setShowPassword((v) => !v)}
-            title={showPassword ? "Hide password" : "Show password"}
+            tabIndex={-1}
           >
             {showPassword ? "🙈" : "👁️"}
           </button>
@@ -97,28 +98,19 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
       </div>
 
       <button
+        id="login-submit"
         type="submit"
         className="login-btn"
         disabled={isLoading}
         style={{ marginTop: "1rem" }}
       >
-        {isLoading ? (
-          <>
-            <span className="login-spinner" /> Signing in…
-          </>
-        ) : (
-          "Sign In →"
-        )}
+        {isLoading ? "Signing in…" : "Sign In →"}
       </button>
 
-      <div className="login-hint" style={{ marginTop: "1.5rem" }}>
+      <div className="login-hint" style={{ marginTop: "1rem" }}>
         <p>
-          Need an account?&nbsp;
-          <button
-            type="button"
-            className="login-action-link"
-            onClick={onSwitchToSignup}
-          >
+          Need an account?{" "}
+          <button type="button" className="login-action-link" onClick={onSwitchToSignup}>
             Register Here
           </button>
         </p>

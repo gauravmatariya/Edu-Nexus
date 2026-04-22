@@ -12,7 +12,7 @@ import { fetchUsers, fetchFaculty, fetchStudents, createUser, deleteUser, update
  */
 function UserManagement({ currentUser }) {
   const [users,    setUsers]    = useState([]);
-  const [pageTotal, setPageTotal] = useState(0);
+
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState("");
 
@@ -52,7 +52,7 @@ function UserManagement({ currentUser }) {
       }
       
       setUsers(fetchedUsers);
-      setPageTotal(payload.total || fetchedUsers.length || 0);
+
       setError("");
     } catch (err) {
       setError(err.response?.data?.error || "Failed to fetch users");
@@ -197,7 +197,7 @@ function UserManagement({ currentUser }) {
               <tr key={u._id} className="um-row">
                 <td>
                   <div className="um-user-info">
-                    <span className="um-name">{u.fullName || "—"}</span>
+                    <span className="um-name">{u.name || u.fullName || "—"}</span>
                     <span className="um-username">@{u.username}</span>
                   </div>
                 </td>

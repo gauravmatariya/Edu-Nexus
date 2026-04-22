@@ -4,21 +4,22 @@ const activityRecordSchema = new mongoose.Schema(
   {
     moduleName: { type: String, required: true },
     sheetSection: { type: String, required: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    owner: { type: String, default: "Default" }, // For scoping if needed (e.g., student/faculty username)
-    formFields: { type: Object, default: {} }, // The actual form data stored as JSON
-    instituteId: { type: String, default: "" }, // For scalability 
-    universityId: { type: String, default: "" }, // For scalability
+    // userUUID — the UUID string from our JWT / User.userId field
+    // This is the PRIMARY lookup key for all per-user queries.
+    userUUID: { type: String, required: true, index: true },
+    // userId — kept as ObjectId ref for compatibility with old records (may be null)
+    userId: { type: mongoose.Schema.Types.Mixed, default: null },
+    owner: { type: String, default: "Default" },
+    formFields: { type: Object, default: {} },
+    instituteId: { type: String, default: "" },
+    universityId: { type: String, default: "" },
   },
   { timestamps: true }
 );
 
-// Performance Indexes
+activityRecordSchema.index({ userUUID: 1, moduleName: 1 });
+activityRecordSchema.index({ userUUID: 1, createdAt: -1 });
 activityRecordSchema.index({ moduleName: 1 });
-activityRecordSchema.index({ owner: 1 });
-activityRecordSchema.index({ userId: 1 });
-activityRecordSchema.index({ instituteId: 1 });
-activityRecordSchema.index({ universityId: 1 });
 activityRecordSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("ActivityRecord", activityRecordSchema);

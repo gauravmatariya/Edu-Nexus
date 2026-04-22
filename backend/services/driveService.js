@@ -1,122 +1,238 @@
 /**
- * services/driveService.js — Google Drive file management helpers.
+ * services/driveService.js
  *
- * Wraps the low-level googleDrive module with clean named functions
- * used by route handlers. This is the only file that knows about the
- * Drive integration details.
+ * Per-user Google Drive service factory.
+ *
+ * Instead of a singleton with shared state, every call creates an
+ * OAuth2 client loaded with THAT user's tokens from MongoDB.
+ *
+ * Public API:
+ *   getOAuthClient()                              → shared OAuth2 client for redirect URLs
+ *   getAuthUrl(state)                             → Google consent URL with encoded state
+ *   exchangeCodeAndSaveTokens(userId, code)       → trade auth code for tokens, persist to DB
+ *   getDriveForUser(userId)                       → authenticated drive instance for user
+ *   uploadFileForUser(userId, buffer, name, mime) → upload a file, return link
+ *   deleteFileForUser(userId, fileId)             → delete a file
+ *   getStatusForUser(userId)                      → { connected, email }
+ *   disconnectUser(userId)                        → revoke + clear tokens in DB
  */
 
-const fs          = require("fs");
-const path        = require("path");
-const googleDrive = require("../googleDrive");
+const { google } = require("googleapis");
+const { Readable } = require("stream");
+const { User }    = require("../models/User");
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Build the canonical short Google Drive URL from a file ID. */
-const getShortDriveUrl = (fileId) =>
-  fileId ? `https://drive.google.com/file/d/${fileId}` : null;
-
-/** Extract the Drive file ID from a sharing URL. */
-const extractDriveFileId = (url) => {
-  if (!url) return null;
-  const match = url.match(/\/file\/d\/([a-zA-Z0-9-_]+)|id=([a-zA-Z0-9-_]+)/);
-  return match ? (match[1] || match[2]) : null;
-};
-
-// ---------------------------------------------------------------------------
-// Upload helpers
-// ---------------------------------------------------------------------------
+// ── OAuth2 client (shared, stateless — only used to generate URLs & exchange codes) ──
+function buildOAuthClient() {
+  return new google.auth.OAuth2(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    process.env.GOOGLE_REDIRECT_URI || "http://localhost:5000/auth/google/callback"
+  );
+}
 
 /**
- * Upload a file buffer to Google Drive.
- * @param {Buffer} buffer
- * @param {string} originalName
- * @param {string} mimeType
- * @param {string|null} folderId  - parent folder on Drive (optional)
- * @returns {{ googleDriveFileId, googleDriveUrl, fileName, contentType }}
+ * Generate the Google consent-screen URL.
+ * @param {string} state - opaque value forwarded through OAuth round-trip (e.g. JWT userId)
  */
-async function uploadToDrive(buffer, originalName, mimeType, folderId = null) {
-  if (!googleDrive.isReady()) {
+function getAuthUrl(state = "") {
+  const client = buildOAuthClient();
+  return client.generateAuthUrl({
+    access_type: "offline",
+    prompt:      "consent",        // always get refresh_token
+    scope: [
+      "https://www.googleapis.com/auth/drive.file",
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/userinfo.profile",
+    ],
+    state,
+  });
+}
+
+/**
+ * Exchange the one-time code for tokens and persist them to the user document.
+ * @param {string} userId - the user's custom UUID (from JWT payload)
+ * @param {string} code   - authorization code from Google callback
+ * @returns {{ email: string }} connected Google account email
+ */
+async function exchangeCodeAndSaveTokens(userId, code) {
+  const client = buildOAuthClient();
+  const { tokens } = await client.getToken(code);
+
+  // access_token is ALWAYS present. refresh_token is only sent on first consent.
+  // We NEVER throw if refresh_token is missing — we just keep the existing one.
+  if (!tokens.access_token) {
+    throw new Error("Google did not return an access_token. Please try again.");
+  }
+
+  // Fetch connected Google account email
+  client.setCredentials(tokens);
+  const oauth2 = google.oauth2({ version: "v2", auth: client });
+  const { data: profile } = await oauth2.userinfo.get();
+
+  // Build update — only overwrite refresh_token if Google sent a new one
+  const update = {
+    "google.access_token": tokens.access_token,
+    "google.expiry_date":  tokens.expiry_date || null,
+    "google.email":        profile.email      || null,
+  };
+  if (tokens.refresh_token) {
+    update["google.refresh_token"] = tokens.refresh_token;
+  }
+
+  await User.findOneAndUpdate({ userId }, { $set: update });
+
+  console.log(`✅ Google Drive connected for user ${userId} (${profile.email})`);
+  return { email: profile.email };
+}
+
+/**
+ * Build an authenticated Google Drive v3 instance for a specific user.
+ * Automatically refreshes the access token if expired.
+ * @param {string} userId
+ * @returns {import('googleapis').drive_v3.Drive}
+ */
+async function getDriveForUser(userId) {
+  const user = await User.findOne({ userId }, { google: 1 });
+
+  if (!user) throw new Error("User not found.");
+  if (!user.google?.refresh_token) {
     throw new Error(
-      "Google Drive not authenticated. Connect Drive via /auth/google first."
+      `User ${userId} has not connected Google Drive. ` +
+      "Please visit /auth/google to authorise."
     );
   }
 
-  const data = await googleDrive.uploadFile(buffer, originalName, mimeType, folderId);
-  return {
-    googleDriveFileId: data.fileId,
-    googleDriveUrl:    getShortDriveUrl(data.fileId),
-    fileName:          data.fileName,
-    contentType:       data.mimeType,
-  };
+  const client = buildOAuthClient();
+  client.setCredentials({
+    access_token:  user.google.access_token,
+    refresh_token: user.google.refresh_token,
+    expiry_date:   user.google.expiry_date,
+  });
+
+  // Auto-persist refreshed access token back to MongoDB
+  client.on("tokens", async (newTokens) => {
+    const update = {};
+    if (newTokens.access_token) update["google.access_token"] = newTokens.access_token;
+    if (newTokens.expiry_date)  update["google.expiry_date"]  = newTokens.expiry_date;
+    if (newTokens.refresh_token) update["google.refresh_token"] = newTokens.refresh_token;
+    if (Object.keys(update).length) {
+      await User.findOneAndUpdate({ userId }, update).catch(() => {});
+    }
+  });
+
+  return google.drive({ version: "v3", auth: client });
 }
 
 /**
- * Save a file buffer to local disk (fallback when Drive is not connected).
- * Files are stored in backend/uploads/.
- * @returns {{ googleDriveFileId, googleDriveUrl, fileName, contentType, isLocal }}
+ * Upload a file to the user's Google Drive.
+ * @param {string}          userId
+ * @param {Buffer|Readable} fileBuffer
+ * @param {string}          originalName
+ * @param {string}          mimeType
+ * @param {string|null}     folderId    - optional Drive folder ID
+ * @returns {{ fileId, fileName, webViewLink, webContentLink }}
  */
-function uploadToLocal(buffer, originalName, mimeType) {
-  const safeName  = originalName.replace(/\s+/g, "_");
-  const fileName  = `${Date.now()}_${safeName}`;
-  const uploadDir = path.join(__dirname, "..", "uploads");
-  const filePath  = path.join(uploadDir, fileName);
+async function uploadFileForUser(userId, fileBuffer, originalName, mimeType, folderId = null) {
+  const drive    = await getDriveForUser(userId);
+  const fileName = `${Date.now()}_${originalName}`;
 
-  if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-
-  fs.writeFileSync(filePath, buffer);
-  console.log(`✓ File saved locally: ${fileName}`);
-
-  const serverUrl = process.env.API_URL || `http://localhost:${process.env.PORT || 5000}`;
-  return {
-    googleDriveFileId: `local_${fileName}`,
-    googleDriveUrl:    `${serverUrl}/uploads/${fileName}`,
-    fileName:          originalName,
-    contentType:       mimeType,
-    isLocal:           true,
+  const fileMetadata = {
+    name: fileName,
+    ...(folderId && { parents: [folderId] }),
   };
-}
 
-/**
- * Delete a file from Google Drive by file ID.
- * Silent failure — logs a warning if Drive is not ready.
- * @param {string} fileId
- */
-async function deleteFromDrive(fileId) {
-  if (!googleDrive.isReady()) {
-    console.warn("⚠ Drive not ready — skipping file deletion for:", fileId);
-    return false;
-  }
+  const media = {
+    mimeType,
+    body: Buffer.isBuffer(fileBuffer) ? Readable.from(fileBuffer) : fileBuffer,
+  };
+
+  let uploadedFileId = null;
   try {
-    return await googleDrive.deleteFile(fileId);
+    const { data: file } = await drive.files.create({
+      requestBody: fileMetadata,
+      media,
+      fields: "id, webViewLink, webContentLink, mimeType, size",
+    });
+    uploadedFileId = file.id;
+
+    // Make file publicly viewable
+    await drive.permissions.create({
+      fileId:      uploadedFileId,
+      requestBody: { role: "reader", type: "anyone" },
+    });
+
+    console.log(`✅ File uploaded to Drive for user ${userId}: ${uploadedFileId}`);
+
+    return {
+      fileId:         file.id,
+      fileName,
+      webViewLink:    file.webViewLink,
+      webContentLink: file.webContentLink,
+      mimeType:       file.mimeType,
+      size:           file.size,
+    };
   } catch (err) {
-    console.warn(`⚠ Failed to delete Drive file ${fileId}:`, err.message);
-    return false;
+    // Rollback on failure
+    if (uploadedFileId) {
+      await drive.files.delete({ fileId: uploadedFileId }).catch(() => {});
+    }
+    console.error(`Drive upload error for user ${userId}:`, err.message);
+    throw new Error(`Failed to upload file: ${err.message}`);
   }
 }
 
 /**
- * Delete a local file from disk.
- * @param {string} localFileId  - "local_<filename>" prefix format
+ * Delete a file from the user's Google Drive.
  */
-function deleteLocalFile(localFileId) {
-  if (!localFileId || !localFileId.startsWith("local_")) return;
-  const fileName = localFileId.substring(6);
-  const filePath = path.join(__dirname, "..", "uploads", fileName);
-  if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-    console.log(`✓ Deleted local file: ${fileName}`);
+async function deleteFileForUser(userId, fileId) {
+  const drive = await getDriveForUser(userId);
+  await drive.files.delete({ fileId });
+  console.log(`✅ Drive file ${fileId} deleted for user ${userId}`);
+}
+
+/**
+ * Return connection status for a user.
+ * @returns {{ connected: boolean, email: string|null }}
+ */
+async function getStatusForUser(userId) {
+  const user = await User.findOne({ userId }, { google: 1 });
+  if (!user) return { connected: false, email: null };
+  // Connected = access_token is stored (satisfies the requirement)
+  const connected = !!(user.google?.access_token);
+  return {
+    connected,
+    email: user.google?.email || null,
+  };
+}
+
+/**
+ * Revoke the user's Google token and clear from DB.
+ */
+async function disconnectUser(userId) {
+  const user = await User.findOne({ userId }, { google: 1 });
+  if (!user) throw new Error("User not found.");
+
+  if (user.google?.access_token) {
+    const client = buildOAuthClient();
+    client.setCredentials({ access_token: user.google.access_token });
+    await client.revokeCredentials().catch(() => {});   // best-effort
   }
+
+  await User.findOneAndUpdate(
+    { userId },
+    { "google.access_token": null, "google.refresh_token": null,
+      "google.expiry_date": null,  "google.email": null }
+  );
+
+  console.log(`✅ Google Drive disconnected for user ${userId}`);
 }
 
 module.exports = {
-  googleDrive,
-  getShortDriveUrl,
-  extractDriveFileId,
-  uploadToDrive,
-  uploadToLocal,
-  deleteFromDrive,
-  deleteLocalFile,
+  getAuthUrl,
+  exchangeCodeAndSaveTokens,
+  getDriveForUser,
+  uploadFileForUser,
+  deleteFileForUser,
+  getStatusForUser,
+  disconnectUser,
 };

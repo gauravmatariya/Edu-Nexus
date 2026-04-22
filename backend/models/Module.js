@@ -22,7 +22,9 @@ const moduleSchema = new mongoose.Schema({
   fields:       [fieldSchema],
   isDefault:    { type: Boolean, default: false },
   createdBy:    { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-  role_access:  { type: [String], enum: ["faculty","student","admin","super_admin"], default: ["faculty","student"] },
+  role_access:  { type: [String], enum: ["faculty","student","admin","super_admin","university_admin","institute_admin"], default: ["faculty","student"] },
+  instituteName:{ type: String, default: "" },
+  year:         { type: Number },
 }, { timestamps: true });
 
 const Module = mongoose.model("Module", moduleSchema);

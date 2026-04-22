@@ -14,7 +14,7 @@ function TrashIcon() { return (<svg width="16" height="16" viewBox="0 0 24 24" f
 function AdminUsers() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [newUserData, setNewUserData] = useState({ fullName:"",username:"",email:"",mobile:"",password:"",role:"student" });
@@ -29,9 +29,7 @@ function AdminUsers() {
       setLoading(true);
       const res = await axios.get(`${API}/api/users`, { headers: getHeaders() });
       setUsers(res.data || []);
-      setError("");
     } catch (err) {
-      setError(err.response?.data?.error || "Failed to fetch users");
     } finally { setLoading(false); }
   };
 

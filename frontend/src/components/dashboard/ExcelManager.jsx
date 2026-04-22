@@ -7,11 +7,23 @@ import * as XLSX from "xlsx";
 /**
  * ExcelManager — "Data Manager" read-only module viewer.
  *
- * ONLY shows modules where the user has saved data via "Add New Form."
+ * ONLY shows modules where the user has saved data via "Add New Module."
  * Clicking a module opens a full-screen read-only form view.
  * No edit/update/delete functionality — strictly read-only.
  * Export only includes visible (data-filled) modules.
  */
+
+// ── Converts a raw DB field key to a human-readable label ─────────────────
+// funding_agency         → "Funding Agency"
+// principalInvestigator  → "Principal Investigator"
+// name_of_the_scheme     → "Name Of The Scheme"
+function formatFieldLabel(key) {
+  if (!key || key.startsWith("_")) return null; // skip internal keys (_id, _createdAt)
+  return key
+    .replace(/_/g, " ")                         // snake_case → spaces
+    .replace(/([a-z])([A-Z])/g, "$1 $2")        // camelCase → spaces
+    .replace(/\b\w/g, (c) => c.toUpperCase());  // Title Case
+}
 
 // ── Section template headers ──────────────────────────────────────────────
 const SECTION_HEADERS = {
@@ -43,15 +55,22 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
   const [showExportPicker, setShowExportPicker] = useState(false);
   const [dbRecords, setDbRecords] = useState([]);
 
-  const loadDbRecords = () => {
-    fetchRecords().then(setDbRecords).catch(console.error);
-  };
+  const loadDbRecords = React.useCallback(() => {
+    fetchRecords()
+      .then(setDbRecords)
+      .catch((err) => console.error("Data Manager fetch error:", err));
+  }, []);
 
+  // Initial load + refresh when file-based storedData changes
   React.useEffect(() => {
     loadDbRecords();
+  }, [loadDbRecords, storedData]);
+
+  // Stable listener — registered once, survives storedData changes
+  React.useEffect(() => {
     window.addEventListener("records_changed", loadDbRecords);
     return () => window.removeEventListener("records_changed", loadDbRecords);
-  }, [storedData]);
+  }, [loadDbRecords]);
 
   // ── Build records grouped by module ────────────────────────────────────
 
@@ -62,11 +81,22 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
     Object.values(storedData || {}).forEach((fileSections) => {
       Object.entries(fileSections || {}).forEach(([section, rows]) => {
         if (!map[section]) map[section] = [];
-        const hdrs = SECTION_HEADERS[section] || [];
+        const activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === section);
+        const hdrsLabels = SECTION_HEADERS[section] || [];
+        
+        // Map indexed Excel columns to their actual DB schema key (name) where possible
+        const hdrsKeys = hdrsLabels.map(label => {
+            if (activity && activity.fields) {
+               const field = activity.fields.find(f => f.label === label);
+               return field ? field.name : label;
+            }
+            return label;
+        });
+
         (rows || []).forEach(rowArr => {
           let obj = {};
-          hdrs.forEach((h, idx) => {
-            obj[h] = rowArr[idx] !== undefined ? String(rowArr[idx]) : "";
+          hdrsKeys.forEach((key, idx) => {
+            obj[key] = rowArr[idx] !== undefined ? String(rowArr[idx]) : "";
           });
           map[section].push(obj);
         });
@@ -132,11 +162,20 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
   }, [visibleModules]);
 
   const getHeaders = React.useCallback((sectionName) => {
-    const records = recordsByModule[sectionName] || [];
-    if (records.length > 0 && typeof records[0] === 'object') {
-      return Object.keys(records[0]).filter(k => k !== '_id');
+    // 1. Try to fetch the exact schema definition for the module
+    const activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
+    if (activity && activity.fields && activity.fields.length > 0) {
+      return activity.fields.map(f => ({ key: f.name, label: f.label }));
     }
-    return SECTION_HEADERS[sectionName] || [];
+    
+    // 2. Fallback for custom modules or dynamic schema
+    const records = recordsByModule[sectionName] || [];
+    if (records.length > 0 && typeof records[0] === "object") {
+      return Object.keys(records[0])
+        .filter((k) => !k.startsWith("_"))   // strip _id, _createdAt etc.
+        .map((k) => ({ key: k, label: formatFieldLabel(k) || k }));
+    }
+    return [];
   }, [recordsByModule]);
 
   // ── Export (only visible modules with data) ────────────────────────────
@@ -169,10 +208,10 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
       if (rows.length > 0) rows.push([]);
       rows.push([sectionName]);
       const actualHeaders = getHeaders(sectionName);
-      rows.push(["Sr. No.", ...actualHeaders]);
+      rows.push(["Sr. No.", ...actualHeaders.map(h => h.label)]);
 
       records.forEach((record, idx) => {
-        const rowVals = actualHeaders.map(h => record[h] !== undefined ? record[h] : "");
+        const rowVals = actualHeaders.map(h => record[h.key] !== undefined ? record[h.key] : "");
         rows.push([idx + 1, ...rowVals]);
       });
     });
@@ -206,6 +245,67 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
       return;
     }
     setShowExportPicker(true);
+  };
+
+  const exportSingleModule = (format = "xlsx") => {
+    if (!expandedModule) return;
+    const moduleData = visibleModules.find(m => m.sectionName === expandedModule);
+    if (!moduleData || moduleData.records.length === 0) {
+      showToast("No data to export", "error");
+      return;
+    }
+
+    const { records, sectionName } = moduleData;
+    
+    if (format === "json") {
+      const exportData = [{
+        moduleName: sectionName,
+        data: records.map(r => { const { _id, _createdAt, ...rest } = r; return rest; })
+      }];
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${sectionName.replace(/\s+/g, "_")}_Export.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast("✅ Exported module as JSON");
+      return;
+    }
+
+    const actualHeaders = getHeaders(sectionName);
+    const rows = [
+      [sectionName],
+      ["Sr. No.", ...actualHeaders.map(h => h.label)]
+    ];
+    
+    records.forEach((record, idx) => {
+      const rowVals = actualHeaders.map(h => record[h.key] !== undefined ? record[h.key] : "");
+      rows.push([idx + 1, ...rowVals]);
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+
+    const colWidths = [];
+    rows.forEach((row) => {
+      (row || []).forEach((cell, ci) => {
+        const len = cell ? cell.toString().length : 10;
+        colWidths[ci] = Math.max(colWidths[ci] || 10, len + 4);
+      });
+    });
+    ws["!cols"] = colWidths.map((w) => ({ wch: Math.min(w, 60) }));
+
+    XLSX.utils.book_append_sheet(wb, ws, "Module Data");
+
+    const safeFileName = `${sectionName.replace(/\s+/g, "_")}_Export`;
+    if (format === "csv") {
+      XLSX.writeFile(wb, `${safeFileName}.csv`, { bookType: "csv" });
+      showToast(`✅ Exported ${sectionName} as CSV`);
+    } else {
+      XLSX.writeFile(wb, `${safeFileName}.xlsx`);
+      showToast(`✅ Exported ${sectionName} as XLSX`);
+    }
   };
 
   // ── Expanded module: full-screen read-only form view ───────────────────
@@ -243,8 +343,17 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
           <h2 style={{ justifySelf: "center", margin: 0, display: "flex", alignItems: "center", gap: "10px" }}>
             {activity.icon} {activity.title}
           </h2>
-          <div style={{ justifySelf: "end" }}>
-            <span className="module-record-badge">{headers.length} fields</span>
+          <div style={{ justifySelf: "end", display: "flex", gap: "12px", alignItems: "center" }}>
+            <span className="module-record-badge" style={{ padding: "4px 10px", background: "rgba(99,102,241,0.1)", color: "var(--primary-color)", borderRadius: "12px", fontSize: "0.85rem", fontWeight: 600 }}>
+              {headers.length} fields
+            </span>
+            <button 
+              className="btn primary-btn small-btn" 
+              onClick={() => exportSingleModule("xlsx")}
+              style={{ display: "flex", alignItems: "center", gap: "6px", boxShadow: "0 2px 8px rgba(99,102,241,0.2)" }}
+            >
+              📤 Export Data
+            </button>
           </div>
         </div>
 
@@ -260,36 +369,33 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
               </div>
             </div>
 
-            {/* Read-only fields grid */}
+                    {/* Read-only fields grid */}
             <div className="input-grid">
-              {headers.map((fieldName, fi) => {
-                const value = record[fieldName] !== undefined && record[fieldName] !== null ? String(record[fieldName]) : "";
-                const isLongText = value.length > 100;
+              {headers.map((hdr, fi) => {
+                // Exact key lookup ensures ALL fields present in DB map dynamically to the UI.
+                const rawRecord = records[ri] || {};
+                let value = rawRecord[hdr.key];
+
+                const displayValue = value !== undefined && value !== null ? String(value) : "";
+                const isLongText = displayValue.length > 100;
 
                 return (
                   <div className="input-field" key={fi}>
-                    <label>{fieldName}</label>
+                    <label>{hdr.label}</label>
                     {isLongText ? (
                       <textarea
                         readOnly
-                        value={value}
+                        value={displayValue}
                         rows={3}
                         className="mm-textarea"
-                        style={{
-                          cursor: "default",
-                          opacity: 0.95,
-                          resize: "none",
-                        }}
+                        style={{ cursor: "default", opacity: 0.95, resize: "none" }}
                       />
                     ) : (
                       <input
                         readOnly
                         type="text"
-                        value={value}
-                        style={{
-                          cursor: "default",
-                          opacity: 0.95,
-                        }}
+                        value={displayValue}
+                        style={{ cursor: "default", opacity: 0.95 }}
                       />
                     )}
                   </div>

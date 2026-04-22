@@ -321,61 +321,108 @@ body {
   gap: 16px;
 }
 
-.drive-status {
+/* ── Drive chip ──────────────────────────────────────────────────── */
+.drive-chip-group {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
+  gap: 2px;
+}
+
+.drive-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 50px;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* Connected state */
+.drive-chip--connected {
   background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.2);
-  color: var(--success);
+  border: 1px solid rgba(16, 185, 129, 0.22);
+  color: #34d399;
 }
 
-.drive-status .pulse-dot {
-  width: 7px;
-  height: 7px;
+.drive-chip__dot {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--success);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
-  animation: pulse-glow 2s infinite;
+  background: #10b981;
+  flex-shrink: 0;
+  animation: chip-pulse 2.4s ease-in-out infinite;
 }
 
-@keyframes pulse-glow {
-
-  0%,
-  100% {
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
-  }
-
-  50% {
-    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.1);
-  }
+@keyframes chip-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); }
+  50%       { box-shadow: 0 0 0 4px rgba(16, 185, 129, 0); }
 }
 
-.drive-text {
+/* Checking state */
+.drive-chip--checking {
+  background: rgba(148, 163, 184, 0.06);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+
+.drive-chip__spinner {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid rgba(148, 163, 184, 0.3);
+  border-top-color: var(--text-muted);
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: spin 0.8s linear infinite;
+}
+
+/* Disconnect button */
+.drive-disconnect-btn {
+  background: transparent;
+  border: none;
+  padding: 4px 7px;
+  border-radius: 50px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease;
   white-space: nowrap;
 }
 
+.drive-disconnect-btn:hover {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.08);
+}
+
+/* Connect Drive button (not-connected state) */
 .drive-connect-btn {
-  padding: 6px 14px;
+  padding: 4px 11px;
   border-radius: 50px;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  background: rgba(99, 102, 241, 0.1);
-  border: 1px solid rgba(99, 102, 241, 0.25);
+  background: rgba(99, 102, 241, 0.08);
+  border: 1px solid rgba(99, 102, 241, 0.2);
   color: var(--primary-hover);
   cursor: pointer;
-  transition: var(--transition);
-  display: flex;
+  transition: background 0.18s ease, border-color 0.18s ease;
+  display: inline-flex;
   align-items: center;
+  gap: 5px;
+  font-family: inherit;
 }
 
 .drive-connect-btn:hover {
-  background: rgba(99, 102, 241, 0.18);
+  background: rgba(99, 102, 241, 0.15);
+  border-color: rgba(99, 102, 241, 0.35);
 }
+
 
 .navbar-user-profile {
   display: flex;
@@ -1904,7 +1951,7 @@ body {
 }
 
 .login-card.signup-mode {
-  max-width: 540px;
+  max-width: 580px;
 }
 
 @keyframes loginSlideUp {
@@ -2306,6 +2353,107 @@ body {
   background: rgba(245, 158, 11, 0.18);
   border-color: rgba(245, 158, 11, 0.5);
   color: #fcd34d;
+}
+
+/* ── Signup-form layout helpers ───────────────────────────────────────── */
+
+/* Two-column row (Username + Email, Mobile + DOB) */
+.signup-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem;
+}
+
+@media (max-width: 520px) {
+  .signup-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Half-width single field (Enrollment No) */
+.login-field.half-width {
+  width: 50%;
+}
+
+@media (max-width: 520px) {
+  .login-field.half-width {
+    width: 100%;
+  }
+}
+
+/* Password input + eye toggle wrapper */
+.password-wrap {
+  position: relative;
+}
+
+.password-wrap input {
+  padding-right: 2.8rem !important;
+}
+
+.pw-toggle {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1rem;
+  color: rgba(255, 255, 255, 0.4);
+  transition: color 0.2s;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.pw-toggle:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Role toggle button group (Student / Faculty) */
+.role-toggle-group {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.role-toggle-btn {
+  flex: 1;
+  padding: 0.65rem 0.5rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.22s ease;
+  text-align: center;
+}
+
+.role-toggle-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Student active — amber/orange glow */
+.role-toggle-btn.active[id="role-student"] {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.6);
+  color: #fcd34d;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+}
+
+/* Faculty active — teal/emerald glow */
+.role-toggle-btn.active[id="role-faculty"] {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.6);
+  color: #6ee7b7;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.2);
+}
+
+/* Expand signup-mode card a bit more */
+.login-card.signup-mode {
+  max-width: 580px;
 }
 
 .tab-slide-in {
@@ -5583,3 +5731,229 @@ body.light-theme .up-title {
   color: white;
   border-color: transparent;
 }
+
+/* =============================================
+   EDUNEXUS REBRAND & UI ENHANCEMENTS
+   ============================================= */
+
+/* Animations */
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes pulseRing {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.5); }
+  70% { transform: scale(1); box-shadow: 0 0 0 12px rgba(99, 102, 241, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* Brand overrides */
+.brand-logo {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 15px rgba(99, 102, 241, 0.5);
+  animation: pulseRing 3s infinite;
+}
+
+.brand-logo svg {
+  z-index: 2;
+  position: relative;
+  stroke: #fff;
+}
+
+.brand-logo::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 2.5s infinite;
+  z-index: 1;
+}
+
+.sidebar-link {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sidebar-link.active {
+  box-shadow: inset 2px 0 0 var(--primary);
+  background: linear-gradient(90deg, rgba(99, 102, 241, 0.25) 0%, rgba(99, 102, 241, 0.05) 100%) !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+
+/* Login Page Overrides */
+.login-page {
+  background: linear-gradient(-45deg, #0f172a, #1e1b4b, #111827, #312e81) !important;
+  background-size: 400% 400% !important;
+  animation: gradientShift 15s ease infinite scroll !important;
+}
+
+.login-card {
+  box-shadow: 0 0 40px rgba(99, 102, 241, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.15) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  backdrop-filter: blur(25px) !important;
+  -webkit-backdrop-filter: blur(25px) !important;
+  background: rgba(15, 23, 42, 0.6) !important;
+}
+
+.login-logo-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--primary), var(--accent-purple));
+  color: white;
+  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.4);
+  animation: pulseRing 3s infinite !important;
+  margin-bottom: 1rem !important;
+}
+
+.login-logo-icon svg {
+  margin: 0;
+  padding: 0;
+}
+
+.login-logo h1 {
+  background: linear-gradient(135deg, #fff, #a5b4fc);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  font-size: 2rem !important;
+}
+
+.login-btn, .primary-btn {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--primary), var(--accent-purple)) !important;
+  box-shadow: 0 0 15px rgba(99, 102, 241, 0.3) !important;
+  transition: all 0.3s ease !important;
+  border: none !important;
+}
+
+.login-btn:hover, .primary-btn:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 0 25px rgba(99, 102, 241, 0.5) !important;
+}
+
+.login-btn::after, .primary-btn::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 3s infinite;
+}
+
+.top-navbar {
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.stat-card.clickable-card:hover {
+  box-shadow: 0 8px 30px rgba(99, 102, 241, 0.25) !important;
+  border-color: rgba(99, 102, 241, 0.4) !important;
+  transform: translateY(-5px) scale(1.02) !important;
+}
+
+/* ── Premium Data Manager UI Enhancements ── */
+
+.module-card {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s;
+  will-change: transform, box-shadow;
+}
+
+.module-card:hover {
+  transform: translateY(-4px) scale(1.01);
+  box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(99, 102, 241, 0.4);
+  border-color: transparent;
+}
+
+.dm-fullscreen-view .form-header-bar {
+  background: var(--bg-secondary);
+  padding: 16px 24px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--surface-border);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+  margin-bottom: 24px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  backdrop-filter: blur(10px);
+}
+
+.input-field input, .input-field textarea {
+  transition: box-shadow 0.2s, border-color 0.2s;
+}
+
+.input-field input:hover, .input-field textarea:hover {
+  border-color: rgba(99, 102, 241, 0.3);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.05);
+}
+
+.btn {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.btn:active {
+  transform: scale(0.96);
+}
+
+.btn:hover {
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+}
+
+.btn::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 120%;
+  height: 0;
+  padding-bottom: 120%;
+  background: rgba(255,255,255,0.1);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0;
+  transition: transform 0.4s, opacity 0.4s;
+}
+
+.btn:active::after {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+  transition: 0s;
+}
+
+@keyframes slideUpFade {
+  0% { opacity: 0; transform: translateY(15px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.animate-slide-up {
+  animation: slideUpFade 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Staggered animation for input grid */
+.input-grid .input-field {
+  animation: slideUpFade 0.4s ease forwards;
+  opacity: 0;
+}
+.input-grid .input-field:nth-child(1) { animation-delay: 0.1s; }
+.input-grid .input-field:nth-child(2) { animation-delay: 0.15s; }
+.input-grid .input-field:nth-child(3) { animation-delay: 0.2s; }
+.input-grid .input-field:nth-child(4) { animation-delay: 0.25s; }
+.input-grid .input-field:nth-child(5) { animation-delay: 0.3s; }
+.input-grid .input-field:nth-child(6) { animation-delay: 0.35s; }
+.input-grid .input-field:nth-child(7) { animation-delay: 0.4s; }
+.input-grid .input-field:nth-child(n+8) { animation-delay: 0.45s; }

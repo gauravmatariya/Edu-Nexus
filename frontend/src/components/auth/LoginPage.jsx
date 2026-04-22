@@ -31,9 +31,13 @@ function LoginPage({ onLoginSuccess }) {
       <div className={`login-card ${activeTab === "signup" ? "signup-mode" : ""}`}>
         {/* Brand */}
         <div className="login-logo">
-          <span className="login-logo-icon">📊</span>
-          <h1>Academic Data Portal</h1>
-          <p>University Data Management System</p>
+          <span className="login-logo-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+            </svg>
+          </span>
+          <h1>Edu<span style={{color: "var(--primary-light, #60a5fa)"}}>Nexus</span></h1>
+          <p>Smart Academic Management Platform</p>
         </div>
 
         {/* Tabs */}

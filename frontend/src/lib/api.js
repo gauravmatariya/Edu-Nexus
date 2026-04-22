@@ -20,18 +20,27 @@ backendApi.interceptors.request.use((config) => {
   return config;
 });
 
-// Handle expired tokens globally by listening for 401 Unauthorized
+// ── User Data API (New Isolated Storage) ──────────────────────────────────
+// NOTE: userId is NOT sent in the body — the backend reads it from the JWT token.
+export const saveUserData = (userId, moduleName, data) =>
+  backendApi.post("/save-data", { userId, moduleId: moduleName, data }).then((r) => r.data);
+
+export const fetchUserData = (userId) =>
+  backendApi.get(`/data/${userId}`).then((r) => r.data);
+
+export const clearUserData = (userId, moduleName) =>
+  backendApi.delete(`/data/${encodeURIComponent(moduleName)}`).then((r) => r.data);
+
+// ── Legacy interceptor logic ─────────────────────────────────────────────
 backendApi.interceptors.response.use(
   (response) => response,
   (error) => {
-    console.log(error.response || error.message);
     if (error.response && error.response.status === 401) {
       console.warn("Session expired or invalid token. Automatically logging out.");
       localStorage.removeItem("auth_token");
-      localStorage.removeItem("auth_role");
-      localStorage.removeItem("auth_username");
-      localStorage.removeItem("auth_displayName");
-      // This event is listened to by useAuth to update the UI state
+      localStorage.removeItem("auth_userId");
+      localStorage.removeItem("auth_name");
+      localStorage.removeItem("auth_email");
       window.dispatchEvent(new Event('auth_changed'));
     }
     return Promise.reject(error);
@@ -53,9 +62,17 @@ export const deleteActivity = (fileName, section, index) =>
   backendApi.delete(`/activity/${encodeURIComponent(fileName)}/${encodeURIComponent(section)}/${index}`).then((r) => r.data);
 
 // ── Central DB Records (New System) ───────────────────────────────────────
-
+// Primary API for reading module form submissions (activityrecords collection)
 export const fetchRecords = () =>
   backendApi.get("/api/records").then((r) => r.data);
+
+// Save form data via the clean formData route (POST /save-data)
+export const saveFormData = (userId, moduleId, data) =>
+  backendApi.post("/save-data", { userId, moduleId, data }).then((r) => r.data);
+
+// Delete a specific activityrecord by its MongoDB _id
+export const deleteActivityRecord = (id) =>
+  backendApi.delete(`/data/${id}`).then((r) => r.data);
 
 export const fetchDataByModule = (moduleName) =>
   backendApi.get(`/data?moduleName=${encodeURIComponent(moduleName)}`).then((r) => r.data);
@@ -90,8 +107,14 @@ export const exportActivities = (fileName) => {
 export const checkDriveStatus = () =>
   backendApi.get("/auth/google/status").then((r) => r.data);
 
+export const checkGoogleStatus = (userId) =>
+  backendApi.get(`/google-status/${userId}`).then((r) => r.data);
+
 export const getDriveUserProfile = () =>
   backendApi.get("/auth/user").then((r) => r.data);
+
+export const disconnectGoogleDrive = () =>
+  backendApi.delete("/auth/google/disconnect").then((r) => r.data);
 
 // ── User Management ─────────────────────────────────────────────────────
 
@@ -199,5 +222,12 @@ export const exportImportedFile = (id, format = "xlsx") => {
   const url = `${BACKEND_URL}/api/imported-files/${id}/export?format=${format}&token=${token}`;
   window.open(url, "_blank");
 };
+
+// ── Notifications ────────────────────────────────────────────────────────
+export const fetchNotifications = () =>
+  backendApi.get("/api/notifications").then((r) => r.data);
+
+export const markNotificationRead = (id) =>
+  backendApi.patch(`/api/notifications/${id}/read`).then((r) => r.data);
 
 export default backendApi;

@@ -1,89 +1,70 @@
 /**
  * middleware/auth.js — JWT authentication and role-based authorisation.
  *
- * authenticateToken  — verifies the Bearer JWT in the Authorization header.
- * authorizeRoles     — factory that restricts a route to specific roles.
- * authenticateDownload — reads the token from a query param (for window.open downloads).
+ * authenticateToken    — verifies Bearer JWT; attaches { userId, role } to req.user
+ * authorizeRoles       — factory that restricts a route to specific roles
+ * authenticateDownload — reads token from ?token= query param (for window.open downloads)
  */
 
 const jwt = require("jsonwebtoken");
 
 const JWT_SECRET = process.env.JWT_SECRET || "AcademicPortal_SuperSecretKey_2026!";
 
-/**
- * Middleware: verify Authorization: Bearer <token>.
- * Attaches decoded payload as req.user = { userId, username, role }.
- */
+/* ─────────────────────────────────────────────────────────────────────────────
+ * authenticateToken
+ * Expects:  Authorization: Bearer <token>
+ * Sets:     req.user = { userId, role }
+ * ───────────────────────────────────────────────────────────────────────────── */
 const authenticateToken = (req, res, next) => {
-  console.log(`[Auth API] Request URL: ${req.originalUrl}`);
   const authHeader = req.headers["authorization"];
   const token      = authHeader && authHeader.split(" ")[1];
 
   if (!token) {
-    console.warn("[Auth API] Access denied. No token provided.");
     return res.status(401).json({ error: "Access denied. No token provided." });
   }
 
-  jwt.verify(token, JWT_SECRET, (err, user) => {
+  jwt.verify(token, JWT_SECRET, (err, decoded) => {
     if (err) {
-      console.error("[Auth API] Token verification failed:", err.message);
-      // Return 401 so the frontend axios interceptor triggers auto-logout
       return res.status(401).json({ error: "Session expired. Please login again." });
     }
-    
-    if (user.exp) {
-      const expDate = new Date(user.exp * 1000);
-      console.log(`[Auth API] Token valid for '${user.username}' (expires: ${expDate.toISOString()})`);
-    } else {
-      console.log(`[Auth API] Token valid for '${user.username}' (no expiry)`);
-    }
-    
-    req.user = user;
+    // decoded contains { userId, _id, role, iat, exp }
+    // _id is the MongoDB ObjectId string added at login time (backend/routes/auth.js)
+    req.user = { userId: decoded.userId, _id: decoded._id, role: decoded.role };
     next();
   });
 };
 
-/**
- * Middleware factory: restrict a route to certain roles.
- * @param {...string} allowedRoles
- */
+/* ─────────────────────────────────────────────────────────────────────────────
+ * authorizeRoles(...roles)
+ * Must be used AFTER authenticateToken.
+ * ───────────────────────────────────────────────────────────────────────────── */
 const authorizeRoles = (...allowedRoles) => {
   return (req, res, next) => {
     if (!req.user || !allowedRoles.includes(req.user.role)) {
       return res.status(403).json({
-        error: "Forbidden. You do not have permission to perform this action.",
+        error: "Forbidden. You do not have permission to perform this action."
       });
     }
     next();
   };
 };
 
-/**
- * Middleware: read JWT from ?token= query param.
- * Used by export download endpoints because window.open() cannot send headers.
- */
+/* ─────────────────────────────────────────────────────────────────────────────
+ * authenticateDownload
+ * Reads token from ?token= query param (window.open cannot send headers).
+ * ───────────────────────────────────────────────────────────────────────────── */
 const authenticateDownload = (req, res, next) => {
   const token = req.query.token;
 
-  console.log(`[Auth Download] Request URL: ${req.originalUrl}`);
-
   if (!token) {
-    console.warn("[Auth Download] Access denied. No token provided.");
     return res.status(401).send("Access denied. No token provided.");
   }
 
-  jwt.verify(token, JWT_SECRET, (err, user) => {
+  jwt.verify(token, JWT_SECRET, (err, decoded) => {
     if (err) {
-      console.error("[Auth Download] Token verification failed:", err.message);
       return res.status(401).send("Session expired. Please login again.");
     }
-    
-    if (user.exp) {
-      const expDate = new Date(user.exp * 1000);
-      console.log(`[Auth Download] Token valid for '${user.username}' (expires: ${expDate.toISOString()})`);
-    }
-
-    req.user = user;
+    req.user = { userId: decoded.userId, _id: decoded._id, role: decoded.role };
     next();
   });
 };

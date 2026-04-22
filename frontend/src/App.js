@@ -55,22 +55,23 @@ const UserManagement = React.lazy(() => import("./components/admin/UserManagemen
 
 
 function getDefaultView(role) {
-  if (role === "super_admin" || role === "admin") return "adminDashboard";
+  if (role === "super_admin" || role === "admin" || role === "university_admin" || role === "institute_admin") return "adminDashboard";
   if (role === "faculty") return "facultyDashboard";
   if (role === "student") return "studentDashboard";
   return "excelManager";
 }
 
-// ── Role → allowed views ───────────────────────────────────────────────────
 const ALLOWED_VIEWS = {
   super_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
+  university_admin: ["adminDashboard", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
+  institute_admin: ["adminDashboard", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
   admin:       ["adminDashboard", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
   faculty:     ["facultyDashboard", "facultyData", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
   student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile"],
 };
 
 function App() {
-  const { isLoggedIn, loggedInUser, login, signup, logout, loading } = useAuth();
+  const { isLoggedIn, loggedInUser, logout, loading } = useAuth();
   const { toast, showToast } = useToast();
 
   // ── View routing ────────────────────────────────────────────────────────
@@ -151,7 +152,7 @@ function App() {
     return (
       <LoginPage
         onLoginSuccess={(user) => {
-          if (user.role === "super_admin" || user.role === "admin") {
+          if (user.role === "super_admin" || user.role === "admin" || user.role === "university_admin" || user.role === "institute_admin") {
             setCurrentView("adminDashboard");
           } else if (user.role === "faculty") {
             setCurrentView("facultyDashboard");
@@ -182,7 +183,7 @@ function App() {
   // ── Get the back-navigation target for sub-views ──────────────────────
   const getDashboardView = () => {
     const r = loggedInUser?.role;
-    if (r === "super_admin" || r === "admin") return "adminDashboard";
+    if (r === "super_admin" || r === "admin" || r === "university_admin" || r === "institute_admin") return "adminDashboard";
     if (r === "faculty") return "facultyDashboard";
     return "studentDashboard";
   };

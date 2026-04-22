@@ -1,14 +1,10 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import axios from "axios";
 import "./ModuleFormPage.css"; // Keep specific CSS alongside if needed, or put in App.css
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
-const DEFAULT_MODULES = [
-  // 21 default modules (abbreviated definition for the component logic, 
-  // we'll actually import ACTIVITY_TYPES from App if possible, or duplicate carefully.
-  // We'll pass ACTIVITY_TYPES as a prop from App.js to avoid circular deps if needed).
-];
+
 
 export default function ModuleFormPage({ defaultModules }) {
   const [modules, setModules] = useState([]);
@@ -36,6 +32,7 @@ export default function ModuleFormPage({ defaultModules }) {
     const user = JSON.parse(localStorage.getItem("authUser") || "null");
     setCurrentUser(user);
     fetchModules();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchModules = async () => {

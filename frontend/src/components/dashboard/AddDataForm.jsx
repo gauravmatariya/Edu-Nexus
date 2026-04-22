@@ -17,19 +17,11 @@ import { FORM_ACTIVITY_TYPES } from "../../constants/activityTypes";
  */
 function AddDataForm({ activeFileName, onBack, onRefresh, showToast }) {
   // Common details that apply to all sections
-  const [commonData, setCommonData] = useState(() => {
-    try {
-      return (
-        JSON.parse(localStorage.getItem("academicCommonData") || "null") || {
-          instituteName: "",
-          department: "",
-          country: "",
-          facultyName: "",
-        }
-      );
-    } catch {
-      return { instituteName: "", department: "", country: "", facultyName: "" };
-    }
+  const [commonData, setCommonData] = useState({
+    instituteName: "",
+    department: "",
+    country: "",
+    facultyName: "",
   });
 
   // Per-section field values keyed by activity.id
@@ -53,7 +45,6 @@ function AddDataForm({ activeFileName, onBack, onRefresh, showToast }) {
   const handleCommonChange = (e) => {
     const updated = { ...commonData, [e.target.name]: e.target.value };
     setCommonData(updated);
-    localStorage.setItem("academicCommonData", JSON.stringify(updated));
   };
 
   const handleSectionChange = (activityId, fieldName, value) => {
