@@ -1,7 +1,7 @@
 const express = require("express");
-const router  = express.Router();
-const bcrypt  = require("bcryptjs");
-const jwt     = require("jsonwebtoken");
+const router = express.Router();
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 const { User } = require("../models/User");
 const { JWT_SECRET } = require("../middleware/auth");
 
@@ -31,6 +31,19 @@ router.post("/signup", async (req, res) => {
       instituteName
     } = req.body;
 
+    // ── Predefined Institute Validation ─────────────────────────────
+    const validInstitutes = ["UVPCE", "BSPP", "VMPatel"];
+    if (instituteName && !validInstitutes.includes(instituteName)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid institute selected. Must be one of: UVPCE, BSPP, VMPatel"
+      });
+    }
+
+    if (role !== "super_admin" && role !== "university_admin" && !instituteName) {
+      return res.status(400).json({ success: false, message: "Please specify an institute." });
+    }
+
     // ── Required field validation ──────────────────────────────────
     if (!name || !username || !email || !password || !role) {
       return res.status(400).json({
@@ -40,17 +53,17 @@ router.post("/signup", async (req, res) => {
     }
 
     // ── Role whitelist ─────────────────────────────────────────────
-    const allowedRoles = ["student", "faculty"];
+    const allowedRoles = ["student", "faculty", "institute_admin"];
     if (!allowedRoles.includes(role)) {
       return res.status(400).json({
         success: false,
-        message: "Role must be 'student' or 'faculty'."
+        message: "Role must be 'student', 'faculty', or 'institute_admin'."
       });
     }
 
     // ── Uniqueness checks ──────────────────────────────────────────
     const [emailExists, usernameExists] = await Promise.all([
-      User.findOne({ email:    email.toLowerCase()    }),
+      User.findOne({ email: email.toLowerCase() }),
       User.findOne({ username: username.toLowerCase() }),
     ]);
 
@@ -74,22 +87,22 @@ router.post("/signup", async (req, res) => {
 
     // ── Create user ────────────────────────────────────────────────
     const newUser = await User.create({
-      name:          name.trim(),
-      username:      username.trim().toLowerCase(),
-      email:         email.trim().toLowerCase(),
-      mobile:        mobile    ? mobile.trim()           : undefined,
-      dob:           dob       ? new Date(dob)           : undefined,
+      name: name.trim(),
+      username: username.trim().toLowerCase(),
+      email: email.trim().toLowerCase(),
+      mobile: mobile ? mobile.trim() : undefined,
+      dob: dob ? new Date(dob) : undefined,
       enrollment_no: enrollment_no ? enrollment_no.trim() : undefined,
-      password:      hashedPassword,
+      password: hashedPassword,
       role,
       instituteName: instituteName ? instituteName.trim() : "",
-      created_at:    new Date()
+      created_at: new Date()
     });
 
     return res.status(201).json({
       success: true,
       message: "Account created successfully.",
-      userId:  newUser.userId
+      userId: newUser.userId
     });
   } catch (err) {
     console.error("Signup error:", err);
@@ -110,9 +123,9 @@ router.post("/signup", async (req, res) => {
  *
  * Accepts: { username, password }   (NOT email)
  *
- * - Look up user by username (case-insensitive)
- * - Verify password with bcrypt
- * - Return JWT + minimal user info (name, email, role)
+ * - Look up user by username
+ * - Verify password with plain text fallback or bcrypt
+ * - Return JWT + user info (_id, role, instituteName)
  * ═══════════════════════════════════════════════════════════════════ */
 router.post("/login", async (req, res) => {
   try {
@@ -125,8 +138,8 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    // ── Find by username (stored lowercase) ────────────────────────
-    const user = await User.findOne({ username: username.trim().toLowerCase() });
+    // ── Find by username ────────────────────────
+    const user = await User.findOne({ username });
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -135,21 +148,29 @@ router.post("/login", async (req, res) => {
     }
 
     // ── Verify password ────────────────────────────────────────────
-    const isMatch = await bcrypt.compare(password, user.password);
+    let isMatch = false;
+
+    // Temporary fallback for manually inserted users with plain text passwords
+    if (user.password === password) {
+      isMatch = true;
+    } else {
+      try {
+        isMatch = await bcrypt.compare(password, user.password);
+      } catch (e) {
+        // Ignore bcrypt error for non-hashed passwords
+      }
+    }
+
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: "Invalid username or password."
+        message: "Invalid password"
       });
     }
 
     // ── Persist userId to DB if Mongoose only generated it in-memory ──
-    // Mongoose schema defaults are applied in-memory when reading a doc that
-    // has no value for that field.  Without this save the JWT would contain a
-    // UUID that never exists in MongoDB, causing "User not found" on every API call.
     let finalUserId = user.userId;
     if (!user.$__isNew && !(await User.exists({ _id: user._id, userId: { $exists: true, $ne: null } }))) {
-      // userId is missing in DB — persist what Mongoose generated in-memory
       const updated = await User.findByIdAndUpdate(
         user._id,
         { $set: { userId: finalUserId } },
@@ -160,8 +181,6 @@ router.post("/login", async (req, res) => {
     }
 
     // ── Issue JWT ──────────────────────────────────────────────
-    // Include the MongoDB _id (as string) so downstream routes can use it
-    // directly without a secondary User.findOne lookup.
     const token = jwt.sign(
       { userId: finalUserId, _id: user._id.toString(), role: user.role, instituteName: user.instituteName },
       JWT_SECRET,
@@ -171,14 +190,18 @@ router.post("/login", async (req, res) => {
     return res.json({
       success: true,
       token,
-      userId:  finalUserId,
-      mongoId: user._id.toString(),   // MongoDB _id — use this for createdBy references
+      _id: user._id.toString(),
+      role: user.role,
+      instituteName: user.instituteName || "",
+      userId: finalUserId,
+      mongoId: user._id.toString(),
       user: {
-        name:          user.name,
-        username:      user.username,
-        email:         user.email,
-        role:          user.role,
-        instituteName: user.instituteName
+        _id: user._id.toString(),
+        name: user.name,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        instituteName: user.instituteName || ""
       }
     });
   } catch (err) {

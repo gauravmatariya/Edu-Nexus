@@ -13,25 +13,46 @@ const { Module } = require("../models/Module");
 const { User } = require("../models/User");
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 
+// ── GET default modules ──────────────────────────────────────────────────────
+router.get("/default", authenticateToken, async (req, res) => {
+  try {
+    const modules = await Module.find({ isDefault: true }).sort({ createdAt: 1 });
+    res.json(modules);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to fetch default modules" });
+  }
+});
+
 // ── GET all modules (filtered by role) ─────────────────────────────────────
 router.get("/", authenticateToken, async (req, res) => {
   try {
     const { role } = req.user;
     let query = {};
 
-    // Admin, super_admin, university_admin see everything
-    // Faculty, student, and institute_admin only see modules they have access to or their institute
-    if (role !== "super_admin" && role !== "admin" && role !== "university_admin") {
-      // By default, check role_access
+    let assignedModuleIds = [];
+    if (role === "faculty") {
+      const ActivityRecord = require("../models/ActivityRecord");
+      const assignments = await ActivityRecord.find({ userUUID: req.user.userId });
+      assignedModuleIds = assignments.map(a => a.moduleName);
+    }
+
+    if (role === "institute_admin") {
+      query.$or = [
+        { isDefault: true },
+        { instituteName: req.user.instituteName }
+      ];
+    } else if (role !== "super_admin" && role !== "admin" && role !== "university_admin") {
+      // For faculty and student
       query.role_access = role;
       
-      // If the user belongs to an institute, only show modules that are either default OR belong to their institute
+      const orConditions = [{ isDefault: true }];
       if (req.user.instituteName) {
-        query.$or = [
-          { isDefault: true },
-          { instituteName: req.user.instituteName }
-        ];
+         orConditions.push({ instituteName: req.user.instituteName });
       }
+      if (assignedModuleIds.length > 0) {
+         orConditions.push({ moduleId: { $in: assignedModuleIds } });
+      }
+      query.$or = orConditions;
     }
 
     const modules = await Module.find(query).sort({ isDefault: -1, createdAt: 1 });
@@ -106,6 +127,106 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
     res.status(500).json({ error: "Failed to create module: " + err.message });
   }
 });
+
+// ── POST assign/send ALL modules to faculty ─────────────────────────────────────
+router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "institute_admin", "university_admin"), async (req, res) => {
+  try {
+    const modules = await Module.find({});
+
+    let facultyQuery = { role: "faculty" };
+    // If institute admin, only send to their institute
+    if (req.user.role === "institute_admin") {
+      facultyQuery.instituteName = req.user.instituteName;
+    }
+
+    const faculties = await User.find(facultyQuery);
+    if (faculties.length === 0) {
+      return res.status(404).json({ error: "No faculty found to assign." });
+    }
+
+    const ActivityRecord = require("../models/ActivityRecord");
+    const Notification = require("../models/Notification");
+
+    let newAssignments = 0;
+    const assignmentsToInsert = [];
+    const notificationsToInsert = [];
+
+    for (const faculty of faculties) {
+      let facultyHasNewAssignments = false;
+
+      for (const mod of modules) {
+        // Check if already assigned
+        const existing = await ActivityRecord.findOne({ moduleName: mod.moduleId, userUUID: faculty.userId });
+        if (!existing) {
+          assignmentsToInsert.push({
+            moduleName: mod.moduleId,
+            sheetSection: mod.sheetSection || mod.name,
+            userUUID: faculty.userId,
+            userId: faculty._id,
+            instituteId: faculty.instituteName || "",
+            formFields: {},
+            owner: req.user.userId
+          });
+          facultyHasNewAssignments = true;
+          newAssignments++;
+        }
+      }
+
+      if (facultyHasNewAssignments) {
+        notificationsToInsert.push({
+          userId: faculty.userId,
+          message: "New modules have been assigned. Please fill them.",
+          moduleId: "bulk", // Generic moduleId for bulk assignments
+          read: false
+        });
+      }
+    }
+
+    if (assignmentsToInsert.length > 0) {
+      await ActivityRecord.insertMany(assignmentsToInsert);
+    }
+    if (notificationsToInsert.length > 0) {
+      await Notification.insertMany(notificationsToInsert);
+    }
+
+    res.json({ message: `All modules sent successfully. ${newAssignments} new assignments created.` });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to send modules: " + err.message });
+  }
+});
+
+// ── POST reset/clear ALL module assignments ─────────────────────────────────────
+router.post("/reset-all", authenticateToken, authorizeRoles("super_admin", "institute_admin", "university_admin"), async (req, res) => {
+  try {
+    const ActivityRecord = require("../models/ActivityRecord");
+    const Notification = require("../models/Notification");
+    const { User } = require("../models/User");
+
+    // Determine scope based on admin role
+    let query = {};
+    if (req.user.role === "institute_admin") {
+      query.instituteId = req.user.instituteName;
+    }
+
+    // Delete related records
+    const deleteResult = await ActivityRecord.deleteMany(query);
+    
+    // Also delete bulk notifications related to this scope
+    if (req.user.role === "institute_admin") {
+      const faculties = await User.find({ role: "faculty", instituteName: req.user.instituteName });
+      const facultyIds = faculties.map(f => f.userId);
+      await Notification.deleteMany({ moduleId: "bulk", userId: { $in: facultyIds } });
+    } else {
+      await Notification.deleteMany({ moduleId: "bulk" });
+    }
+
+    res.json({ success: true, message: `Successfully reset assigned modules (${deleteResult.deletedCount} records removed).` });
+  } catch (err) {
+    console.error("Error resetting modules:", err);
+    res.status(500).json({ error: "Failed to reset modules." });
+  }
+});
+
 
 // ── PUT update custom module (super_admin only) ────────────────────────────
 router.put("/:id", authenticateToken, authorizeRoles("super_admin"), async (req, res) => {

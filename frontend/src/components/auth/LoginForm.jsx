@@ -25,7 +25,7 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
       const response = await fetch(`${API_URL}/login`, {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ username: username.trim().toLowerCase(), password }),
+        body:    JSON.stringify({ username: username.trim(), password }),
       });
       const data = await response.json();
 
@@ -36,13 +36,14 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
       // Store minimal session identifiers only (JWT + userId + MongoDB _id)
       localStorage.setItem("auth_token",   data.token);
       localStorage.setItem("auth_userId",  data.userId);
-      localStorage.setItem("auth_mongoId", data.mongoId || "");  // real MongoDB _id for ObjectId references
+      localStorage.setItem("auth_mongoId", data.mongoId || data._id || "");  // real MongoDB _id for ObjectId references
       localStorage.setItem("auth_name",    data.user?.name  || "");
       localStorage.setItem("auth_email",   data.user?.email || "");
-      localStorage.setItem("auth_role",    data.user?.role  || "student");
+      localStorage.setItem("auth_role",    data.role || data.user?.role  || "student");
+      localStorage.setItem("auth_instituteName", data.instituteName || data.user?.instituteName || "");
 
       window.dispatchEvent(new Event("auth_changed"));
-      if (onSuccess) onSuccess(data.user || data);
+      if (onSuccess) onSuccess({ ...data.user, role: data.role || data.user?.role, instituteName: data.instituteName || data.user?.instituteName });
     } catch (err) {
       setError(err.message || "Login failed. Please try again.");
     } finally {

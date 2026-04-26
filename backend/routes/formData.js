@@ -66,7 +66,7 @@ router.post("/save-data", authenticateToken, async (req, res) => {
           sheetSection: moduleId,
           formFields:   data,
           owner:        user.username || "Default",
-          instituteName: user.instituteName || "",
+          instituteId: user.instituteName || "",
         },
         $setOnInsert: { createdAt: new Date() },
       },

@@ -63,9 +63,9 @@ function getDefaultView(role) {
 
 const ALLOWED_VIEWS = {
   super_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
-  university_admin: ["adminDashboard", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
-  institute_admin: ["adminDashboard", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
-  admin:       ["adminDashboard", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
+  university_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
+  institute_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
+  admin:       ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
   faculty:     ["facultyDashboard", "facultyData", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
   student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile"],
 };

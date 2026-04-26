@@ -18,7 +18,7 @@ router.get("/", authenticateToken, async (req, res) => {
     const role = req.user.role;
     let filter = {};
     if (role === "institute_admin") {
-      filter.instituteName = req.user.instituteName;
+      filter.instituteId = req.user.instituteName;
     } else if (role !== "super_admin" && role !== "university_admin" && role !== "admin") {
       filter.userUUID = userUUID;
     }

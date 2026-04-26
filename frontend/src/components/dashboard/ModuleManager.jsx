@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
-import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData } from "../../lib/api";
+import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules } from "../../lib/api";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
@@ -9,6 +9,7 @@ function TrashIcon() { return <svg width="15" height="15" viewBox="0 0 24 24" fi
 
 function ShieldIcon() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>; }
 function SettingsIcon() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>; }
+function SendIcon() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>; }
 
 // ── ICONS palette for selection ──
 const ICONS = ["📋","📊","📈","🔬","🏗️","📝","🎯","⚡","🔧","💡","📐","🧪","🎨","🌐","📡","🔒","📦","🛠️","💼","📑","🗂️"];
@@ -25,12 +26,14 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingModule, setEditingModule] = useState(null);
   const [showSummary, setShowSummary] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [roleAccessEditing, setRoleAccessEditing] = useState(null); // module being edited for role_access
   const [customizeMode, setCustomizeMode] = useState(false);
 
   const role = localStorage.getItem("auth_role");
   const isStudent = role === "student";
+  const isAdmin = role === "university_admin" || role === "institute_admin";
 
   const loadModules = useCallback(async () => {
     try { setLoading(true); const data = await fetchModules(); setModules(data); }
@@ -110,6 +113,28 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     if (!window.confirm("Delete this custom module? This cannot be undone.")) return;
     try { await deleteModule(id); showToast?.("Module deleted"); loadModules(); }
     catch (e) { showToast?.(e.response?.data?.error || "Failed to delete", "error"); }
+  };
+
+  // ── Send Module ──
+  const handleSendModule = async () => {
+    if (!window.confirm("Assign all modules to faculty members?")) return;
+    try {
+      const res = await sendAllModules();
+      showToast?.(res.message || "Modules assigned to faculty");
+    } catch (e) {
+      showToast?.(e.response?.data?.error || "Failed to assign modules", "error");
+    }
+  };
+
+  // ── Reset Modules ──
+  const handleResetModules = async () => {
+    if (!window.confirm("Are you sure you want to reset assigned modules? This will remove all associated records for your scope.")) return;
+    try {
+      const res = await resetAllModules();
+      showToast?.(res.message || "Modules reset successfully");
+    } catch (e) {
+      showToast?.(e.response?.data?.error || "Failed to reset modules", "error");
+    }
   };
 
   // ── Update Role Access (Super Admin) ──
@@ -300,6 +325,17 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           </div>
         )}
       </>
+
+      {isAdmin && (
+        <div style={{ marginTop: "32px", display: "flex", justifyContent: "flex-end", gap: "12px" }}>
+          <button className="btn outline" style={{ border: "1px solid var(--surface-border)", color: "var(--text-secondary)", padding: "12px 24px", fontSize: "1.05rem" }} onClick={handleResetModules}>
+            <TrashIcon /> Reset
+          </button>
+          <button className="btn primary-btn" style={{ background: "linear-gradient(135deg,#3b82f6,#2563eb)", padding: "12px 24px", fontSize: "1.05rem" }} onClick={handleSendModule}>
+            <SendIcon/> Send Modules
+          </button>
+        </div>
+      )}
 
       {/* Create Module Modal */}
       {showCreateModal && (

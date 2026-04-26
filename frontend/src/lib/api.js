@@ -167,6 +167,12 @@ export const deleteModule = (id) =>
 export const updateModuleRoleAccess = (id, role_access) =>
   backendApi.put(`/api/modules/${id}/role-access`, { role_access }).then((r) => r.data);
 
+export const sendAllModules = () =>
+  backendApi.post(`/api/modules/send-all`).then((r) => r.data);
+
+export const resetAllModules = () =>
+  backendApi.post(`/api/modules/reset-all`).then((r) => r.data);
+
 // ── Excel Report Export ─────────────────────────────────────────────────
 
 export const exportFacultyReport = async () => {

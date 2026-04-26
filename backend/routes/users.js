@@ -38,23 +38,42 @@ router.get("/me", authenticateToken, async (req, res) => {
 });
 
 /**
- * PUT /api/users/me — update own profile (safe fields only)
+ * PUT /api/users/me — update own profile
+ * Accepts: fullName, instituteName, department, designation, employeeCode, profilePicture, mobile, dateOfBirth
  */
 router.put("/me", authenticateToken, async (req, res) => {
   try {
     const user = await User.findOne({ userId: req.user.userId });
     if (!user) return res.status(404).json({ error: "User not found." });
 
-    const { name, mobile, dob } = req.body;
-    if (name   !== undefined) user.name   = name.trim();
-    if (mobile !== undefined) user.mobile = mobile.trim();
-    if (dob    !== undefined) user.dob    = new Date(dob);
+    const body = req.body;
 
-    await user.save();
-    const updated = user.toObject();
-    delete updated.password;
+    // Build explicit $set — only update fields that were actually sent
+    const $set = {};
+    if (body.fullName     !== undefined) $set.name          = String(body.fullName).trim();
+    if (body.name         !== undefined) $set.name          = String(body.name).trim();
+    if (body.instituteName !== undefined) $set.instituteName = String(body.instituteName).trim();
+    // Support legacy key 'institute' from older frontend versions
+    if (body.institute    !== undefined && !$set.instituteName) $set.instituteName = String(body.institute).trim();
+    if (body.mobile       !== undefined) $set.mobile        = String(body.mobile).trim();
+    if (body.dateOfBirth  !== undefined && body.dateOfBirth) $set.dob = new Date(body.dateOfBirth);
+    if (body.dob          !== undefined && body.dob) $set.dob = new Date(body.dob);
+
+    // Extra profile fields stored with schema `strict:false` via Mixed-type passthrough
+    if (body.department    !== undefined) $set.department    = String(body.department).trim();
+    if (body.designation   !== undefined) $set.designation   = String(body.designation).trim();
+    if (body.employeeCode  !== undefined) $set.employeeCode  = String(body.employeeCode).trim();
+    if (body.profilePicture !== undefined) $set.profilePicture = body.profilePicture;
+
+    const updated = await User.findByIdAndUpdate(
+      user._id,
+      { $set },
+      { new: true, strict: false, select: '-password' }
+    );
+
     res.json(updated);
   } catch (err) {
+    console.error("Profile update error:", err.message);
     res.status(500).json({ error: "Failed to update profile." });
   }
 });
@@ -95,10 +114,14 @@ router.put("/me/password", authenticateToken, async (req, res) => {
 router.get(
   "/faculty",
   authenticateToken,
-  authorizeRoles("super_admin"),
+  authorizeRoles("super_admin", "institute_admin", "university_admin"),
   async (req, res) => {
     try {
-      const users = await User.find({ role: "faculty" }, { password: 0 }).sort({ created_at: -1 });
+      let query = { role: "faculty" };
+      if (req.user.role === "institute_admin") {
+        query.instituteName = req.user.instituteName;
+      }
+      const users = await User.find(query, { password: 0 }).sort({ created_at: -1 });
       res.json({ success: true, data: users });
     } catch (err) {
       res.status(500).json({ error: "Failed to fetch faculty." });
@@ -113,10 +136,14 @@ router.get(
 router.get(
   "/students",
   authenticateToken,
-  authorizeRoles("super_admin"),
+  authorizeRoles("super_admin", "institute_admin", "university_admin"),
   async (req, res) => {
     try {
-      const users = await User.find({ role: "student" }, { password: 0 }).sort({ created_at: -1 });
+      let query = { role: "student" };
+      if (req.user.role === "institute_admin") {
+        query.instituteName = req.user.instituteName;
+      }
+      const users = await User.find(query, { password: 0 }).sort({ created_at: -1 });
       res.json({ success: true, data: users });
     } catch (err) {
       res.status(500).json({ error: "Failed to fetch students." });
@@ -131,7 +158,7 @@ router.get(
 router.get(
   "/",
   authenticateToken,
-  authorizeRoles("super_admin"),
+  authorizeRoles("super_admin", "institute_admin", "university_admin"),
   async (req, res) => {
     try {
       const page  = Math.max(1, parseInt(req.query.page)  || 1);
@@ -140,6 +167,9 @@ router.get(
 
       const query = {};
       if (req.query.role) query.role = req.query.role;
+      if (req.user.role === "institute_admin") {
+        query.instituteName = req.user.instituteName;
+      }
 
       const [users, total] = await Promise.all([
         User.find(query, { password: 0 })

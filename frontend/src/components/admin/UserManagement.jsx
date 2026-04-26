@@ -30,12 +30,14 @@ function UserManagement({ currentUser }) {
   const loadUsers = async () => {
     try {
       setLoading(true);
+      const searchParams = new URLSearchParams(window.location.search);
+      const queryRole = searchParams.get('role');
       const path = window.location.pathname;
       let payload;
       
-      if (path === "/faculty") {
+      if (queryRole === "faculty" || path === "/faculty") {
         payload = await fetchFaculty();
-      } else if (path === "/students") {
+      } else if (queryRole === "student" || path === "/students") {
         // Option to pass status="active" if needed
         payload = await fetchStudents();
       } else {
@@ -45,9 +47,9 @@ function UserManagement({ currentUser }) {
       let fetchedUsers = payload.data || payload; 
       
       // Strict frontend filtering (as required)
-      if (path === "/faculty") {
+      if (queryRole === "faculty" || path === "/faculty") {
          fetchedUsers = fetchedUsers.filter(u => u.role === "faculty");
-      } else if (path === "/students") {
+      } else if (queryRole === "student" || path === "/students") {
          fetchedUsers = fetchedUsers.filter(u => u.role === "student");
       }
       
@@ -151,13 +153,15 @@ function UserManagement({ currentUser }) {
     return <div className="login-error shake">⚠️ {error}</div>;
   }
 
+  const searchParams = new URLSearchParams(window.location.search);
+  const queryRole = searchParams.get('role');
   const path = window.location.pathname;
   let pageTitle = "System Users";
   let countLabel = "Total Users";
-  if (path === "/faculty") {
+  if (queryRole === "faculty" || path === "/faculty") {
      pageTitle = "Faculty Members";
      countLabel = "Faculty Count";
-  } else if (path === "/students") {
+  } else if (queryRole === "student" || path === "/students") {
      pageTitle = "Active Students";
      countLabel = "Students Count";
   }

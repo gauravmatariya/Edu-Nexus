@@ -19,12 +19,14 @@ function useAuth() {
   const checkAuth = () => {
     const token  = localStorage.getItem("auth_token");
     const userId = localStorage.getItem("auth_userId");
+    const mongoId = localStorage.getItem("auth_mongoId");
     const name   = localStorage.getItem("auth_name");
     const email  = localStorage.getItem("auth_email");
     const role   = localStorage.getItem("auth_role") || "student";
+    const instituteName = localStorage.getItem("auth_instituteName") || "";
 
     if (token && userId) {
-      setLoggedInUser({ userId, name, email, role, displayName: name });
+      setLoggedInUser({ userId, _id: mongoId, name, email, role, instituteName, displayName: name });
       setIsLoggedIn(true);
     } else {
       setIsLoggedIn(false);
@@ -44,23 +46,27 @@ function useAuth() {
     try {
       const res = await axios.post(
         `${API_URL}/login`,
-        { username: username.trim().toLowerCase(), password },
+        { username: username.trim(), password },
         { timeout: 8000 }
       );
-      const { token, userId, user } = res.data;
+      const { token, userId, user, _id, role, instituteName } = res.data;
 
       // Store minimal session data — NO sensitive user data in localStorage
       localStorage.setItem("auth_token",  token);
       localStorage.setItem("auth_userId", userId);
+      localStorage.setItem("auth_mongoId", _id || user?._id || "");
       localStorage.setItem("auth_name",   user?.name  || "");
       localStorage.setItem("auth_email",  user?.email || "");
-      localStorage.setItem("auth_role",   user?.role  || "student");
+      localStorage.setItem("auth_role",   role || user?.role  || "student");
+      localStorage.setItem("auth_instituteName", instituteName || user?.instituteName || "");
 
       const loggedIn = {
         userId,
+        _id:         _id || user?._id,
         name:        user?.name  || "",
         email:       user?.email || "",
-        role:        user?.role  || "student",
+        role:        role || user?.role  || "student",
+        instituteName: instituteName || user?.instituteName || "",
         displayName: user?.name  || "",
       };
       setLoggedInUser(loggedIn);

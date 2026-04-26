@@ -63,14 +63,20 @@ router.get("/stats", authenticateToken, async (req, res) => {
       return res.json(cache.get(cacheKey));
     }
 
-    if (role === "super_admin" || role === "admin") {
-      // Admin sees system-wide totals
+    if (role === "super_admin" || role === "admin" || role === "university_admin" || role === "institute_admin") {
+      // Determine query scope
+      const baseQuery = {};
+      if (role === "institute_admin" && req.user.instituteName) {
+        baseQuery.instituteName = req.user.instituteName;
+      }
+
+      // Admin sees system-wide totals or institute-specific totals
       const [totalUsers, facultyCount, studentCount, adminCount, totalDbRecords] =
         await Promise.all([
-          User.countDocuments(),
-          User.countDocuments({ role: "faculty" }),
-          User.countDocuments({ role: "student" }),
-          User.countDocuments({ role: "admin" }),
+          User.countDocuments(baseQuery),
+          User.countDocuments({ role: "faculty", ...baseQuery }),
+          User.countDocuments({ role: "student", ...baseQuery }),
+          User.countDocuments({ role: "admin", ...baseQuery }),
           ActivityRecord.countDocuments(),  // All records across all users
         ]);
 
