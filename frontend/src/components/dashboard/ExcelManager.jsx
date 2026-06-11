@@ -61,10 +61,10 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
       .catch((err) => console.error("Data Manager fetch error:", err));
   }, []);
 
-  // Initial load + refresh when file-based storedData changes
+  // Initial load
   React.useEffect(() => {
     loadDbRecords();
-  }, [loadDbRecords, storedData]);
+  }, [loadDbRecords]);
 
   // Stable listener — registered once, survives storedData changes
   React.useEffect(() => {
@@ -73,41 +73,31 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
   }, [loadDbRecords]);
 
   // ── Build records grouped by module ────────────────────────────────────
+  // ONLY uses dbRecords (actual database-saved records from activityrecords collection).
+  // storedData (file-based activityStore) is intentionally excluded so that
+  // Data Manager shows ONLY modules the user has explicitly saved via
+  // "Add New Module → Save Module Data".
 
   const recordsByModule = React.useMemo(() => {
     const map = {};
 
-    // Group storedData (file-based data)
-    Object.values(storedData || {}).forEach((fileSections) => {
-      Object.entries(fileSections || {}).forEach(([section, rows]) => {
-        if (!map[section]) map[section] = [];
-        const activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === section);
-        const hdrsLabels = SECTION_HEADERS[section] || [];
-        
-        // Map indexed Excel columns to their actual DB schema key (name) where possible
-        const hdrsKeys = hdrsLabels.map(label => {
-            if (activity && activity.fields) {
-               const field = activity.fields.find(f => f.label === label);
-               return field ? field.name : label;
-            }
-            return label;
-        });
-
-        (rows || []).forEach(rowArr => {
-          let obj = {};
-          hdrsKeys.forEach((key, idx) => {
-            obj[key] = rowArr[idx] !== undefined ? String(rowArr[idx]) : "";
-          });
-          map[section].push(obj);
-        });
-      });
-    });
-
-    // Group dbRecords (form-saved records)
+    // Group dbRecords (form-saved records) — the SOLE data source
     dbRecords.forEach(r => {
       const section = r.sheetSection || r.moduleName || "Unknown Module";
       if (!map[section]) map[section] = [];
       const dataFields = r.formFields || r.fields || {};
+
+      // Skip records with no actual field data (empty formFields)
+      const fieldKeys = Object.keys(dataFields).filter(k => !k.startsWith("_"));
+      if (fieldKeys.length === 0) return;
+
+      // Only include if at least one field has a non-empty value
+      const hasValue = fieldKeys.some(k => {
+        const v = dataFields[k];
+        return v !== null && v !== undefined && String(v).trim() !== "";
+      });
+      if (!hasValue) return;
+
       map[section].push({ ...dataFields, _id: r._id, _createdAt: r.createdAt });
     });
 
@@ -121,7 +111,7 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
     });
 
     return map;
-  }, [storedData, dbRecords]);
+  }, [dbRecords]);
 
   // ── Only modules with data ──────────────────────────────────────────────
 
@@ -162,19 +152,34 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
   }, [visibleModules]);
 
   const getHeaders = React.useCallback((sectionName) => {
-    // 1. Try to fetch the exact schema definition for the module
+    const records = recordsByModule[sectionName] || [];
+    const firstRecord = records[0];
+
+    // 1. If we have an actual saved record, derive keys from it.
+    //    Then try to match each key to a FORM_ACTIVITY_TYPES field for a nice label,
+    //    otherwise format the key itself.
+    if (firstRecord && typeof firstRecord === "object") {
+      const actualKeys = Object.keys(firstRecord).filter(k => !k.startsWith("_"));
+      if (actualKeys.length > 0) {
+        // Build a key→label map from FORM_ACTIVITY_TYPES for this section
+        const activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
+        const labelMap = {};
+        if (activity && activity.fields) {
+          activity.fields.forEach(f => { labelMap[f.name] = f.label; });
+        }
+        return actualKeys.map(k => ({
+          key: k,
+          label: labelMap[k] || formatFieldLabel(k) || k,
+        }));
+      }
+    }
+
+    // 2. Fallback: use static FORM_ACTIVITY_TYPES schema
     const activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
     if (activity && activity.fields && activity.fields.length > 0) {
       return activity.fields.map(f => ({ key: f.name, label: f.label }));
     }
-    
-    // 2. Fallback for custom modules or dynamic schema
-    const records = recordsByModule[sectionName] || [];
-    if (records.length > 0 && typeof records[0] === "object") {
-      return Object.keys(records[0])
-        .filter((k) => !k.startsWith("_"))   // strip _id, _createdAt etc.
-        .map((k) => ({ key: k, label: formatFieldLabel(k) || k }));
-    }
+
     return [];
   }, [recordsByModule]);
 
