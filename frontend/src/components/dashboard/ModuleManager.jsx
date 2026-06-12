@@ -800,25 +800,196 @@ function RoleAccessModal({ module, onClose, onSave }) {
         <div style={{display:"flex",flexDirection:"column",gap:"10px",marginBottom:"20px"}}>
           {["faculty", "student"].map(r => (
             <label key={r} className={`mm-role-toggle-lg ${access.includes(r) ? "active" : ""}`}
-              style={access.includes(r) ? {borderColor: ROLE_COLORS[r], background: ROLE_COLORS[r] + "12"} : {}}>
-              <input type="checkbox" checked={access.includes(r)} onChange={() => toggle(r)} style={{display:"none"}} />
-              <span className="mm-role-toggle-dot-lg" style={access.includes(r) ? {background: ROLE_COLORS[r]} : {}}></span>
-              <div>
-                <div style={{fontWeight:700,fontSize:"0.95rem"}}>{ROLE_LABELS[r]}</div>
-                <div style={{fontSize:"0.75rem",color:"var(--text-muted)"}}>
-                  {r === "faculty" ? "Can see this module in their Add New Module view" : "Can see this module in their student portal"}
-                </div>
-              </div>
-            </label>
-          ))}
-        </div>
-        <p style={{fontSize:"0.72rem",color:"var(--text-muted)",marginBottom:"16px"}}>
-          Admin & Super Admin always have full access regardless of this setting.
+              style={access.includes(r) ? {borderColor: ROLE_COLORS[r], background: ROLE_COLORS[r] + "12"}// ═══════════════════════════════════════════════════════════════════════════
+// Send Batch Modal — admin names the module bundle, picks forms & roles, then sends
+// ONE notification per user regardless of how many forms are in the bundle.
+// ═══════════════════════════════════════════════════════════════════════════
+function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast }) {
+  const [batchName,     setBatchName]     = useState("");
+  const [selectedIds,   setSelectedIds]   = useState(() =>
+    preselectedModule ? [preselectedModule.moduleId] : modules.map(m => m.moduleId)
+  );
+  const [selectedRoles, setSelectedRoles] = useState(["faculty"]);
+  const [sending,       setSending]       = useState(false);
+
+  const toggleModule = (id) =>
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+
+  const toggleRole = (r) =>
+    setSelectedRoles(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
+
+  const handleSend = async () => {
+    if (!batchName.trim()) { showToast?.("Please enter a Module Name", "error"); return; }
+    if (selectedIds.length === 0) { showToast?.("Select at least one form", "error"); return; }
+    if (selectedRoles.length === 0) { showToast?.("Select at least one role", "error"); return; }
+    setSending(true);
+    try {
+      await onSend(batchName.trim(), selectedIds, selectedRoles);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const ROLE_CFG = [
+    { key: "faculty", label: "Faculty",  desc: "All faculty members in your institute",  color: "#6366f1" },
+    { key: "student", label: "Student",  desc: "All students in your institute",          color: "#10b981" },
+  ];
+
+  return (
+    <div className="modal-overlay animate-fade-in" onClick={onClose}>
+      <div
+        className="modal-box glass-form mm-modal-scale"
+        onClick={e => e.stopPropagation()}
+        style={{ maxWidth: 520, maxHeight: "90vh", overflowY: "auto" }}
+      >
+        {/* Header */}
+        <h3 style={{ marginBottom: "6px" }}>📤 Send Module</h3>
+        <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", marginBottom: "20px" }}>
+          All selected forms will be grouped under one module name. Users receive a single notification.
         </p>
+
+        {/* ── Module Name ── */}
+        <div style={{ marginBottom: "20px" }}>
+          <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "6px", color: "var(--text-secondary)" }}>
+            Module Name <span style={{ color: "var(--error)" }}>*</span>
+          </label>
+          <input
+            value={batchName}
+            onChange={e => setBatchName(e.target.value)}
+            placeholder="e.g. Annual Academic Data 2026"
+            autoFocus
+            style={{
+              width: "100%", padding: "10px 14px",
+              borderRadius: "var(--radius-sm)",
+              border: "1px solid var(--surface-border)",
+              background: "var(--bg-primary)",
+              color: "var(--text-primary)",
+              fontSize: "0.95rem",
+              boxSizing: "border-box",
+            }}
+          />
+          <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+            {["Annual Academic Data 2026", "NBA Data Collection", "NAAC Submission 2026", "Faculty Performance Report"].map(s => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setBatchName(s)}
+                style={{
+                  padding: "3px 10px", borderRadius: "20px", fontSize: "0.75rem",
+                  background: "rgba(59,130,246,0.1)", color: "#3b82f6",
+                  border: "1px solid rgba(59,130,246,0.2)", cursor: "pointer"
+                }}
+              >{s}</button>
+            ))}
+          </div>
+        </div>
+
+        {/* ── Form Selection ── */}
+        <div style={{ marginBottom: "20px" }}>
+          <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "8px", color: "var(--text-secondary)" }}>
+            Include Forms ({selectedIds.length} of {modules.length} selected)
+          </label>
+          <div style={{
+            maxHeight: "200px", overflowY: "auto",
+            border: "1px solid var(--surface-border)", borderRadius: "var(--radius-sm)",
+            background: "var(--bg-primary)"
+          }}>
+            {/* Select All / Clear */}
+            <div style={{
+              display: "flex", gap: "8px", padding: "8px 12px",
+              borderBottom: "1px solid var(--surface-border)", background: "var(--bg-secondary)"
+            }}>
+              <button type="button"
+                onClick={() => setSelectedIds(modules.map(m => m.moduleId))}
+                style={{ fontSize: "0.75rem", color: "#3b82f6", background: "none", border: "none", cursor: "pointer", padding: 0 }}
+              >Select All</button>
+              <span style={{ color: "var(--text-muted)" }}>|</span>
+              <button type="button"
+                onClick={() => setSelectedIds([])}
+                style={{ fontSize: "0.75rem", color: "var(--text-muted)", background: "none", border: "none", cursor: "pointer", padding: 0 }}
+              >Clear</button>
+            </div>
+            {modules.map(mod => (
+              <label
+                key={mod.moduleId}
+                style={{
+                  display: "flex", alignItems: "center", gap: "10px",
+                  padding: "9px 12px",
+                  borderBottom: "1px solid var(--surface-border)",
+                  cursor: "pointer",
+                  background: selectedIds.includes(mod.moduleId) ? "rgba(59,130,246,0.06)" : "transparent",
+                  transition: "background 0.15s"
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(mod.moduleId)}
+                  onChange={() => toggleModule(mod.moduleId)}
+                  style={{ width: 15, height: 15, cursor: "pointer", accentColor: "#3b82f6" }}
+                />
+                <span style={{ fontSize: "1.1rem" }}>{mod.icon || "📋"}</span>
+                <span style={{ flex: 1, fontSize: "0.87rem", color: "var(--text-primary)", fontWeight: selectedIds.includes(mod.moduleId) ? 600 : 400 }}>
+                  {mod.name}
+                </span>
+                <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{mod.fields?.length || 0} fields</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {/* ── Target Roles ── */}
+        <div style={{ marginBottom: "20px" }}>
+          <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "8px", color: "var(--text-secondary)" }}>
+            Send To
+          </label>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            {ROLE_CFG.map(r => (
+              <label
+                key={r.key}
+                className={`mm-role-toggle-lg ${selectedRoles.includes(r.key) ? "active" : ""}`}
+                style={selectedRoles.includes(r.key)
+                  ? { borderColor: r.color, background: r.color + "12", cursor: "pointer" }
+                  : { cursor: "pointer" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedRoles.includes(r.key)}
+                  onChange={() => toggleRole(r.key)}
+                  style={{ display: "none" }}
+                />
+                <span
+                  className="mm-role-toggle-dot-lg"
+                  style={selectedRoles.includes(r.key) ? { background: r.color } : {}}
+                />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{r.label}</div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{r.desc}</div>
+                </div>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {/* Info box */}
+        <div style={{
+          padding: "10px 14px", borderRadius: "var(--radius-sm)",
+          background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.2)",
+          fontSize: "0.8rem", color: "#10b981", marginBottom: "20px"
+        }}>
+          ✅ Users will receive <strong>one notification</strong> for the module "<em>{batchName.trim() || "…"}</em>" containing all {selectedIds.length} selected form(s).
+        </div>
+
         <div className="modal-actions">
-          <button className="btn icon-btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary-btn small-btn" onClick={() => onSave(access)} disabled={access.length === 0}>
-            Save Access
+          <button className="btn icon-btn" onClick={onClose} disabled={sending}>Cancel</button>
+          <button
+            className="btn primary-btn small-btn"
+            style={{ background: "linear-gradient(135deg,#3b82f6,#2563eb)" }}
+            onClick={handleSend}
+            disabled={sending || !batchName.trim() || selectedIds.length === 0 || selectedRoles.length === 0}
+          >
+            {sending
+              ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Sending…</>
+              : <><SendIcon /> Send Module</>}
           </button>
         </div>
       </div>
@@ -826,57 +997,9 @@ function RoleAccessModal({ module, onClose, onSave }) {
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Send Module Modal — admin confirms target roles before sending a module
-// ═══════════════════════════════════════════════════════════════════════════
-function SendModuleModal({ module, onClose, onSend, showToast }) {
-  const defaultRoles = module.role_access?.length ? module.role_access.filter(r => ["faculty","student"].includes(r)) : ["faculty"];
-  const [selectedRoles, setSelectedRoles] = useState(defaultRoles);
-  const [sending, setSending] = useState(false);
+export default ModuleManager;
 
-  const toggle = (r) => setSelectedRoles(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
-
-  const handleSend = async () => {
-    if (selectedRoles.length === 0) { showToast?.("Select at least one role", "error"); return; }
-    setSending(true);
-    try {
-      await onSend(selectedRoles);
-    } finally {
-      setSending(false);
-    }
-  };
-
-  return (
-    <div className="modal-overlay animate-fade-in" onClick={onClose}>
-      <div className="modal-box glass-form mm-modal-scale" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
-        <h3 style={{ marginBottom: "6px" }}>📤 Send Module</h3>
-        <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginBottom: "20px" }}>
-          {module.icon} <strong>{module.name}</strong>
-        </p>
-
-        <p style={{ fontSize: "0.88rem", color: "var(--text-secondary)", marginBottom: "14px" }}>
-          This module will be assigned to all users of your institute matching the selected roles.
-          They will receive a notification and can fill &amp; submit the module.
-        </p>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
-          {[
-            { key: "faculty", label: "Faculty", desc: "All faculty members in your institute", color: "#6366f1" },
-            { key: "student", label: "Student", desc: "All students in your institute", color: "#10b981" },
-          ].map(r => (
-            <label
-              key={r.key}
-              className={`mm-role-toggle-lg ${selectedRoles.includes(r.key) ? "active" : ""}`}
-              style={selectedRoles.includes(r.key)
-                ? { borderColor: r.color, background: r.color + "12", cursor: "pointer" }
-                : { cursor: "pointer" }}
-            >
-              <input
-                type="checkbox"
-                checked={selectedRoles.includes(r.key)}
-                onChange={() => toggle(r.key)}
-                style={{ display: "none" }}
-              />
+           />
               <span
                 className="mm-role-toggle-dot-lg"
                 style={selectedRoles.includes(r.key) ? { background: r.color } : {}}
