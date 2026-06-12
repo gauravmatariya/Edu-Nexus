@@ -1,20 +1,31 @@
-const express = require("express");
-const router = express.Router();
-const Notification = require("../models/Notification");
-const { authenticateToken } = require("../middleware/auth");
+/**
+ * routes/notifications.js
+ *
+ * GET    /api/notifications              — all notifications for logged-in user (institute-filtered)
+ * PATCH  /api/notifications/:id/read    — mark as read
+ * POST   /api/notifications/announce    — admin posts general announcement to institute
+ * DELETE /api/notifications/:id         — delete a notification (own or admin)
+ */
 
-// Get all notifications for logged-in user
+const express      = require("express");
+const router       = express.Router();
+const Notification = require("../models/Notification");
+const { User }     = require("../models/User");
+const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+
+// ── GET all notifications for logged-in user (institute-isolated) ──────────
 router.get("/", authenticateToken, async (req, res) => {
   try {
     const notifications = await Notification.find({ userId: req.user.userId })
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(50);
     res.json({ success: true, notifications });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// Mark a notification as read
+// ── PATCH mark a notification as read ─────────────────────────────────────
 router.patch("/:id/read", authenticateToken, async (req, res) => {
   try {
     const notification = await Notification.findOneAndUpdate(
@@ -26,6 +37,67 @@ router.patch("/:id/read", authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, message: "Notification not found." });
     }
     res.json({ success: true, notification });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── POST post a general announcement (admin → institute users) ─────────────
+router.post(
+  "/announce",
+  authenticateToken,
+  authorizeRoles("super_admin", "university_admin", "institute_admin", "admin"),
+  async (req, res) => {
+    try {
+      const { title, message, targetRoles } = req.body;
+      if (!message) return res.status(400).json({ success: false, message: "Message is required." });
+
+      const roles = Array.isArray(targetRoles) && targetRoles.length > 0
+        ? targetRoles
+        : ["faculty", "student"];
+
+      const userQuery = { role: { $in: roles } };
+      if (req.user.role !== "super_admin") {
+        if (!req.user.instituteName) {
+          return res.status(400).json({ success: false, message: "Admin has no institute name set." });
+        }
+        userQuery.instituteName = req.user.instituteName;
+      }
+
+      const users = await User.find(userQuery, { userId: 1, instituteName: 1 }).lean();
+      if (users.length === 0) {
+        return res.status(404).json({ success: false, message: "No users found for this announcement." });
+      }
+
+      const notifications = users.map(u => ({
+        userId:        u.userId,
+        instituteName: u.instituteName || req.user.instituteName || "",
+        type:          "announcement",
+        title:         title || "Announcement",
+        message,
+        moduleId:      "",
+        read:          false,
+      }));
+
+      await Notification.insertMany(notifications);
+      res.json({ success: true, message: `Announcement sent to ${users.length} user(s).` });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+);
+
+// ── DELETE a notification ──────────────────────────────────────────────────
+router.delete("/:id", authenticateToken, async (req, res) => {
+  try {
+    const query = { _id: req.params.id };
+    // Users can only delete their own; admins can delete within their institute
+    if (!["super_admin", "university_admin", "institute_admin", "admin"].includes(req.user.role)) {
+      query.userId = req.user.userId;
+    }
+    const deleted = await Notification.findOneAndDelete(query);
+    if (!deleted) return res.status(404).json({ success: false, message: "Notification not found." });
+    res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

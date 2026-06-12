@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
-import { fetchUsers, fetchFaculty, fetchStudents, createUser, deleteUser, updateUserRole } from "../../lib/api";
+import { fetchUsers, fetchFaculty, fetchStudents, createUser, deleteUser, updateUserRole } from "../../services/api";
 
 /**
  * UserManagement — RBAC administration panel.

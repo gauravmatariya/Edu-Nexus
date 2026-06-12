@@ -9,7 +9,7 @@ import {
   updateImportedFileSchema,
   addImportedFileRow,
   deleteImportedFileRow,
-} from "../../lib/api";
+} from "../../services/api";
 
 // ── SVG Icons ──────────────────────────────────────────────────────────────
 function UploadIcon() {

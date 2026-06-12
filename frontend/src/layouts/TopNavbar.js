@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
-import ProfileDropdown from "./ProfileDropdown";
-import { useTheme } from "../context/ThemeContext";
-import { checkGoogleStatus, disconnectGoogleDrive, fetchNotifications, markNotificationRead } from "../lib/api";
+import ProfileDropdown from "../components/ProfileDropdown";
+import { useTheme } from "../contexts/ThemeContext";
+import { checkGoogleStatus, disconnectGoogleDrive, fetchNotifications, markNotificationRead } from "../services/api";
 
 const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
@@ -16,6 +16,7 @@ const VIEW_TITLES = {
   studentRecords:  "My Records",
   facultyData:     "Faculty Data",
   userProfile:     "My Profile",
+  assignedModules: "My Modules",
 };
 
 const ROLE_DISPLAY = {
@@ -115,8 +116,14 @@ function TopNavbar({ user, currentView, onNavigate, onLogout }) {
       }
     }
     setShowNotifDropdown(false);
-    // Open module manager
-    onNavigate("moduleManager");
+
+    if (notif.type === "module_assigned") {
+      // Navigate to My Modules view; pass assignmentId for deep-link
+      onNavigate("assignedModules", notif.assignmentId || null);
+    } else {
+      // Announcement — just navigate to dashboard (already dismissed by closing dropdown)
+      // No navigation change for announcements
+    }
   };
 
   // ── Drive button rendering ─────────────────────────────────────────────
@@ -237,13 +244,31 @@ function TopNavbar({ user, currentView, onNavigate, onLogout }) {
                     onClick={() => handleNotificationClick(notif)}
                     style={{
                       padding: "12px", borderBottom: "1px solid var(--surface-border)", cursor: "pointer",
-                      background: notif.read ? "transparent" : "rgba(59, 130, 246, 0.1)",
-                      display: "flex", flexDirection: "column", gap: "4px"
+                      background: notif.read ? "transparent" : "rgba(59, 130, 246, 0.08)",
+                      display: "flex", flexDirection: "column", gap: "4px",
+                      transition: "background 0.15s"
                     }}
                   >
-                    <span style={{ fontSize: "0.9rem", color: "var(--text-primary)" }}>{notif.message}</span>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                      {new Date(notif.createdAt).toLocaleDateString()}
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <span style={{ fontSize: "0.85rem" }}>
+                        {notif.type === "module_assigned" ? "📬" : "📢"}
+                      </span>
+                      <span style={{ fontSize: "0.88rem", fontWeight: 600, color: "var(--text-primary)", flex: 1 }}>
+                        {notif.title || (notif.type === "module_assigned" ? "New Module Assigned" : "Announcement")}
+                      </span>
+                      {!notif.read && (
+                        <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#3b82f6", flexShrink: 0 }} />
+                      )}
+                    </div>
+                    <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>{notif.message}</span>
+                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                      {new Date(notif.createdAt).toLocaleDateString("en-IN")}
+                      {notif.type === "module_assigned" && (
+                        <span style={{
+                          marginLeft: "8px", padding: "1px 6px", borderRadius: "10px",
+                          background: "rgba(59,130,246,0.15)", color: "#3b82f6", fontSize: "0.68rem"
+                        }}>Module</span>
+                      )}
                     </span>
                   </div>
                 ))

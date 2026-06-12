@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import Modal from "../common/Modal";
-import { FORM_ACTIVITY_TYPES } from "../../constants/activityTypes";
-import { fetchRecords } from "../../lib/api";
+import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
+import { fetchRecords } from "../../services/api";
 import * as XLSX from "xlsx";
 
 /**

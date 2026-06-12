@@ -47,11 +47,6 @@ backendApi.interceptors.response.use(
   }
 );
 
-// ── Activity Records ──────────────────────────────────────────────────────
-
-export const fetchActivities = () =>
-  backendApi.get("/activities").then((r) => r.data);
-
 export const submitBulkActivity = (fileName, parsedData) =>
   backendApi.post("/activity/bulk", { fileName, parsedData }).then((r) => r.data);
 
@@ -241,5 +236,62 @@ export const fetchNotifications = () =>
 
 export const markNotificationRead = (id) =>
   backendApi.patch(`/api/notifications/${id}/read`).then((r) => r.data);
+
+export const deleteNotification = (id) =>
+  backendApi.delete(`/api/notifications/${id}`).then((r) => r.data);
+
+export const postAnnouncement = (title, message, targetRoles) =>
+  backendApi.post("/api/notifications/announce", { title, message, targetRoles }).then((r) => r.data);
+
+// ── Module Assignment (Send Module per-card) ─────────────────────────────
+export const sendModule = (moduleId, targetRoles) =>
+  backendApi.post(`/api/modules/${moduleId}/send`, { targetRoles }).then((r) => r.data);
+
+// ── Send Module Batch (multiple forms grouped under one module name) ───────
+// batchName: admin-chosen name e.g. "Annual Academic Data 2026"
+// moduleIds: array of moduleId strings
+// targetRoles: ["faculty"] / ["student"] / ["faculty","student"]
+export const sendModuleBatch = (batchName, moduleIds, targetRoles) =>
+  backendApi.post("/api/modules/send-batch", { batchName, moduleIds, targetRoles }).then((r) => r.data);
+
+// ── Assigned Modules (Faculty/Student view) ──────────────────────────────
+export const fetchAssignedModules = () =>
+  backendApi.get("/api/assigned-modules").then((r) => r.data);
+
+export const fetchAssignedModuleById = (id) =>
+  backendApi.get(`/api/assigned-modules/${id}`).then((r) => r.data);
+
+export const saveAssignedModuleProgress = (id, formData) =>
+  backendApi.put(`/api/assigned-modules/${id}/progress`, { formData }).then((r) => r.data);
+
+export const submitAssignedModule = (id, formData) =>
+  backendApi.put(`/api/assigned-modules/${id}/submit`, { formData }).then((r) => r.data);
+
+// ── Admin Submissions ────────────────────────────────────────────────────
+export const fetchAdminSubmissions = (moduleId = "") =>
+  backendApi.get("/api/assigned-modules/admin/submissions", { params: moduleId ? { moduleId } : {} }).then((r) => r.data);
+
+export const exportAssignedModuleReport = (moduleId = "") => {
+  const token = localStorage.getItem("auth_token") || "";
+  const url = `${BACKEND_URL}/api/assigned-modules/admin/export${moduleId ? `?moduleId=${moduleId}` : ""}&token=${token}`;
+  // Use fetch with auth header for blob download
+  const params = moduleId ? `?moduleId=${moduleId}` : "";
+  const fullUrl = `${BACKEND_URL}/api/assigned-modules/admin/export${params}`;
+  backendApi.get(fullUrl.replace(BACKEND_URL, ""), { responseType: "blob" }).then(response => {
+    const blob = new Blob([response.data], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const dlUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+    a.href = dlUrl;
+    a.download = `Module_Submissions_${dateStr}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(dlUrl);
+    a.remove();
+  });
+};
 
 export default backendApi;

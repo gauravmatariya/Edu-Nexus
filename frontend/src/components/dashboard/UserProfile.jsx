@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { fetchMyProfile, updateMyProfile, changeMyPassword, deactivateMyAccount } from "../../lib/api";
+import { fetchMyProfile, updateMyProfile, changeMyPassword, deactivateMyAccount } from "../../services/api";
 
 /**
  * UserProfile — Premium redesigned profile management page.

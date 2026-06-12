@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import FormField from "../common/FormField";
-import { submitBulkActivity, exportActivities } from "../../lib/api";
-import { FORM_ACTIVITY_TYPES } from "../../constants/activityTypes";
+import { submitBulkActivity, exportActivities } from "../../services/api";
+import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
 
 /**
  * AddDataForm — bulk form showing all activity sections at once.

@@ -34,14 +34,12 @@ const { seedDefaultUsers } = require("./models/User");
 const authRoutes           = require("./routes/auth");
 const userRoutes           = require("./routes/users");
 const studentRoutes        = require("./routes/students");
-const activityRoutes       = require("./routes/activities");
 const dashboardRoutes      = require("./routes/dashboard");
 const moduleRoutes         = require("./routes/modules");
 const importedFilesRoutes  = require("./routes/importedFiles");
 const recordsRoutes        = require("./routes/records");        // { router, cache }
 const exportReportRoutes   = require("./routes/exportReport");
 const googleDriveRoutes    = require("./routes/googleDrive");
-const formDataRoutes       = require("./routes/formData");   // POST /save-data, GET /data/:userId
 
 // ──────────────────────────────────────────────────────────────────────────
 // Express app setup
@@ -99,7 +97,6 @@ app.get("/health", (req, res) => {
 
 // Auth (signup / login)
 app.use("/",           authRoutes);
-app.use("/",           formDataRoutes);  // /save-data, /data/:userId (activityrecords store)
 
 // ── Google Drive (multi-user OAuth + file operations) ──
 // Handles: GET /auth/google, GET /auth/google/callback,
@@ -119,15 +116,17 @@ app.use("/export",     studentRoutes);
 app.use("/api/dashboard",      dashboardRoutes);
 app.use("/api/modules",        moduleRoutes);
 app.use("/api/imported-files", importedFilesRoutes);
-app.use("/api/records",        recordsRoutes.router || recordsRoutes);
+app.use("/",           recordsRoutes.router || recordsRoutes);
 app.use("/api/export",         exportReportRoutes);
 
 // Notifications
 const notificationsRoutes = require("./routes/notifications");
 app.use("/api/notifications", notificationsRoutes);
 
-// Activity records (catch-all — must be last)
-app.use("/",                   activityRoutes);
+// Assigned Modules (institute-isolated module delivery)
+const assignedModulesRoutes = require("./routes/assignedModules");
+app.use("/api/assigned-modules", assignedModulesRoutes);
+
 
 // ── Global error handler ───────────────────────────────────────────────────
 app.use((err, req, res, next) => {

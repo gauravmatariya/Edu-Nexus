@@ -128,70 +128,339 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
   }
 });
 
-// ── POST assign/send ALL modules to faculty ─────────────────────────────────────
+// ── POST assign/send ALL modules to institute users ──────────────────────────
 router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "institute_admin", "university_admin"), async (req, res) => {
   try {
-    const modules = await Module.find({});
+    const AssignedModule = require("../models/AssignedModule");
+    const Notification   = require("../models/Notification");
 
-    let facultyQuery = { role: "faculty" };
-    // If institute admin, only send to their institute
+    // Scope modules: institute_admin only sees their institute modules + defaults
+    const modulesQuery = {};
     if (req.user.role === "institute_admin") {
-      facultyQuery.instituteName = req.user.instituteName;
+      modulesQuery.$or = [{ isDefault: true }, { instituteName: req.user.instituteName }];
+    }
+    const modules = await Module.find(modulesQuery);
+    if (modules.length === 0) {
+      return res.status(404).json({ error: "No modules found to send." });
     }
 
-    const faculties = await User.find(facultyQuery);
-    if (faculties.length === 0) {
-      return res.status(404).json({ error: "No faculty found to assign." });
+    // Scope target users
+    const userQuery = { role: { $in: ["faculty", "student"] } };
+    if (req.user.role === "institute_admin") {
+      userQuery.instituteName = req.user.instituteName;
+    } else if (req.user.role === "university_admin" && req.user.instituteName && req.user.instituteName !== "ALL") {
+      userQuery.instituteName = req.user.instituteName;
     }
 
-    const ActivityRecord = require("../models/ActivityRecord");
-    const Notification = require("../models/Notification");
+    const targetUsers = await User.find(userQuery).lean();
+    if (targetUsers.length === 0) {
+      return res.status(404).json({ error: "No users found in your institute." });
+    }
 
-    let newAssignments = 0;
-    const assignmentsToInsert = [];
-    const notificationsToInsert = [];
+    // Get admin name
+    const adminUser = await User.findOne({ userId: req.user.userId }).lean();
+    const adminName = adminUser?.name || "Administrator";
 
-    for (const faculty of faculties) {
-      let facultyHasNewAssignments = false;
+    let totalInserted = 0;
+    let totalSkipped  = 0;
 
-      for (const mod of modules) {
-        // Check if already assigned
-        const existing = await ActivityRecord.findOne({ moduleName: mod.moduleId, userUUID: faculty.userId });
-        if (!existing) {
-          assignmentsToInsert.push({
-            moduleName: mod.moduleId,
-            sheetSection: mod.sheetSection || mod.name,
-            userUUID: faculty.userId,
-            userId: faculty._id,
-            instituteId: faculty.instituteName || "",
-            formFields: {},
-            owner: req.user.userId
-          });
-          facultyHasNewAssignments = true;
-          newAssignments++;
+    // Process each module × user combination
+    for (const mod of modules) {
+      // Determine which roles this module targets
+      const targetRoles = mod.role_access && mod.role_access.length > 0
+        ? mod.role_access.filter(r => ["faculty", "student"].includes(r))
+        : ["faculty"];
+
+      const eligibleUsers = targetUsers.filter(u => targetRoles.includes(u.role));
+      if (eligibleUsers.length === 0) continue;
+
+      const assignmentsToInsert = [];
+      const usersToNotify = [];
+
+      for (const user of eligibleUsers) {
+        // Skip if userId is missing (corrupted user record)
+        if (!user.userId) {
+          console.warn(`Skipping user without userId: ${user.name || user._id}`);
+          continue;
         }
+        // Skip if already assigned
+        const existing = await AssignedModule.findOne({ moduleId: mod.moduleId, userId: user.userId });
+        if (existing) { totalSkipped++; continue; }
+
+        assignmentsToInsert.push({
+          moduleId:       mod.moduleId,
+          moduleName:     mod.name,
+          moduleIcon:     mod.icon || "📋",
+          moduleFields:   mod.fields || [],
+          userId:         user.userId,
+          userName:       user.name || user.username || "",
+          instituteName:  user.instituteName || req.user.instituteName || "",
+          assignedBy:     req.user.userId,
+          assignedByName: adminName,
+          status:         "pending",
+          formData:       {},
+        });
+        usersToNotify.push({
+          userId:        user.userId,
+          instituteName: user.instituteName || req.user.instituteName || "",
+        });
       }
 
-      if (facultyHasNewAssignments) {
-        notificationsToInsert.push({
-          userId: faculty.userId,
-          message: "New modules have been assigned. Please fill them.",
-          moduleId: "bulk", // Generic moduleId for bulk assignments
-          read: false
+      if (assignmentsToInsert.length > 0) {
+        const result = await AssignedModule.insertMany(assignmentsToInsert);
+        totalInserted += result.length;
+
+        // Build notifications with correct assignmentId from freshly inserted docs
+        const notificationsToInsert = result.map((savedAssignment, i) => ({
+          userId:        usersToNotify[i].userId,
+          instituteName: usersToNotify[i].instituteName,
+          type:          "module_assigned",
+          title:         "New Module Assigned",
+          message:       `You have received a new module from your institute: "${mod.name}". Please complete and submit the required forms.`,
+          moduleId:      mod.moduleId,
+          assignmentId:  savedAssignment._id.toString(),
+          read:          false,
+        }));
+
+        if (notificationsToInsert.length > 0) {
+          await Notification.insertMany(notificationsToInsert);
+        }
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `All modules sent successfully. ${totalInserted} new assignments created${totalSkipped > 0 ? `, ${totalSkipped} already assigned (skipped)` : ""}.`,
+      assigned: totalInserted,
+      skipped: totalSkipped,
+    });
+  } catch (err) {
+    console.error("Send-all error:", err);
+    res.status(500).json({ error: "Failed to send modules: " + err.message });
+  }
+});
+
+
+// ── POST send a BATCH of modules as one named bundle ────────────────────────
+// Creates one AssignedModule per (user × module) all sharing batchId+batchName.
+// Creates ONE notification per user (not one per form).
+//
+// Body: { batchName: "Annual Academic Data 2026", moduleIds: [...], targetRoles: [...] }
+router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "institute_admin", "university_admin", "admin"), async (req, res) => {
+  try {
+    const { batchName, moduleIds, targetRoles } = req.body;
+
+    if (!batchName || !batchName.trim()) {
+      return res.status(400).json({ error: "Module Name (batchName) is required." });
+    }
+    if (!Array.isArray(moduleIds) || moduleIds.length === 0) {
+      return res.status(400).json({ error: "moduleIds must be a non-empty array." });
+    }
+
+    const AssignedModule = require("../models/AssignedModule");
+    const Notification   = require("../models/Notification");
+    const crypto         = require("crypto");
+
+    // Load the modules
+    const mods = await Module.find({ moduleId: { $in: moduleIds } }).lean();
+    if (mods.length === 0) {
+      return res.status(404).json({ error: "No matching modules found." });
+    }
+
+    // Determine target roles
+    const roles = Array.isArray(targetRoles) && targetRoles.length > 0
+      ? targetRoles.filter(r => ["faculty", "student"].includes(r))
+      : ["faculty"];
+
+    // Build user query scoped to institute
+    const userQuery = { role: { $in: roles } };
+    if (req.user.role !== "super_admin") {
+      if (!req.user.instituteName) {
+        return res.status(400).json({ error: "Admin has no institute name set." });
+      }
+      userQuery.instituteName = req.user.instituteName;
+    } else if (req.body.instituteName) {
+      userQuery.instituteName = req.body.instituteName;
+    }
+
+    const targetUsers = await User.find(userQuery).lean();
+    if (targetUsers.length === 0) {
+      return res.status(404).json({ error: "No users found in your institute for the selected roles." });
+    }
+
+    // Find admin name
+    const adminUser = await User.findOne({ userId: req.user.userId }).lean();
+    const adminName = adminUser?.name || "Administrator";
+
+    // Generate a unique batchId for this send operation
+    const batchId = crypto.randomUUID();
+    const trimmedBatchName = batchName.trim();
+
+    let totalInserted = 0;
+    let totalSkipped  = 0;
+
+    // For each user, insert all module assignments then ONE notification
+    for (const user of targetUsers) {
+      if (!user.userId) continue;
+
+      const assignmentsToInsert = [];
+
+      for (const mod of mods) {
+        // Skip if already assigned this specific form
+        const existing = await AssignedModule.findOne({ moduleId: mod.moduleId, userId: user.userId });
+        if (existing) { totalSkipped++; continue; }
+
+        assignmentsToInsert.push({
+          moduleId:       mod.moduleId,
+          moduleName:     mod.name,
+          moduleIcon:     mod.icon || "📋",
+          moduleFields:   mod.fields || [],
+          batchId,
+          batchName:      trimmedBatchName,
+          userId:         user.userId,
+          userName:       user.name || user.username || "",
+          instituteName:  user.instituteName || req.user.instituteName || "",
+          assignedBy:     req.user.userId,
+          assignedByName: adminName,
+          status:         "pending",
+          formData:       {},
+        });
+      }
+
+      if (assignmentsToInsert.length > 0) {
+        await AssignedModule.insertMany(assignmentsToInsert);
+        totalInserted += assignmentsToInsert.length;
+
+        // ONE notification per user for the entire batch
+        await Notification.create({
+          userId:        user.userId,
+          instituteName: user.instituteName || req.user.instituteName || "",
+          type:          "module_assigned",
+          title:         "New Module Assigned",
+          message:       `You have received a new module from your institute. Please complete and submit the required forms.`,
+          moduleId:      "",
+          assignmentId:  "",
+          batchId,
+          batchName:     trimmedBatchName,
+          read:          false,
         });
       }
     }
 
-    if (assignmentsToInsert.length > 0) {
-      await ActivityRecord.insertMany(assignmentsToInsert);
-    }
-    if (notificationsToInsert.length > 0) {
-      await Notification.insertMany(notificationsToInsert);
+    res.json({
+      success: true,
+      message: `Module "${trimmedBatchName}" sent successfully. ${totalInserted} form assignment(s) created${totalSkipped > 0 ? `, ${totalSkipped} already assigned (skipped)` : ""}.`,
+      assigned: totalInserted,
+      skipped:  totalSkipped,
+      batchId,
+      batchName: trimmedBatchName,
+    });
+  } catch (err) {
+    console.error("Send-batch error:", err);
+    res.status(500).json({ error: "Failed to send module batch: " + err.message });
+  }
+});
+
+
+// ── POST send a SPECIFIC module to institute users ───────────────────────────
+router.post("/:moduleId/send", authenticateToken, authorizeRoles("super_admin", "institute_admin", "university_admin", "admin"), async (req, res) => {
+  try {
+    const { moduleId } = req.params;
+    const { targetRoles } = req.body; // array: ["faculty","student"] or subset
+
+    const mod = await Module.findOne({ moduleId });
+    if (!mod) return res.status(404).json({ error: "Module not found." });
+
+    // Determine target roles: use provided or fall back to module's role_access
+    const roles = Array.isArray(targetRoles) && targetRoles.length > 0
+      ? targetRoles
+      : (mod.role_access || ["faculty"]);
+
+    // Build user query — always scoped to same institute
+    const userQuery = { role: { $in: roles } };
+    if (req.user.role !== "super_admin") {
+      if (!req.user.instituteName) {
+        return res.status(400).json({ error: "Admin has no institute name set." });
+      }
+      userQuery.instituteName = req.user.instituteName;
+    } else if (req.body.instituteName) {
+      userQuery.instituteName = req.body.instituteName;
     }
 
-    res.json({ message: `All modules sent successfully. ${newAssignments} new assignments created.` });
+    const targetUsers = await User.find(userQuery).lean();
+    if (targetUsers.length === 0) {
+      return res.status(404).json({ error: "No users found in your institute for the selected roles." });
+    }
+
+    const AssignedModule = require("../models/AssignedModule");
+    const Notification   = require("../models/Notification");
+
+    // Find admin name
+    const adminUser = await User.findOne({ userId: req.user.userId }).lean();
+    const adminName = adminUser?.name || "Administrator";
+
+    const assignmentsToInsert = [];
+    // Track which users get new assignments (for notification building after insert)
+    const usersToNotify = [];
+
+    for (const user of targetUsers) {
+      // Skip if already assigned
+      const existing = await AssignedModule.findOne({ moduleId: mod.moduleId, userId: user.userId });
+      if (existing) continue;
+
+      assignmentsToInsert.push({
+        moduleId:      mod.moduleId,
+        moduleName:    mod.name,
+        moduleIcon:    mod.icon || "📋",
+        moduleFields:  mod.fields || [],
+        userId:        user.userId,
+        userName:      user.name || user.username || "",
+        instituteName: user.instituteName || req.user.instituteName || "",
+        assignedBy:    req.user.userId,
+        assignedByName: adminName,
+        status:        "pending",
+        formData:      {},
+      });
+
+      // Store user info parallel to assignmentsToInsert (same index)
+      usersToNotify.push({
+        userId:        user.userId,
+        instituteName: user.instituteName || req.user.instituteName || "",
+      });
+    }
+
+    let inserted = 0;
+    if (assignmentsToInsert.length > 0) {
+      const result = await AssignedModule.insertMany(assignmentsToInsert);
+      inserted = result.length;
+
+      // Build notifications NOW with correct assignmentId from inserted docs
+      const notificationsToInsert = result.map((savedAssignment, i) => ({
+        userId:        usersToNotify[i].userId,
+        instituteName: usersToNotify[i].instituteName,
+        type:          "module_assigned",
+        title:         "New Module Assigned",
+        message:       `You have received a new module from your institute: "${mod.name}". Please complete and submit the required forms.`,
+        moduleId:      mod.moduleId,
+        assignmentId:  savedAssignment._id.toString(),
+        read:          false,
+      }));
+
+      if (notificationsToInsert.length > 0) {
+        await Notification.insertMany(notificationsToInsert);
+      }
+    }
+
+    const skipped = targetUsers.length - inserted;
+    res.json({
+      success: true,
+      message: `Module "${mod.name}" sent to ${inserted} user(s). ${skipped > 0 ? `${skipped} already had it assigned.` : ""}`,
+      assigned: inserted,
+      skipped,
+    });
   } catch (err) {
-    res.status(500).json({ error: "Failed to send modules: " + err.message });
+    console.error("Send module error:", err);
+    res.status(500).json({ error: "Failed to send module: " + err.message });
   }
 });
 
@@ -199,33 +468,43 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
 router.post("/reset-all", authenticateToken, authorizeRoles("super_admin", "institute_admin", "university_admin"), async (req, res) => {
   try {
     const ActivityRecord = require("../models/ActivityRecord");
-    const Notification = require("../models/Notification");
-    const { User } = require("../models/User");
+    const AssignedModule = require("../models/AssignedModule");
+    const Notification   = require("../models/Notification");
 
     // Determine scope based on admin role
-    let query = {};
+    let activityQuery   = {};
+    let assignmentQuery = {};
+    let notifQuery      = {};
+
     if (req.user.role === "institute_admin") {
-      query.instituteId = req.user.instituteName;
+      activityQuery.instituteId    = req.user.instituteName;
+      assignmentQuery.instituteName = req.user.instituteName;
+      notifQuery.instituteName      = req.user.instituteName;
+    } else if (req.user.role === "university_admin" && req.user.instituteName && req.user.instituteName !== "ALL") {
+      assignmentQuery.instituteName = req.user.instituteName;
+      notifQuery.instituteName      = req.user.instituteName;
     }
 
-    // Delete related records
-    const deleteResult = await ActivityRecord.deleteMany(query);
-    
-    // Also delete bulk notifications related to this scope
-    if (req.user.role === "institute_admin") {
-      const faculties = await User.find({ role: "faculty", instituteName: req.user.instituteName });
-      const facultyIds = faculties.map(f => f.userId);
-      await Notification.deleteMany({ moduleId: "bulk", userId: { $in: facultyIds } });
-    } else {
-      await Notification.deleteMany({ moduleId: "bulk" });
-    }
+    // Delete legacy ActivityRecord assignments
+    const activityResult   = await ActivityRecord.deleteMany(activityQuery);
+    // Delete new AssignedModule records
+    const assignmentResult = await AssignedModule.deleteMany(assignmentQuery);
+    // Delete module_assigned notifications in scope
+    const notifResult      = await Notification.deleteMany({ ...notifQuery, type: "module_assigned" });
+    // Delete legacy bulk notifications
+    await Notification.deleteMany({ ...notifQuery, moduleId: "bulk" });
 
-    res.json({ success: true, message: `Successfully reset assigned modules (${deleteResult.deletedCount} records removed).` });
+    const total = activityResult.deletedCount + assignmentResult.deletedCount;
+    res.json({
+      success: true,
+      message: `Successfully reset assigned modules (${total} assignment records and ${notifResult.deletedCount} notifications removed).`
+    });
   } catch (err) {
     console.error("Error resetting modules:", err);
     res.status(500).json({ error: "Failed to reset modules." });
   }
 });
+
 
 
 // ── PUT update custom module (super_admin only) ────────────────────────────

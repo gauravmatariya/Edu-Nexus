@@ -10,14 +10,14 @@
 
 import React, { useState, useEffect, useCallback, Suspense } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import "./App.css";
+import "./styles/App.css";
 
 // Layout
-import Sidebar from "./components/Sidebar";
-import TopNavbar from "./components/TopNavbar";
+import Sidebar from "./layouts/Sidebar";
+import TopNavbar from "./layouts/TopNavbar";
 
 // Auth
-import LoginPage from "./components/auth/LoginPage";
+import LoginPage from "./pages/auth/LoginPage";
 
 // Common
 import Toast from "./components/common/Toast";
@@ -29,10 +29,9 @@ import useToast from "./hooks/useToast";
 
 // API
 import {
-  fetchActivities,
   checkDriveStatus,
   getDriveUserProfile,
-} from "./lib/api";
+} from "./services/api";
 
 // Dashboard (Lazy loaded)
 const ExcelManager    = React.lazy(() => import("./components/dashboard/ExcelManager"));
@@ -53,6 +52,8 @@ const StudentRecords = React.lazy(() => import("./pages/student/StudentRecords")
 // Admin (Lazy loaded)
 const UserManagement = React.lazy(() => import("./components/admin/UserManagement"));
 
+// Assigned Modules (Lazy loaded)
+const AssignedModulesView = React.lazy(() => import("./components/dashboard/AssignedModulesView"));
 
 function getDefaultView(role) {
   if (role === "super_admin" || role === "admin" || role === "university_admin" || role === "institute_admin") return "adminDashboard";
@@ -62,12 +63,12 @@ function getDefaultView(role) {
 }
 
 const ALLOWED_VIEWS = {
-  super_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
-  university_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
-  institute_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
-  admin:       ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
-  faculty:     ["facultyDashboard", "facultyData", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile"],
-  student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile"],
+  super_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  university_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  institute_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  admin:       ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  faculty:     ["facultyDashboard", "facultyData", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules"],
 };
 
 function App() {
@@ -76,10 +77,10 @@ function App() {
 
   // ── View routing ────────────────────────────────────────────────────────
   const [currentView, setCurrentView] = useState("adminDashboard");
+  // selectedAssignmentId — used for deep-linking from notification clicks to a specific assigned module
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState(null);
 
   // ── Stored activity data ────────────────────────────────────────────────
-  const [storedData, setStoredData] = useState({});
-
   // ── File name for exporting ────────────────────────────────────────────
   const [activeFileName,      setActiveFileName]      = useState("");
   const [showFileNamePrompt,  setShowFileNamePrompt]  = useState(false);
@@ -97,11 +98,18 @@ function App() {
   }, [isLoggedIn, loggedInUser?.role]);
 
   // ── Protected view enforcement ────────────────────────────────────────
-  const safeSetCurrentView = useCallback((view) => {
+  const safeSetCurrentView = useCallback((view, assignmentId = null) => {
     const role = loggedInUser?.role;
     const allowed = ALLOWED_VIEWS[role] || [];
     if (allowed.includes(view)) {
       setCurrentView(view);
+      // Always update selectedAssignmentId when navigating to assignedModules
+      // so stale IDs from previous clicks don't open wrong modules
+      if (view === "assignedModules") {
+        setSelectedAssignmentId(assignmentId || null);
+      } else if (assignmentId) {
+        setSelectedAssignmentId(assignmentId);
+      }
     } else {
       // Redirect to default dashboard if unauthorized
       setCurrentView(getDefaultView(role));
@@ -109,15 +117,6 @@ function App() {
   }, [loggedInUser?.role]);
 
   // ── Data fetching ─────────────────────────────────────────────────────
-  const loadActivities = useCallback(async () => {
-    try {
-      const data = await fetchActivities();
-      setStoredData(data);
-    } catch (err) {
-      console.error("Failed to fetch activities", err);
-    }
-  }, []);
-
   const checkDrive = useCallback(async () => {
     try {
       const status = await checkDriveStatus();
@@ -134,9 +133,8 @@ function App() {
   useEffect(() => {
     if (isLoggedIn) {
       checkDrive();
-      loadActivities();
-    }
-  }, [isLoggedIn, checkDrive, loadActivities]);
+      }
+  }, [isLoggedIn, checkDrive]);
 
   // ── Auth gate ─────────────────────────────────────────────────────────
   if (loading) {
@@ -279,7 +277,7 @@ function App() {
                     <div style={{ width: 44 }} />
                   </div>
                   <FacultyData renderExcelManager={() => (
-                    <ExcelManager storedData={storedData} activeFileName={activeFileName} setActiveFileName={setActiveFileName} onOpenAddData={openAddDataFlow} onRefresh={loadActivities} showToast={showToast} />
+                    <ExcelManager activeFileName={activeFileName} setActiveFileName={setActiveFileName} onOpenAddData={openAddDataFlow} onRefresh={() => {}} showToast={showToast} />
                   )} />
                 </motion.div>
               )}
@@ -294,21 +292,21 @@ function App() {
                     <h2 style={{ justifySelf: "center", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>🗄️ Data Manager</h2>
                     <div />
                   </div>
-                  <ExcelManager storedData={storedData} activeFileName={activeFileName} setActiveFileName={setActiveFileName} onOpenAddData={openAddDataFlow} onRefresh={loadActivities} showToast={showToast} />
+                  <ExcelManager activeFileName={activeFileName} setActiveFileName={setActiveFileName} onOpenAddData={openAddDataFlow} onRefresh={() => {}} showToast={showToast} />
                 </motion.div>
               )}
 
               {/* ── Add Data ── */}
               {currentView === "addData" && (
                 <motion.div key="addData" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
-                  <AddDataForm activeFileName={activeFileName} onBack={() => safeSetCurrentView("excelManager")} onRefresh={loadActivities} showToast={showToast} />
+                  <AddDataForm activeFileName={activeFileName} onBack={() => safeSetCurrentView("excelManager")} onRefresh={() => {}} showToast={showToast} />
                 </motion.div>
               )}
 
               {/* ── Module Manager (Add New Form) ── */}
               {currentView === "moduleManager" && (
                 <motion.div key="moduleManager" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
-                  <ModuleManager showToast={showToast} onRefresh={loadActivities} onNavigate={setCurrentView} />
+                  <ModuleManager showToast={showToast} onRefresh={() => {}} onNavigate={setCurrentView} />
                 </motion.div>
               )}
 
@@ -341,6 +339,17 @@ function App() {
               {currentView === "userProfile" && (
                 <motion.div key="userProfile" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
                   <UserProfile showToast={showToast} onLogout={logout} onBack={() => safeSetCurrentView(getDashboardView())} />
+                </motion.div>
+              )}
+
+              {/* ── My Assigned Modules ── */}
+              {currentView === "assignedModules" && (
+                <motion.div key="assignedModules" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                  <AssignedModulesView
+                    showToast={showToast}
+                    onBack={() => { setSelectedAssignmentId(null); safeSetCurrentView(getDashboardView()); }}
+                    initialAssignmentId={selectedAssignmentId}
+                  />
                 </motion.div>
               )}
             </AnimatePresence>

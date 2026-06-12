@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import FormField from "../common/FormField";
-import { submitBulkActivity } from "../../lib/api";
+import { submitBulkActivity } from "../../services/api";
 
 /**
  * ModuleDetail — single activity module.

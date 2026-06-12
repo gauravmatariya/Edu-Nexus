@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import axios from 'axios';
 import App from './App';
-import { ThemeProvider } from './context/ThemeContext';
+import { ThemeProvider } from "./contexts/ThemeContext";
 
 // Global error handler for all arbitrary axios calls in the project
 axios.interceptors.response.use(

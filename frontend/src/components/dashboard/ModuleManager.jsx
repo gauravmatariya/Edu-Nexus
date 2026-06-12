@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
-import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules } from "../../lib/api";
+import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch } from "../../services/api";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
 function CheckIcon() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>; }
 function TrashIcon() { return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>; }
 
-function ShieldIcon() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>; }
-function SettingsIcon() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>; }
-function SendIcon() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>; }
+function ShieldIcon()  { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>; }
+function SettingsIcon(){ return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>; }
+function SendIcon()    { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>; }
+function PaperSendIcon(){ return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>; }
 
 // ── ICONS palette for selection ──
 const ICONS = ["📋","📊","📈","🔬","🏗️","📝","🎯","⚡","🔧","💡","📐","🧪","🎨","🌐","📡","🔒","📦","🛠️","💼","📑","🗂️"];
@@ -26,6 +27,9 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingModule, setEditingModule] = useState(null);
   const [showSummary, setShowSummary] = useState(false);
+  const [sendingModule,       setSendingModule]       = useState(null); // module being sent (legacy per-card)
+  const [showSendBatchModal, setShowSendBatchModal] = useState(false);  // new batch modal
+  const [batchPreselect,     setBatchPreselect]     = useState(null);   // pre-selected module for per-card send
 
   const [submitting, setSubmitting] = useState(false);
   const [roleAccessEditing, setRoleAccessEditing] = useState(null); // module being edited for role_access
@@ -33,7 +37,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
   const role = localStorage.getItem("auth_role");
   const isStudent = role === "student";
-  const isAdmin = role === "university_admin" || role === "institute_admin";
+  const isAdmin = role === "university_admin" || role === "institute_admin" || role === "super_admin" || role === "admin";
 
   const loadModules = useCallback(async () => {
     try { setLoading(true); const data = await fetchModules(); setModules(data); }
@@ -115,14 +119,28 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     catch (e) { showToast?.(e.response?.data?.error || "Failed to delete", "error"); }
   };
 
-  // ── Send Module ──
-  const handleSendModule = async () => {
-    if (!window.confirm("Assign all modules to faculty members?")) return;
+  // ── Send Module (bulk all → now opens batch modal with all modules pre-selected) ──
+  const handleSendModule = () => {
+    setBatchPreselect(null); // no pre-selection → all modules available
+    setShowSendBatchModal(true);
+  };
+
+  // ── Send Specific Module (per-card → opens batch modal pre-selecting that module) ──
+  const handleSendSpecificModule = (mod) => {
+    setBatchPreselect(mod);  // pre-select this module
+    setShowSendBatchModal(true);
+    setSendingModule(null);
+  };
+
+  // ── Called by SendBatchModal when admin confirms ──
+  const handleBatchSend = async (batchName, selectedModuleIds, targetRoles) => {
     try {
-      const res = await sendAllModules();
-      showToast?.(res.message || "Modules assigned to faculty");
+      const res = await sendModuleBatch(batchName, selectedModuleIds, targetRoles);
+      showToast?.(res.message || `Module "${batchName}" sent successfully`);
+      setShowSendBatchModal(false);
+      setBatchPreselect(null);
     } catch (e) {
-      showToast?.(e.response?.data?.error || "Failed to assign modules", "error");
+      showToast?.(e.response?.data?.error || "Failed to send module", "error");
     }
   };
 
@@ -273,6 +291,11 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                   onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
                 <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
                   onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
+                {isAdmin && (
+                  <button className="mm-ctrl-btn" title="Send Module to Institute Users"
+                    style={{ background: "rgba(59,130,246,0.15)", color: "#3b82f6" }}
+                    onClick={e => { e.stopPropagation(); handleSendSpecificModule(mod); }}><PaperSendIcon/></button>
+                )}
               </div>
 
               <div className="mm-card-icon">{mod.icon}</div>
@@ -312,6 +335,11 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                       onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
                     <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
                       onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
+                    {isAdmin && (
+                      <button className="mm-ctrl-btn" title="Send Module to Institute Users"
+                        style={{ background: "rgba(59,130,246,0.15)", color: "#3b82f6" }}
+                        onClick={e => { e.stopPropagation(); handleSendSpecificModule(mod); }}><PaperSendIcon/></button>
+                    )}
                   </div>
                   <div className="mm-card-icon">{mod.icon}</div>
                   <div className="mm-card-body">
@@ -348,13 +376,22 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       )}
 
       {/* Role Access Editor Modal (Super Admin) */}
-
-
       {roleAccessEditing && (
         <RoleAccessModal
           module={roleAccessEditing}
           onClose={() => setRoleAccessEditing(null)}
           onSave={(newAccess) => handleRoleAccessUpdate(roleAccessEditing._id, newAccess)}
+        />
+      )}
+
+      {/* Send Batch Modal — triggered by both the bulk "Send Modules" button and per-card send icon */}
+      {showSendBatchModal && (
+        <SendBatchModal
+          modules={modules}
+          preselectedModule={batchPreselect}
+          onClose={() => { setShowSendBatchModal(false); setBatchPreselect(null); }}
+          onSend={handleBatchSend}
+          showToast={showToast}
         />
       )}
     </div>
@@ -789,4 +826,94 @@ function RoleAccessModal({ module, onClose, onSave }) {
   );
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// Send Module Modal — admin confirms target roles before sending a module
+// ═══════════════════════════════════════════════════════════════════════════
+function SendModuleModal({ module, onClose, onSend, showToast }) {
+  const defaultRoles = module.role_access?.length ? module.role_access.filter(r => ["faculty","student"].includes(r)) : ["faculty"];
+  const [selectedRoles, setSelectedRoles] = useState(defaultRoles);
+  const [sending, setSending] = useState(false);
+
+  const toggle = (r) => setSelectedRoles(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
+
+  const handleSend = async () => {
+    if (selectedRoles.length === 0) { showToast?.("Select at least one role", "error"); return; }
+    setSending(true);
+    try {
+      await onSend(selectedRoles);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay animate-fade-in" onClick={onClose}>
+      <div className="modal-box glass-form mm-modal-scale" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
+        <h3 style={{ marginBottom: "6px" }}>📤 Send Module</h3>
+        <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginBottom: "20px" }}>
+          {module.icon} <strong>{module.name}</strong>
+        </p>
+
+        <p style={{ fontSize: "0.88rem", color: "var(--text-secondary)", marginBottom: "14px" }}>
+          This module will be assigned to all users of your institute matching the selected roles.
+          They will receive a notification and can fill &amp; submit the module.
+        </p>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
+          {[
+            { key: "faculty", label: "Faculty", desc: "All faculty members in your institute", color: "#6366f1" },
+            { key: "student", label: "Student", desc: "All students in your institute", color: "#10b981" },
+          ].map(r => (
+            <label
+              key={r.key}
+              className={`mm-role-toggle-lg ${selectedRoles.includes(r.key) ? "active" : ""}`}
+              style={selectedRoles.includes(r.key)
+                ? { borderColor: r.color, background: r.color + "12", cursor: "pointer" }
+                : { cursor: "pointer" }}
+            >
+              <input
+                type="checkbox"
+                checked={selectedRoles.includes(r.key)}
+                onChange={() => toggle(r.key)}
+                style={{ display: "none" }}
+              />
+              <span
+                className="mm-role-toggle-dot-lg"
+                style={selectedRoles.includes(r.key) ? { background: r.color } : {}}
+              />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{r.label}</div>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{r.desc}</div>
+              </div>
+            </label>
+          ))}
+        </div>
+
+        <div style={{
+          padding: "10px 14px", borderRadius: "var(--radius-sm)",
+          background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)",
+          fontSize: "0.8rem", color: "#3b82f6", marginBottom: "20px"
+        }}>
+          ℹ️ Users who already have this module assigned will be skipped automatically.
+        </div>
+
+        <div className="modal-actions">
+          <button className="btn icon-btn" onClick={onClose} disabled={sending}>Cancel</button>
+          <button
+            className="btn primary-btn small-btn"
+            style={{ background: "linear-gradient(135deg,#3b82f6,#2563eb)" }}
+            onClick={handleSend}
+            disabled={sending || selectedRoles.length === 0}
+          >
+            {sending
+              ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Sending…</>
+              : <><SendIcon /> Send Module</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default ModuleManager;
+

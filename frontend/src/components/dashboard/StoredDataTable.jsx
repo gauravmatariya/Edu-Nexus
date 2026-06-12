@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import Modal from "../common/Modal";
-import { updateActivity, deleteActivity } from "../../lib/api";
+import { updateActivity, deleteActivity } from "../../services/api";
 
 /**
  * StoredDataTable — renders all stored activity records in a table.

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 
 
-import backendApi from "../../lib/api";
+import backendApi from "../../services/api";
 
 function StudentRecords() {
   const [storedData, setStoredData] = useState({});

@@ -1,18 +1,18 @@
-const express = require("express");
-const router = express.Router();
+const express        = require("express");
+const router         = express.Router();
+const mongoose       = require("mongoose");
+const { User }       = require("../models/User");
 const ActivityRecord = require("../models/ActivityRecord");
 const { authenticateToken } = require("../middleware/auth");
 const NodeCache = require("node-cache");
 
-// TTL = 5s — short enough for real-time feel, still protects against burst reads.
-// Exported so userData.js can flush it immediately after write/delete.
 const cache = new NodeCache({ stdTTL: 5 });
 
-// ---------------------------------------------------------------------------
-// GET /records — Fetch all ActivityRecords for the logged-in user
-// Filters by userUUID (UUID string from JWT), NOT by ObjectId
-// ---------------------------------------------------------------------------
-router.get("/", authenticateToken, async (req, res) => {
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/records
+// Fetch all ActivityRecords for the logged-in user with role-based filtering
+// ─────────────────────────────────────────────────────────────────────────────
+router.get("/api/records", authenticateToken, async (req, res) => {
   try {
     const userUUID = req.user.userId;
     const role = req.user.role;
@@ -25,11 +25,9 @@ router.get("/", authenticateToken, async (req, res) => {
 
     if (req.query.moduleName) filter.moduleName = req.query.moduleName;
 
-    // Cache key
     const cacheKey = `${userUUID}_${role}_${req.query.moduleName || "all_records"}`;
     const cachedData = cache.get(cacheKey);
     if (cachedData) {
-      console.log("Returning cached records for", userUUID);
       return res.json(cachedData);
     }
 
@@ -43,101 +41,106 @@ router.get("/", authenticateToken, async (req, res) => {
       .limit(limit)
       .lean();
 
-    console.log(`Found ${records.length} record(s) for userUUID=${userUUID}`);
     cache.set(cacheKey, records);
     res.json(records);
   } catch (err) {
-    console.error("GET /records error:", err.message);
+    console.error("GET /api/records error:", err.message);
     res.status(500).json({ error: "Failed to fetch records: " + err.message });
   }
 });
 
-// ---------------------------------------------------------------------------
-// POST /records — Create a new ActivityRecord
-// ---------------------------------------------------------------------------
-router.post("/", authenticateToken, async (req, res) => {
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /save-data
+// Upserts one record per (userUUID, moduleName) pair.
+// ─────────────────────────────────────────────────────────────────────────────
+router.post("/save-data", authenticateToken, async (req, res) => {
   try {
-    const userUUID = req.user.userId;   // UUID string from JWT
-    const { moduleName, sheetSection, formFields, fields } = req.body;
-    const finalFields       = formFields || fields;
-    const finalSheetSection = sheetSection || moduleName;
+    const { userId, moduleId, data } = req.body;
 
-    console.log(`POST /records | userUUID=${userUUID} | module=${moduleName}`);
+    if (!userId || !moduleId || !data || typeof data !== "object") {
+      return res.status(400).json({ success: false, message: "Invalid request data." });
+    }
 
-    if (!moduleName)        return res.status(400).json({ error: "Missing required field: moduleName" });
-    if (!finalSheetSection) return res.status(400).json({ error: "Missing required field: sheetSection" });
-    if (!finalFields)       return res.status(400).json({ error: "Missing required field: formFields" });
+    if (req.user.userId !== userId) {
+      return res.status(403).json({ success: false, message: "Unauthorized." });
+    }
 
-    // Upsert: one record per user per module (update if exists, create if not)
+    const user = await User.findOne({ userId }).lean();
+    if (!user) return res.status(404).json({ success: false, message: "User not found." });
+
     const record = await ActivityRecord.findOneAndUpdate(
-      { userUUID, moduleName },
+      { userUUID: userId, moduleName: moduleId },
       {
         $set: {
-          sheetSection: finalSheetSection,
-          formFields: typeof finalFields === "string" ? JSON.parse(finalFields) : finalFields,
-          owner: req.user.username || "Default",
-          userUUID,
-        }
+          userUUID:     userId,
+          moduleName:   moduleId,
+          sheetSection: moduleId,
+          formFields:   data,
+          owner:        user.username || "Default",
+          instituteId:  user.instituteName || "",
+        },
+        $setOnInsert: { createdAt: new Date() },
       },
       { upsert: true, new: true }
     );
 
     cache.flushAll();
-    console.log(`✅ Record upserted: ${record._id} for userUUID=${userUUID}`);
-    res.json({ message: "Data saved successfully", record });
+
+    return res.status(201).json({
+      success:  true,
+      message:  "Form data saved successfully.",
+      recordId: record._id,
+      moduleId: record.moduleName,
+    });
   } catch (err) {
-    console.error("POST /records error:", err.message);
-    res.status(500).json({ error: "Failed to save record: " + err.message });
+    console.error("POST /save-data error:", err.message);
+    return res.status(500).json({ success: false, message: "Server error." });
   }
 });
 
-
-// ---------------------------------------------------------------------------
-// PUT /records/:id — Update an existing record
-// ---------------------------------------------------------------------------
-router.put("/:id", authenticateToken, async (req, res) => {
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /data/:userId
+// Fetches form data specifically for pre-filling Add New Module.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get("/data/:userId", authenticateToken, async (req, res) => {
   try {
-    console.log("Logged user:", req.user.userId, "| PUT /records/" + req.params.id);
-    const { formFields, fields } = req.body;
-    const finalFields = formFields || fields;
+    const { userId } = req.params;
+    if (req.user.userId !== userId && req.user.role !== "super_admin") {
+      return res.status(403).json({ success: false, message: "Unauthorized." });
+    }
+    const records = await ActivityRecord.find({ userUUID: userId }).lean();
+    const modules = {};
+    for (const r of records) modules[r.moduleName] = r.formFields;
+    res.json({ success: true, modules });
+  } catch (err) {
+    res.status(500).json({ success: false, message: "Server error." });
+  }
+});
 
-    if (!finalFields) {
-      return res.status(400).json({ error: "Missing fields" });
+// ─────────────────────────────────────────────────────────────────────────────
+// DELETE /data/:idOrModuleId
+// Deletes a specific activityrecord by _id or moduleName.
+// ─────────────────────────────────────────────────────────────────────────────
+router.delete("/data/:idOrModuleId", authenticateToken, async (req, res) => {
+  try {
+    const { idOrModuleId } = req.params;
+    const userUUID = req.user.userId;
+
+    let filter;
+    if (/^[0-9a-fA-F]{24}$/.test(idOrModuleId) && mongoose.Types.ObjectId.isValid(idOrModuleId)) {
+      filter = req.user.role === "super_admin" ? { _id: idOrModuleId } : { _id: idOrModuleId, userUUID };
+    } else {
+      filter = { moduleName: idOrModuleId, userUUID };
     }
 
-    const parsedFields = typeof finalFields === "string" ? JSON.parse(finalFields) : finalFields;
-    const updated = await ActivityRecord.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user.userId },
-      { $set: { formFields: parsedFields } },
-      { new: true }
-    );
-    
-    if (!updated) return res.status(404).json({ error: "Record not found or unauthorized" });
-    
-    cache.flushAll(); // clear cache
-    res.json({ message: "Data updated successfully", record: updated });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to update record: " + err.message });
-  }
-});
+    const deleted = await ActivityRecord.findOneAndDelete(filter);
+    if (!deleted) return res.status(404).json({ success: false, message: "Record not found." });
 
-// ---------------------------------------------------------------------------
-// DELETE /records/:id — Delete a record
-// ---------------------------------------------------------------------------
-router.delete("/:id", authenticateToken, async (req, res) => {
-  try {
-    const userUUID = req.user.userId;
-    console.log(`DELETE /records/${req.params.id} | userUUID=${userUUID}`);
-    const deleted = await ActivityRecord.findOneAndDelete({ _id: req.params.id, userUUID });
-    if (!deleted) return res.status(404).json({ error: "Record not found or unauthorized" });
     cache.flushAll();
-    res.json({ message: "Data deleted successfully" });
+    return res.json({ success: true, message: "Record deleted." });
   } catch (err) {
-    console.error("DELETE /records error:", err.message);
-    res.status(500).json({ error: "Failed to delete record: " + err.message });
+    res.status(500).json({ success: false, message: "Server error." });
   }
 });
 
-// Export both router AND cache so other modules can flush it on write/delete
 module.exports = router;
-module.exports.cache = cache;
