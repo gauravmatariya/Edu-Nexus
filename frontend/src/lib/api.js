@@ -223,6 +223,12 @@ export const updateImportedFileRow = (id, rowIndex, rowData) =>
 export const updateImportedFileSchema = (id, actions) =>
   backendApi.put(`/api/imported-files/${id}/schema`, { actions }).then((r) => r.data);
 
+export const addImportedFileRow = (id, rowData) =>
+  backendApi.post(`/api/imported-files/${id}/row`, { row: rowData }).then((r) => r.data);
+
+export const deleteImportedFileRow = (id, rowIndex) =>
+  backendApi.delete(`/api/imported-files/${id}/row/${rowIndex}`).then((r) => r.data);
+
 export const exportImportedFile = (id, format = "xlsx") => {
   const token = localStorage.getItem("auth_token") || "";
   const url = `${BACKEND_URL}/api/imported-files/${id}/export?format=${format}&token=${token}`;

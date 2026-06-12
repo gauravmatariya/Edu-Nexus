@@ -182,7 +182,7 @@ router.post("/login", async (req, res) => {
 
     // ── Issue JWT ──────────────────────────────────────────────
     const token = jwt.sign(
-      { userId: finalUserId, _id: user._id.toString(), role: user.role, instituteName: user.instituteName },
+      { userId: finalUserId, _id: user._id.toString(), role: user.role, instituteName: user.instituteName, username: user.username },
       JWT_SECRET,
       { expiresIn: JWT_EXPIRES_IN }
     );

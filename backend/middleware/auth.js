@@ -29,7 +29,7 @@ const authenticateToken = (req, res, next) => {
     }
     // decoded contains { userId, _id, role, iat, exp }
     // _id is the MongoDB ObjectId string added at login time (backend/routes/auth.js)
-    req.user = { userId: decoded.userId, _id: decoded._id, role: decoded.role, instituteName: decoded.instituteName };
+    req.user = { userId: decoded.userId, _id: decoded._id, role: decoded.role, instituteName: decoded.instituteName, username: decoded.username };
     next();
   });
 };
@@ -64,7 +64,7 @@ const authenticateDownload = (req, res, next) => {
     if (err) {
       return res.status(401).send("Session expired. Please login again.");
     }
-    req.user = { userId: decoded.userId, _id: decoded._id, role: decoded.role, instituteName: decoded.instituteName };
+    req.user = { userId: decoded.userId, _id: decoded._id, role: decoded.role, instituteName: decoded.instituteName, username: decoded.username };
     next();
   });
 };

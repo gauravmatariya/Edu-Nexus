@@ -5,6 +5,9 @@
  *  POST   /api/imported-files/upload       — Upload + AI analysis
  *  GET    /api/imported-files              — List all stored files (paginated)
  *  GET    /api/imported-files/:id          — Get single file with full data
+ *  PUT    /api/imported-files/:id/row/:rowIndex — Update a single row
+ *  POST   /api/imported-files/:id/row     — Add a new row
+ *  PUT    /api/imported-files/:id/schema   — Update column definitions
  *  DELETE /api/imported-files/:id          — Delete a file
  *  GET    /api/imported-files/:id/export   — Export as xlsx or csv
  */
@@ -16,7 +19,7 @@ const XLSX    = require("xlsx");
 const path    = require("path");
 
 const ImportedFile = require("../models/ImportedFile");
-const { authenticateToken } = require("../middleware/auth");
+const { authenticateToken, authenticateDownload } = require("../middleware/auth");
 const { detectModules, cleanData } = require("../services/moduleDetector");
 
 // ── Multer for file uploads (memory storage) ───────────────────────────────
@@ -27,7 +30,9 @@ const ALLOWED_MIME_TYPES = new Set([
   "application/vnd.ms-excel",                                         // xls
   "text/csv",                                                          // csv
   "application/csv",                                                   // csv alt
+  "text/plain",                                                        // csv/tsv sometimes reported as text/plain
   "application/json",                                                  // json
+  "text/json",                                                         // json alt
   "text/tab-separated-values",                                         // tsv
   "application/octet-stream",                                          // generic binary (fallback)
 ]);
@@ -40,42 +45,83 @@ const fileUpload = multer({
     if (ALLOWED_EXTENSIONS.has(ext) || ALLOWED_MIME_TYPES.has(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error(`Invalid file type: ${file.originalname}. Accepted: .xlsx, .csv, .json, .tsv`));
+      cb(new Error(`Unsupported file type: ${ext}. Accepted: .xlsx, .xls, .csv, .json, .tsv`));
     }
   },
 });
 
+// ── Helper: resolve uploader identity from req.user ────────────────────────
+// Supports both old JWTs (no username) and new JWTs (with username).
+
+function getUploadedBy(req) {
+  return req.user.username || req.user.userId || req.user._id || "unknown";
+}
+
+function getUploadedByUserId(req) {
+  return (req.user.userId || req.user._id || "").toString();
+}
+
 // ── Helper: parse uploaded file buffer into { headers, rows } ──────────────
 
 function parseFileBuffer(buffer, originalName) {
+  if (!buffer || buffer.length === 0) {
+    throw new Error("Uploaded file is empty (0 bytes).");
+  }
+
   const ext = path.extname(originalName).toLowerCase();
 
   if (ext === ".json") {
-    // JSON array of objects
-    const text = buffer.toString("utf8");
-    const jsonData = JSON.parse(text);
+    let text;
+    try {
+      text = buffer.toString("utf8");
+    } catch (e) {
+      throw new Error("Failed to read JSON file as text.");
+    }
+
+    if (!text.trim()) throw new Error("JSON file is empty.");
+
+    let jsonData;
+    try {
+      jsonData = JSON.parse(text);
+    } catch (e) {
+      throw new Error(`Invalid JSON format: ${e.message}`);
+    }
 
     if (!Array.isArray(jsonData)) {
-      throw new Error("JSON file must contain an array of objects");
+      throw new Error("JSON file must contain an array of objects (e.g., [{...}, {...}]).");
     }
     if (jsonData.length === 0) {
-      throw new Error("JSON file is empty");
+      throw new Error("JSON array is empty — no records to import.");
+    }
+    if (typeof jsonData[0] !== "object" || jsonData[0] === null) {
+      throw new Error("JSON array items must be objects, not primitives.");
     }
 
-    // Extract headers from keys of first object
     const headers = Object.keys(jsonData[0]);
+    if (headers.length === 0) {
+      throw new Error("JSON objects have no keys — cannot detect column headers.");
+    }
     const rows = jsonData.map(obj => headers.map(h => obj[h]));
     return { headers, rows };
   }
 
   if (ext === ".csv" || ext === ".tsv") {
-    // Use xlsx library to parse CSV/TSV
-    const workbook = XLSX.read(buffer, { type: "buffer", raw: false });
+    let workbook;
+    try {
+      workbook = XLSX.read(buffer, { type: "buffer", raw: false });
+    } catch (e) {
+      throw new Error(`Failed to parse ${ext.toUpperCase()} file: ${e.message}`);
+    }
+
+    if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+      throw new Error(`${ext.toUpperCase()} file has no sheets.`);
+    }
     const sheetName = workbook.SheetNames[0];
     const sheet = workbook.Sheets[sheetName];
     const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
 
-    if (data.length < 1) throw new Error("File is empty");
+    if (!data || data.length < 1) throw new Error(`${ext.toUpperCase()} file is empty.`);
+    if (data.length < 2) throw new Error(`${ext.toUpperCase()} file has headers but no data rows.`);
 
     const headers = data[0].map(h => String(h || "").trim());
     const rows = data.slice(1);
@@ -83,14 +129,24 @@ function parseFileBuffer(buffer, originalName) {
   }
 
   // Excel files (.xlsx, .xls)
-  const workbook = XLSX.read(buffer, { type: "buffer", cellDates: true, raw: false });
+  let workbook;
+  try {
+    workbook = XLSX.read(buffer, { type: "buffer", cellDates: true, raw: false });
+  } catch (e) {
+    throw new Error(`Failed to parse Excel file: ${e.message}. File may be corrupted or password-protected.`);
+  }
+
+  if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+    throw new Error("Excel file has no sheets.");
+  }
+
   const sheetName = workbook.SheetNames[0]; // Use first sheet
   const sheet = workbook.Sheets[sheetName];
   const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
 
-  if (data.length < 1) throw new Error("Excel file is empty");
+  if (!data || data.length < 1) throw new Error("Excel file is empty.");
 
-  // Find the header row (first non-empty row)
+  // Find the header row (first non-empty row with ≥ 2 cells)
   let headerRowIndex = 0;
   for (let i = 0; i < Math.min(data.length, 10); i++) {
     const nonEmpty = data[i].filter(cell => cell !== "" && cell != null).length;
@@ -102,6 +158,11 @@ function parseFileBuffer(buffer, originalName) {
 
   const headers = data[headerRowIndex].map(h => String(h || "").trim());
   const rows = data.slice(headerRowIndex + 1);
+
+  if (rows.length === 0) {
+    throw new Error("Excel file has column headers but no data rows.");
+  }
+
   return { headers, rows };
 }
 
@@ -111,6 +172,22 @@ function getFileType(originalName) {
   return path.extname(originalName).toLowerCase().replace(".", "") || "unknown";
 }
 
+// ── Helper: check ownership ────────────────────────────────────────────────
+
+function checkOwnership(doc, req) {
+  const { role, userId, username, _id } = req.user;
+  const isAdmin = (role === "super_admin" || role === "admin");
+
+  // Check by userId first (most reliable), then by username (legacy)
+  const currentUserId = (userId || _id || "").toString();
+  const docUserId = (doc.uploadedByUserId || "").toString();
+
+  const isOwner = (docUserId && docUserId === currentUserId) ||
+                  (username && doc.uploadedBy === username);
+
+  return { isOwner, isAdmin };
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // ROUTES
 // ═══════════════════════════════════════════════════════════════════════════
@@ -118,64 +195,109 @@ function getFileType(originalName) {
 /**
  * POST /upload — Upload a file, AI-analyze it, and store.
  */
-router.post("/upload", authenticateToken, fileUpload.single("file"), async (req, res) => {
+router.post("/upload", authenticateToken, (req, res, next) => {
+  fileUpload.single("file")(req, res, (multerErr) => {
+    if (multerErr) {
+      if (multerErr.code === "LIMIT_FILE_SIZE") {
+        return res.status(400).json({ error: "File too large. Maximum allowed size is 50MB." });
+      }
+      return res.status(400).json({ error: multerErr.message || "File upload error." });
+    }
+    next();
+  });
+}, async (req, res) => {
   try {
     if (!req.file) {
-      return res.status(400).json({ error: "No file uploaded" });
+      return res.status(400).json({ error: "No file uploaded. Please select a file to import." });
     }
 
-    console.log(`[AI Import] Processing file: ${req.file.originalname} (${(req.file.size / 1024).toFixed(1)} KB)`);
+    const fileName = req.file.originalname;
+    const fileExt = path.extname(fileName).toLowerCase();
+    const allowedExts = [".xlsx", ".xls", ".csv", ".json", ".tsv"];
+    if (!allowedExts.includes(fileExt)) {
+      return res.status(400).json({
+        error: `Unsupported file type: "${fileExt}". Accepted formats: .xlsx, .csv, .json, .tsv`
+      });
+    }
+
+    console.log(`[AI Import] Processing: ${fileName} (${(req.file.size / 1024).toFixed(1)} KB) by ${getUploadedBy(req)}`);
 
     // 1. Parse the file
     let parsed;
     try {
-      parsed = parseFileBuffer(req.file.buffer, req.file.originalname);
+      parsed = parseFileBuffer(req.file.buffer, fileName);
     } catch (parseErr) {
       console.error("[AI Import] Parse error:", parseErr.message);
       return res.status(400).json({ error: `Failed to parse file: ${parseErr.message}` });
     }
 
     // 2. Clean the data
-    const { headers, rows } = cleanData(parsed.headers, parsed.rows);
-
-    if (headers.length === 0) {
-      return res.status(400).json({ error: "No columns detected in file" });
+    let cleanedHeaders, cleanedRows;
+    try {
+      const cleaned = cleanData(parsed.headers, parsed.rows);
+      cleanedHeaders = cleaned.headers;
+      cleanedRows = cleaned.rows;
+    } catch (cleanErr) {
+      console.error("[AI Import] Clean error:", cleanErr.message);
+      return res.status(400).json({ error: `Failed to process file data: ${cleanErr.message}` });
     }
 
-    console.log(`[AI Import] Parsed ${rows.length} rows, ${headers.length} columns`);
+    if (!cleanedHeaders || cleanedHeaders.length === 0) {
+      return res.status(400).json({ error: "No columns detected in file. Please ensure the file has a header row." });
+    }
+
+    if (!cleanedRows || cleanedRows.length === 0) {
+      return res.status(400).json({ error: "No data rows found in file. Please ensure the file has at least one data row." });
+    }
+
+    console.log(`[AI Import] Parsed ${cleanedRows.length} rows, ${cleanedHeaders.length} columns`);
 
     // 3. AI module detection
-    const { modules, columnTypes } = detectModules(headers, rows);
+    let modules, columnTypes;
+    try {
+      const detected = detectModules(cleanedHeaders, cleanedRows);
+      modules = detected.modules;
+      columnTypes = detected.columnTypes;
+    } catch (detectErr) {
+      console.error("[AI Import] Detection error:", detectErr.message);
+      // Non-fatal: fallback to raw module
+      modules = [{ name: "Raw Data", icon: "📁", columns: cleanedHeaders, rowCount: cleanedRows.length }];
+      columnTypes = {};
+    }
+
     console.log(`[AI Import] Detected ${modules.length} modules:`, modules.map(m => m.name));
 
-    // 4. Build raw data as array of objects for full-fidelity storage
-    const rawData = rows.map(row => {
+    // 4. Build raw data as array of objects
+    const rawData = cleanedRows.map(row => {
       const obj = {};
-      for (let ci = 0; ci < headers.length; ci++) {
-        obj[headers[ci]] = row[ci] !== undefined ? row[ci] : "";
+      for (let ci = 0; ci < cleanedHeaders.length; ci++) {
+        obj[cleanedHeaders[ci]] = row[ci] !== undefined ? row[ci] : "";
       }
       return obj;
     });
 
     // 5. Store in database
-    const doc = new ImportedFile({
-      fileName:        path.parse(req.file.originalname).name,
-      originalName:    req.file.originalname,
-      fileType:        getFileType(req.file.originalname),
-      uploadedBy:      req.user.username,
-      uploadedByUserId: req.user.userId.toString(),
-      totalRecords:    rows.length,
-      totalColumns:    headers.length,
-      detectedModules: modules,
-      columnHeaders:   headers,
-      rawData:         rawData,
-      fileSize:        req.file.size,
-    });
-         
-    await doc.save();
-    console.log(`[AI Import] Saved file "${doc.fileName}" (ID: ${doc._id})`);
+    const uploadedBy = getUploadedBy(req);
+    const uploadedByUserId = getUploadedByUserId(req);
 
-    // 6. Return response (without full rawData for performance)
+    const doc = new ImportedFile({
+      fileName:         path.parse(fileName).name,
+      originalName:     fileName,
+      fileType:         getFileType(fileName),
+      uploadedBy:       uploadedBy,
+      uploadedByUserId: uploadedByUserId,
+      totalRecords:     cleanedRows.length,
+      totalColumns:     cleanedHeaders.length,
+      detectedModules:  modules,
+      columnHeaders:    cleanedHeaders,
+      rawData:          rawData,
+      fileSize:         req.file.size,
+    });
+
+    await doc.save();
+    console.log(`[AI Import] Saved "${doc.fileName}" (ID: ${doc._id}) — ${rawData.length} records`);
+
+    // 6. Return response
     res.json({
       message: "File uploaded and analyzed successfully",
       file: {
@@ -191,12 +313,12 @@ router.post("/upload", authenticateToken, fileUpload.single("file"), async (req,
         columnHeaders:   doc.columnHeaders,
         columnTypes:     columnTypes,
         fileSize:        doc.fileSize,
-        preview:         rawData.slice(0, 10), // First 10 rows for preview
+        preview:         rawData.slice(0, 10),
       },
     });
   } catch (err) {
-    console.error("[AI Import] Error:", err);
-    res.status(500).json({ error: "Internal server error during file processing" });
+    console.error("[AI Import] Unexpected error:", err);
+    res.status(500).json({ error: `File processing failed: ${err.message || "Unknown error"}` });
   }
 });
 
@@ -210,16 +332,26 @@ router.get("/", authenticateToken, async (req, res) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
     const skip  = (page - 1) * limit;
 
-    const { role, userId, username } = req.user;
-    console.log(`[Data Isolation] GET /imported-files | user=${userId} (${username}) role=${role}`);
+    const { role, userId, username, _id } = req.user;
+    const currentUserId = (userId || _id || "").toString();
+    console.log(`[Data Isolation] GET /imported-files | user=${currentUserId} (${username || "unknown"}) role=${role}`);
 
     // Admin/super_admin can see all files; everyone else only their own
-    const query = (role === "super_admin" || role === "admin")
-      ? {}
-      : { uploadedByUserId: userId.toString() };
+    let query;
+    if (role === "super_admin" || role === "admin") {
+      query = {};
+    } else {
+      // Match by userId OR by username (for backward compatibility)
+      query = {
+        $or: [
+          { uploadedByUserId: currentUserId },
+          ...(username ? [{ uploadedBy: username }] : [])
+        ]
+      };
+    }
 
     const [files, total] = await Promise.all([
-      ImportedFile.find(query, { rawData: 0 }) // Exclude rawData for listing
+      ImportedFile.find(query, { rawData: 0 })
         .sort({ uploadedAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -238,7 +370,7 @@ router.get("/", authenticateToken, async (req, res) => {
     });
   } catch (err) {
     console.error("[AI Files] List error:", err);
-    res.status(500).json({ error: "Failed to fetch files" });
+    res.status(500).json({ error: "Failed to fetch files. Please try again." });
   }
 });
 
@@ -249,20 +381,13 @@ router.get("/", authenticateToken, async (req, res) => {
 router.get("/:id", authenticateToken, async (req, res) => {
   try {
     const doc = await ImportedFile.findById(req.params.id).lean();
-    if (!doc) return res.status(404).json({ error: "File not found" });
+    if (!doc) return res.status(404).json({ error: "File not found." });
 
-    const { role, userId, username } = req.user;
-    console.log(`[Data Isolation] GET /imported-files/${req.params.id} | user=${userId} (${username}) role=${role}`);
-
-    // Ownership check: only owner or admin can access
-    const isOwner = doc.uploadedByUserId
-      ? doc.uploadedByUserId === userId.toString()
-      : doc.uploadedBy === username;  // fallback for legacy records
-    const isAdmin = (role === "super_admin" || role === "admin");
+    const { isOwner, isAdmin } = checkOwnership(doc, req);
 
     if (!isOwner && !isAdmin) {
-      console.warn(`[Security] User ${userId} attempted to access file ${req.params.id} owned by ${doc.uploadedByUserId || doc.uploadedBy}`);
-      return res.status(403).json({ error: "Access denied." });
+      console.warn(`[Security] User ${req.user.userId} attempted to access file ${req.params.id}`);
+      return res.status(403).json({ error: "Access denied. You do not own this file." });
     }
 
     // Paginate rawData for large files
@@ -285,7 +410,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
     });
   } catch (err) {
     console.error("[AI Files] Get error:", err);
-    res.status(500).json({ error: "Failed to fetch file" });
+    res.status(500).json({ error: "Failed to fetch file data. Please try again." });
   }
 });
 
@@ -295,22 +420,20 @@ router.get("/:id", authenticateToken, async (req, res) => {
 router.put("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
   try {
     const doc = await ImportedFile.findById(req.params.id);
-    if (!doc) return res.status(404).json({ error: "File not found" });
+    if (!doc) return res.status(404).json({ error: "File not found." });
 
-    const { role, userId, username } = req.user;
-    // Ownership check: only owner or admin can edit
-    const isOwner = doc.uploadedByUserId
-      ? doc.uploadedByUserId === userId.toString()
-      : doc.uploadedBy === username;
-    const isAdmin = (role === "super_admin" || role === "admin");
-
+    const { isOwner, isAdmin } = checkOwnership(doc, req);
     if (!isOwner && !isAdmin) {
-      return res.status(403).json({ error: "Access denied." });
+      return res.status(403).json({ error: "Access denied. You do not own this file." });
     }
 
     const rowIndex = parseInt(req.params.rowIndex);
-    if (rowIndex < 0 || rowIndex >= (doc.rawData ? doc.rawData.length : 0)) {
-      return res.status(400).json({ error: "Invalid row index" });
+    if (isNaN(rowIndex) || rowIndex < 0 || rowIndex >= (doc.rawData ? doc.rawData.length : 0)) {
+      return res.status(400).json({ error: `Invalid row index: ${req.params.rowIndex}. Valid range: 0-${(doc.rawData || []).length - 1}` });
+    }
+
+    if (!req.body.row || typeof req.body.row !== "object") {
+      return res.status(400).json({ error: "Request body must include a 'row' object." });
     }
 
     if (!doc.rawData) doc.rawData = [];
@@ -318,10 +441,82 @@ router.put("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
     doc.markModified("rawData");
     await doc.save();
 
-    res.json({ message: "Row updated successfully" });
+    res.json({ message: "Record updated successfully.", rowIndex });
   } catch (err) {
     console.error("[AI Files] Update row error:", err);
-    res.status(500).json({ error: "Failed to update row" });
+    res.status(500).json({ error: "Failed to update record. Please try again." });
+  }
+});
+
+/**
+ * POST /:id/row — Add a new row to an imported file.
+ */
+router.post("/:id/row", authenticateToken, async (req, res) => {
+  try {
+    const doc = await ImportedFile.findById(req.params.id);
+    if (!doc) return res.status(404).json({ error: "File not found." });
+
+    const { isOwner, isAdmin } = checkOwnership(doc, req);
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ error: "Access denied. You do not own this file." });
+    }
+
+    if (!req.body.row || typeof req.body.row !== "object") {
+      return res.status(400).json({ error: "Request body must include a 'row' object." });
+    }
+
+    if (!doc.rawData) doc.rawData = [];
+
+    // Build a clean row object with all current column headers
+    const newRow = {};
+    const headers = doc.columnHeaders || [];
+    for (const h of headers) {
+      newRow[h] = req.body.row[h] !== undefined ? req.body.row[h] : "";
+    }
+
+    doc.rawData.push(newRow);
+    doc.totalRecords = doc.rawData.length;
+    doc.markModified("rawData");
+    await doc.save();
+
+    res.json({
+      message: "Record added successfully.",
+      newRowIndex: doc.rawData.length - 1,
+      totalRecords: doc.totalRecords,
+    });
+  } catch (err) {
+    console.error("[AI Files] Add row error:", err);
+    res.status(500).json({ error: "Failed to add record. Please try again." });
+  }
+});
+
+/**
+ * DELETE /:id/row/:rowIndex — Delete a single row from an imported file.
+ */
+router.delete("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
+  try {
+    const doc = await ImportedFile.findById(req.params.id);
+    if (!doc) return res.status(404).json({ error: "File not found." });
+
+    const { isOwner, isAdmin } = checkOwnership(doc, req);
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ error: "Access denied. You do not own this file." });
+    }
+
+    const rowIndex = parseInt(req.params.rowIndex);
+    if (isNaN(rowIndex) || rowIndex < 0 || rowIndex >= (doc.rawData || []).length) {
+      return res.status(400).json({ error: `Invalid row index: ${req.params.rowIndex}.` });
+    }
+
+    doc.rawData.splice(rowIndex, 1);
+    doc.totalRecords = doc.rawData.length;
+    doc.markModified("rawData");
+    await doc.save();
+
+    res.json({ message: "Record deleted successfully.", totalRecords: doc.totalRecords });
+  } catch (err) {
+    console.error("[AI Files] Delete row error:", err);
+    res.status(500).json({ error: "Failed to delete record. Please try again." });
   }
 });
 
@@ -331,27 +526,27 @@ router.put("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
 router.put("/:id/schema", authenticateToken, async (req, res) => {
   try {
     const doc = await ImportedFile.findById(req.params.id);
-    if (!doc) return res.status(404).json({ error: "File not found" });
+    if (!doc) return res.status(404).json({ error: "File not found." });
 
-    const { role, userId, username } = req.user;
-    const isOwner = doc.uploadedByUserId ? doc.uploadedByUserId === userId.toString() : doc.uploadedBy === username;
-    const isAdmin = (role === "super_admin" || role === "admin");
-
+    const { isOwner, isAdmin } = checkOwnership(doc, req);
     if (!isOwner && !isAdmin) {
-      return res.status(403).json({ error: "Access denied." });
+      return res.status(403).json({ error: "Access denied. You do not own this file." });
     }
 
-    const { actions } = req.body; 
-    // actions: [{ type: "add", header: "H" }, { type: "delete", header: "H" }, { type: "rename", oldHeader: "H", newHeader: "N" }]
-    if (!actions || !Array.isArray(actions)) return res.status(400).json({ error: "Invalid actions" });
+    const { actions } = req.body;
+    if (!actions || !Array.isArray(actions) || actions.length === 0) {
+      return res.status(400).json({ error: "Request must include a non-empty 'actions' array." });
+    }
 
     let headers = [...(doc.columnHeaders || [])];
     let rawData = [...(doc.rawData || [])];
 
     for (const action of actions) {
       if (action.type === "add" && action.header) {
-        if (!headers.includes(action.header)) headers.push(action.header);
-        rawData.forEach(row => row[action.header] = "");
+        if (!headers.includes(action.header)) {
+          headers.push(action.header);
+          rawData.forEach(row => { row[action.header] = ""; });
+        }
       } else if (action.type === "delete" && action.header) {
         headers = headers.filter(h => h !== action.header);
         rawData.forEach(row => delete row[action.header]);
@@ -368,15 +563,16 @@ router.put("/:id/schema", authenticateToken, async (req, res) => {
     }
 
     doc.columnHeaders = headers;
+    doc.totalColumns = headers.length;
     doc.rawData = rawData;
     doc.markModified("columnHeaders");
     doc.markModified("rawData");
     await doc.save();
 
-    res.json({ message: "Schema updated successfully", columnHeaders: headers });
+    res.json({ message: "Schema updated successfully.", columnHeaders: headers });
   } catch (err) {
     console.error("[AI Files] Schema update error:", err);
-    res.status(500).json({ error: "Failed to update schema" });
+    res.status(500).json({ error: "Failed to update schema. Please try again." });
   }
 });
 
@@ -386,29 +582,20 @@ router.put("/:id/schema", authenticateToken, async (req, res) => {
 router.delete("/:id", authenticateToken, async (req, res) => {
   try {
     const doc = await ImportedFile.findById(req.params.id);
-    if (!doc) return res.status(404).json({ error: "File not found" });
+    if (!doc) return res.status(404).json({ error: "File not found." });
 
-    const { role, userId, username } = req.user;
-    console.log(`[Data Isolation] DELETE /imported-files/${req.params.id} | user=${userId} (${username}) role=${role}`);
-
-    // Ownership check: only owner or admin can delete
-    const isOwner = doc.uploadedByUserId
-      ? doc.uploadedByUserId === userId.toString()
-      : doc.uploadedBy === username;
-    const isAdmin = (role === "super_admin" || role === "admin");
-
+    const { isOwner, isAdmin } = checkOwnership(doc, req);
     if (!isOwner && !isAdmin) {
-      console.warn(`[Security] User ${userId} attempted to delete file ${req.params.id} owned by ${doc.uploadedByUserId || doc.uploadedBy}`);
-      return res.status(403).json({ error: "Access denied." });
+      console.warn(`[Security] User ${req.user.userId} attempted to delete file ${req.params.id}`);
+      return res.status(403).json({ error: "Access denied. You do not own this file." });
     }
-    
-    await doc.deleteOne();
 
-    console.log(`[AI Files] Deleted file "${doc.fileName}" (ID: ${doc._id})`);
-    res.json({ message: `File "${doc.fileName}" deleted successfully` });
+    await doc.deleteOne();
+    console.log(`[AI Files] Deleted "${doc.fileName}" (ID: ${doc._id})`);
+    res.json({ message: `File "${doc.fileName}" deleted successfully.` });
   } catch (err) {
     console.error("[AI Files] Delete error:", err);
-    res.status(500).json({ error: "Failed to delete file" });
+    res.status(500).json({ error: "Failed to delete file. Please try again." });
   }
 });
 
@@ -416,28 +603,38 @@ router.delete("/:id", authenticateToken, async (req, res) => {
  * GET /:id/export — Export file data as xlsx or csv.
  * Query params: format=xlsx|csv  (default: xlsx)
  *
- * Reconstructs the FULL original file structure with ALL columns and ALL rows.
+ * Supports both:
+ *  - Authorization: Bearer <token>   (axios calls)
+ *  - ?token=<token>                  (window.open downloads)
  */
-router.get("/:id/export", authenticateToken, async (req, res) => {
+function exportAuthMiddleware(req, res, next) {
+  // If Bearer header present, use standard authenticateToken
+  const authHeader = req.headers["authorization"];
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    return authenticateToken(req, res, next);
+  }
+  // Otherwise fall back to query param token (window.open)
+  return authenticateDownload(req, res, next);
+}
+
+router.get("/:id/export", exportAuthMiddleware, async (req, res) => {
   try {
     const doc = await ImportedFile.findById(req.params.id).lean();
-    if (!doc) return res.status(404).json({ error: "File not found" });
+    if (!doc) return res.status(404).json({ error: "File not found." });
 
-    const { role, userId, username } = req.user;
-    // Ownership check: only owner or admin can export
-    const isOwner = doc.uploadedByUserId
-      ? doc.uploadedByUserId === userId.toString()
-      : doc.uploadedBy === username;
-    const isAdmin = (role === "super_admin" || role === "admin");
-
+    const { isOwner, isAdmin } = checkOwnership(doc, req);
     if (!isOwner && !isAdmin) {
-      console.warn(`[Security] User ${userId} attempted to export file ${req.params.id} owned by ${doc.uploadedByUserId || doc.uploadedBy}`);
-      return res.status(403).json({ error: "Access denied." });
+      console.warn(`[Security] User ${req.user.userId} attempted to export file ${req.params.id}`);
+      return res.status(403).json({ error: "Access denied. You do not own this file." });
     }
 
     const format = (req.query.format || "xlsx").toLowerCase();
     const headers = doc.columnHeaders || [];
     const rawData = doc.rawData || [];
+
+    if (rawData.length === 0) {
+      return res.status(400).json({ error: "File has no data to export." });
+    }
 
     // Rebuild rows from objects
     const rows = rawData.map(obj => headers.map(h => obj[h] !== undefined ? obj[h] : ""));
@@ -458,9 +655,10 @@ router.get("/:id/export", authenticateToken, async (req, res) => {
     ws["!cols"] = colWidths;
 
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, doc.fileName.substring(0, 31) || "Sheet1");
+    const safeSheetName = (doc.fileName || "Sheet1").substring(0, 31);
+    XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
 
-    // Also add per-module sheets
+    // Also add per-module sheets (if multiple modules detected)
     if (doc.detectedModules && doc.detectedModules.length > 1) {
       for (const mod of doc.detectedModules) {
         if (!mod.columns || mod.columns.length === 0) continue;
@@ -476,15 +674,19 @@ router.get("/:id/export", authenticateToken, async (req, res) => {
           return { wch: Math.min(maxLen + 4, 60) };
         });
         modWs["!cols"] = modColWidths;
-        // Sheet name max 31 chars
-        const sheetName = `${mod.icon} ${mod.name}`.substring(0, 31);
-        XLSX.utils.book_append_sheet(wb, modWs, sheetName);
+        const sheetName = `${mod.icon || ""} ${mod.name}`.substring(0, 31).trim();
+        try {
+          XLSX.utils.book_append_sheet(wb, modWs, sheetName);
+        } catch (e) {
+          // Skip sheets with duplicate names
+        }
       }
     }
 
+    const safeName = (doc.fileName || "export").replace(/[^a-zA-Z0-9_\-]/g, "_");
+
     if (format === "csv") {
       const csvOutput = XLSX.utils.sheet_to_csv(ws);
-      const safeName = (doc.fileName || "export").replace(/[^a-zA-Z0-9_\-]/g, "_");
       res.setHeader("Content-Type", "text/csv");
       res.setHeader("Content-Disposition", `attachment; filename="${safeName}.csv"`);
       return res.send(csvOutput);
@@ -492,13 +694,12 @@ router.get("/:id/export", authenticateToken, async (req, res) => {
 
     // Default: xlsx
     const xlsxBuffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
-    const safeName = (doc.fileName || "export").replace(/[^a-zA-Z0-9_\-]/g, "_");
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", `attachment; filename="${safeName}.xlsx"`);
     res.send(Buffer.from(xlsxBuffer));
   } catch (err) {
     console.error("[AI Files] Export error:", err);
-    res.status(500).json({ error: "Failed to export file" });
+    res.status(500).json({ error: "Failed to export file. Please try again." });
   }
 });
 

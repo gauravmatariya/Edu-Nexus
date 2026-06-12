@@ -6,7 +6,9 @@ import {
   deleteImportedFile,
   exportImportedFile,
   updateImportedFileRow,
-  updateImportedFileSchema
+  updateImportedFileSchema,
+  addImportedFileRow,
+  deleteImportedFileRow,
 } from "../../lib/api";
 
 // ── SVG Icons ──────────────────────────────────────────────────────────────
@@ -104,6 +106,18 @@ function AIExcelManager({ showToast }) {
   // ── Delete confirmation ──
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // ── Add new row ──
+  const [isAddingRow, setIsAddingRow] = useState(false);
+  const [newRowData, setNewRowData] = useState({});
+  const [isSavingNewRow, setIsSavingNewRow] = useState(false);
+
+  // ── Delete row confirmation ──
+  const [deletingRowIndex, setDeletingRowIndex] = useState(null);
+  const [isDeletingRow, setIsDeletingRow] = useState(false);
+
+  // ── Search/filter ──
+  const [searchQuery, setSearchQuery] = useState("");
 
   // ── Load stored files ──
   const loadFiles = useCallback(async (page = 1) => {
@@ -206,6 +220,10 @@ function AIExcelManager({ showToast }) {
     setViewDataPagination(null);
     setViewDataPage(1);
     setIsEditingSchema(false);
+    setSearchQuery("");
+    setIsAddingRow(false);
+    setNewRowData({});
+    setDeletingRowIndex(null);
   };
 
   // ── Delete File ──────────────────────────────────────────────────────────
@@ -230,6 +248,54 @@ function AIExcelManager({ showToast }) {
   const handleExport = (fileId, format = "xlsx") => {
     exportImportedFile(fileId, format);
     showToast(`Exporting as .${format}…`);
+  };
+
+  // ── Add New Row ──────────────────────────────────────────────────────────
+
+  const openAddRow = () => {
+    if (!viewingFile) return;
+    const emptyRow = {};
+    (viewingFile.columnHeaders || []).forEach(h => { emptyRow[h] = ""; });
+    setNewRowData(emptyRow);
+    setIsAddingRow(true);
+  };
+
+  const saveNewRow = async () => {
+    if (!viewingFile) return;
+    setIsSavingNewRow(true);
+    try {
+      const result = await addImportedFileRow(viewingFile._id, newRowData);
+      showToast("Record added successfully!");
+      setIsAddingRow(false);
+      setNewRowData({});
+      // Reload data and update total
+      await openViewFile(viewingFile._id, viewDataPage);
+      setViewingFile(prev => prev ? { ...prev, totalRecords: result.totalRecords || (prev.totalRecords + 1) } : prev);
+      loadFiles(pagination.page);
+    } catch (err) {
+      showToast("Failed to add record: " + (err.response?.data?.error || err.message), "error");
+    } finally {
+      setIsSavingNewRow(false);
+    }
+  };
+
+  // ── Delete Row ───────────────────────────────────────────────────────────
+
+  const confirmDeleteRow = async () => {
+    if (deletingRowIndex === null || !viewingFile) return;
+    setIsDeletingRow(true);
+    try {
+      const result = await deleteImportedFileRow(viewingFile._id, deletingRowIndex);
+      showToast("Record deleted successfully!");
+      setDeletingRowIndex(null);
+      await openViewFile(viewingFile._id, viewDataPage);
+      setViewingFile(prev => prev ? { ...prev, totalRecords: result.totalRecords || Math.max(0, prev.totalRecords - 1) } : prev);
+      loadFiles(pagination.page);
+    } catch (err) {
+      showToast("Failed to delete record: " + (err.response?.data?.error || err.message), "error");
+    } finally {
+      setIsDeletingRow(false);
+    }
   };
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -617,6 +683,26 @@ function AIExcelManager({ showToast }) {
               ))}
             </div>
 
+            {/* Data table toolbar: search + add record */}
+            {!isEditingSchema && (
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center', padding: '0.75rem 1rem', borderBottom: '1px solid var(--surface-border)', flexWrap: 'wrap' }}>
+                <input
+                  type="text"
+                  placeholder="🔍 Search records..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  style={{ flex: 1, minWidth: 180, padding: '8px 12px', background: 'var(--input-bg)', border: '1px solid var(--surface-border)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '0.875rem' }}
+                />
+                <button
+                  className="btn primary-btn small-btn"
+                  onClick={openAddRow}
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  + Add Record
+                </button>
+              </div>
+            )}
+
             {/* Data table */}
             {viewLoading ? (
               <div className="ai-em-loading" style={{ padding: "3rem" }}>
@@ -714,21 +800,44 @@ function AIExcelManager({ showToast }) {
                       {(viewingFile.columnHeaders || []).map((h, i) => (
                         <th key={i}>{h}</th>
                       ))}
-                      <th style={{ width: '80px', textAlign: 'center' }}>Actions</th>
+                      <th style={{ width: '100px', textAlign: 'center' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {(viewingFile.rawData || []).map((row, ri) => (
-                      <tr key={ri}>
-                        <td className="ai-em-row-num">{(viewDataPage - 1) * 50 + ri + 1}</td>
-                        {(viewingFile.columnHeaders || []).map((h, ci) => (
-                          <td key={ci}>{row[h] !== undefined ? String(row[h]) : ""}</td>
-                        ))}
-                        <td style={{ textAlign: 'center' }}>
-                          <button className="btn icon-btn" onClick={() => setEditingRow({ globalIndex: (viewDataPage - 1) * 50 + ri, rowData: { ...row } })} title="Edit Row" style={{ background: "transparent", border: "none" }}>✏️</button>
-                        </td>
-                      </tr>
-                    ))}
+                    {(viewingFile.rawData || [])
+                      .filter(row => {
+                        if (!searchQuery.trim()) return true;
+                        const q = searchQuery.toLowerCase();
+                        return (viewingFile.columnHeaders || []).some(h =>
+                          String(row[h] !== undefined ? row[h] : "").toLowerCase().includes(q)
+                        );
+                      })
+                      .map((row, ri) => {
+                        const globalIndex = (viewDataPage - 1) * 50 + ri;
+                        return (
+                          <tr key={ri}>
+                            <td className="ai-em-row-num">{globalIndex + 1}</td>
+                            {(viewingFile.columnHeaders || []).map((h, ci) => (
+                              <td key={ci}>{row[h] !== undefined ? String(row[h]) : ""}</td>
+                            ))}
+                            <td style={{ textAlign: 'center' }}>
+                              <button
+                                className="btn icon-btn"
+                                onClick={() => setEditingRow({ globalIndex, rowData: { ...row } })}
+                                title="Edit Row"
+                                style={{ background: "transparent", border: "none", marginRight: 4 }}
+                              >✏️</button>
+                              <button
+                                className="btn icon-btn"
+                                onClick={() => setDeletingRowIndex(globalIndex)}
+                                title="Delete Row"
+                                style={{ background: "transparent", border: "none", color: '#ef4444' }}
+                              >🗑️</button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    }
                   </tbody>
                 </table>
               </div>
@@ -837,8 +946,70 @@ function AIExcelManager({ showToast }) {
           </div>
         </div>
       )}
+
+      {/* ═══════════════════════════════════════════
+          ADD NEW RECORD MODAL
+      ═══════════════════════════════════════════ */}
+      {isAddingRow && viewingFile && (
+        <div className="modal-overlay" onClick={() => !isSavingNewRow && setIsAddingRow(false)}>
+          <div className="modal-box" onClick={e => e.stopPropagation()} style={{ maxWidth: '900px', width: '95%', maxHeight: '90vh', overflowY: 'auto', padding: '2rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', borderBottom: '1px solid var(--surface-border)', paddingBottom: '1rem' }}>
+              <h3 style={{ margin: 0 }}>➕ Add New Record</h3>
+              <button className="btn small-btn" onClick={() => setIsAddingRow(false)} disabled={isSavingNewRow}>Close</button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(350px, 1fr))", gap: "24px" }}>
+              {(viewingFile.columnHeaders || []).map((h, ci) => (
+                <div key={ci} className="input-field">
+                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-primary)' }}>{h}</label>
+                  <input
+                    className="modal-input"
+                    style={{ width: '100%', padding: '10px 12px', background: 'var(--input-bg)', border: '1px solid var(--surface-border)', borderRadius: '6px' }}
+                    value={newRowData[h] !== undefined ? newRowData[h] : ""}
+                    placeholder={`Enter ${h}...`}
+                    onChange={(e) => {
+                      setNewRowData(prev => ({ ...prev, [h]: e.target.value }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="modal-actions" style={{ marginTop: "2.5rem", paddingTop: '1.5rem', borderTop: '1px solid var(--surface-border)', display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+              <button className="btn small-btn cancel-btn" onClick={() => { setIsAddingRow(false); setNewRowData({}); }} disabled={isSavingNewRow}>
+                Cancel
+              </button>
+              <button className="btn primary-btn small-btn" onClick={saveNewRow} disabled={isSavingNewRow}>
+                {isSavingNewRow ? <span className="spinner" style={{ width: 14, height: 14 }} /> : "Save Record"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════
+          DELETE ROW CONFIRMATION MODAL
+      ═══════════════════════════════════════════ */}
+      {deletingRowIndex !== null && (
+        <div className="modal-overlay" onClick={() => !isDeletingRow && setDeletingRowIndex(null)}>
+          <div className="modal-box" onClick={e => e.stopPropagation()}>
+            <h3>🗑️ Delete Record?</h3>
+            <p>
+              Are you sure you want to delete record <strong>#{deletingRowIndex + 1}</strong>?
+              <br />This action cannot be undone.
+            </p>
+            <div className="modal-actions">
+              <button className="btn small-btn cancel-btn" onClick={() => setDeletingRowIndex(null)} disabled={isDeletingRow}>Cancel</button>
+              <button className="btn small-btn" style={{ background: "#ef4444", color: "#fff", border: "none" }} onClick={confirmDeleteRow} disabled={isDeletingRow}>
+                {isDeletingRow ? <span className="spinner" /> : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 export default AIExcelManager;
+
