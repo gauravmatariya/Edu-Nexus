@@ -28,6 +28,11 @@ function LoginPage({ onLoginSuccess }) {
 
   return (
     <div className="login-page">
+      {/* Nebula floating orbs — purely decorative */}
+      <div className="nebula-orb nebula-orb--1" aria-hidden="true" />
+      <div className="nebula-orb nebula-orb--2" aria-hidden="true" />
+      <div className="nebula-orb nebula-orb--3" aria-hidden="true" />
+
       <div className={`login-card ${activeTab === "signup" ? "signup-mode" : ""}`}>
         {/* Brand */}
         <div className="login-logo">

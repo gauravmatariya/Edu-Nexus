@@ -79,6 +79,8 @@ function App() {
   const [currentView, setCurrentView] = useState("adminDashboard");
   // selectedAssignmentId — used for deep-linking from notification clicks to a specific assigned module
   const [selectedAssignmentId, setSelectedAssignmentId] = useState(null);
+  // selectedBatchId — used for deep-linking from batch notification clicks
+  const [selectedBatchId, setSelectedBatchId] = useState(null);
 
   // ── Stored activity data ────────────────────────────────────────────────
   // ── File name for exporting ────────────────────────────────────────────
@@ -98,20 +100,18 @@ function App() {
   }, [isLoggedIn, loggedInUser?.role]);
 
   // ── Protected view enforcement ────────────────────────────────────────
-  const safeSetCurrentView = useCallback((view, assignmentId = null) => {
+  const safeSetCurrentView = useCallback((view, assignmentId = null, batchId = null) => {
     const role = loggedInUser?.role;
     const allowed = ALLOWED_VIEWS[role] || [];
     if (allowed.includes(view)) {
       setCurrentView(view);
-      // Always update selectedAssignmentId when navigating to assignedModules
-      // so stale IDs from previous clicks don't open wrong modules
       if (view === "assignedModules") {
         setSelectedAssignmentId(assignmentId || null);
+        setSelectedBatchId(batchId || null);
       } else if (assignmentId) {
         setSelectedAssignmentId(assignmentId);
       }
     } else {
-      // Redirect to default dashboard if unauthorized
       setCurrentView(getDefaultView(role));
     }
   }, [loggedInUser?.role]);
@@ -347,8 +347,9 @@ function App() {
                 <motion.div key="assignedModules" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
                   <AssignedModulesView
                     showToast={showToast}
-                    onBack={() => { setSelectedAssignmentId(null); safeSetCurrentView(getDashboardView()); }}
+                    onBack={() => { setSelectedAssignmentId(null); setSelectedBatchId(null); safeSetCurrentView(getDashboardView()); }}
                     initialAssignmentId={selectedAssignmentId}
+                    initialBatchId={selectedBatchId}
                   />
                 </motion.div>
               )}

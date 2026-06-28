@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+﻿import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
 import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch } from "../../services/api";
 
@@ -800,9 +800,35 @@ function RoleAccessModal({ module, onClose, onSave }) {
         <div style={{display:"flex",flexDirection:"column",gap:"10px",marginBottom:"20px"}}>
           {["faculty", "student"].map(r => (
             <label key={r} className={`mm-role-toggle-lg ${access.includes(r) ? "active" : ""}`}
-              style={access.includes(r) ? {borderColor: ROLE_COLORS[r], background: ROLE_COLORS[r] + "12"}// ═══════════════════════════════════════════════════════════════════════════
-// Send Batch Modal — admin names the module bundle, picks forms & roles, then sends
-// ONE notification per user regardless of how many forms are in the bundle.
+              style={access.includes(r) ? {borderColor: ROLE_COLORS[r], background: ROLE_COLORS[r] + "12"} : {}}>
+              <input type="checkbox" checked={access.includes(r)} onChange={() => toggle(r)} style={{display:"none"}} />
+              <span className="mm-role-toggle-dot-lg" style={access.includes(r) ? {background: ROLE_COLORS[r]} : {}}></span>
+              <div>
+                <div style={{fontWeight:700,fontSize:"0.95rem"}}>{ROLE_LABELS[r]}</div>
+                <div style={{fontSize:"0.75rem",color:"var(--text-muted)"}}>
+                  {r === "faculty" ? "Can see this module in their Add New Module view" : "Can see this module in their student portal"}
+                </div>
+              </div>
+            </label>
+          ))}
+        </div>
+        <p style={{fontSize:"0.72rem",color:"var(--text-muted)",marginBottom:"16px"}}>
+          Admin &amp; Super Admin always have full access regardless of this setting.
+        </p>
+        <div className="modal-actions">
+          <button className="btn icon-btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary-btn small-btn" onClick={() => onSave(access)} disabled={access.length === 0}>
+            Save Access
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Send Batch Modal — admin names the module bundle, picks forms & roles,
+// then sends ONE notification per user (not one per form).
 // ═══════════════════════════════════════════════════════════════════════════
 function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast }) {
   const [batchName,     setBatchName]     = useState("");
@@ -998,45 +1024,3 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
 }
 
 export default ModuleManager;
-
-           />
-              <span
-                className="mm-role-toggle-dot-lg"
-                style={selectedRoles.includes(r.key) ? { background: r.color } : {}}
-              />
-              <div>
-                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{r.label}</div>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{r.desc}</div>
-              </div>
-            </label>
-          ))}
-        </div>
-
-        <div style={{
-          padding: "10px 14px", borderRadius: "var(--radius-sm)",
-          background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)",
-          fontSize: "0.8rem", color: "#3b82f6", marginBottom: "20px"
-        }}>
-          ℹ️ Users who already have this module assigned will be skipped automatically.
-        </div>
-
-        <div className="modal-actions">
-          <button className="btn icon-btn" onClick={onClose} disabled={sending}>Cancel</button>
-          <button
-            className="btn primary-btn small-btn"
-            style={{ background: "linear-gradient(135deg,#3b82f6,#2563eb)" }}
-            onClick={handleSend}
-            disabled={sending || selectedRoles.length === 0}
-          >
-            {sending
-              ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Sending…</>
-              : <><SendIcon /> Send Module</>}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default ModuleManager;
-

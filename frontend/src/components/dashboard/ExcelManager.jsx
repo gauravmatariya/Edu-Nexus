@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Modal from "../common/Modal";
+import PageHeader from "../common/PageHeader";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
 import { fetchRecords } from "../../services/api";
 import * as XLSX from "xlsx";
@@ -425,54 +426,44 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
   return (
     <div className="animate-fade-in">
       {/* Header */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "12px",
-          marginBottom: "1.5rem",
-        }}
+      <PageHeader
+        icon="📊"
+        title="Data Manager"
+        subtitle="View stored records across all modules. Data reflects the latest admin changes."
+        accentColor="rgba(139,92,246,0.7)"
+        accentGradient="linear-gradient(135deg, #8b5cf6, #a78bfa, #6366f1)"
       >
-        <div>
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginTop: "4px" }}>
-            View stored records across all modules. Data reflects the latest admin changes.
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-          <span
-            style={{
-              color: "var(--text-primary)",
-              fontSize: "0.85rem",
-              background: "var(--bg-secondary)",
-              padding: "6px 14px",
-              borderRadius: "20px",
-              border: "1px solid var(--surface-border)",
-              fontWeight: 600,
-            }}
-          >
-            {totalRecords} total records
-          </span>
-          <button
-            className="btn small-btn"
-            onClick={() => { onRefresh(); loadDbRecords(); }}
-            style={{
-              background: "var(--bg-secondary)",
-              border: "1px solid var(--surface-border)",
-              color: "var(--text-secondary)",
-              padding: "6px 14px",
-              borderRadius: "var(--radius-sm)",
-              fontSize: "0.85rem",
-            }}
-          >
-            ↻ Refresh
-          </button>
-          <button className="btn primary-btn small-btn" onClick={handleExportClick}>
-            📤 Export Full Data
-          </button>
-        </div>
-      </div>
+        <span
+          style={{
+            color: "var(--text-primary)",
+            fontSize: "0.85rem",
+            background: "rgba(99,102,241,0.08)",
+            padding: "6px 14px",
+            borderRadius: "20px",
+            border: "1px solid rgba(99,102,241,0.15)",
+            fontWeight: 600,
+          }}
+        >
+          {totalRecords} total records
+        </span>
+        <button
+          className="btn small-btn"
+          onClick={() => { onRefresh(); loadDbRecords(); }}
+          style={{
+            background: "var(--bg-secondary)",
+            border: "1px solid var(--surface-border)",
+            color: "var(--text-secondary)",
+            padding: "6px 14px",
+            borderRadius: "var(--radius-sm)",
+            fontSize: "0.85rem",
+          }}
+        >
+          ↻ Refresh
+        </button>
+        <button className="btn primary-btn small-btn" onClick={handleExportClick}>
+          📤 Export Full Data
+        </button>
+      </PageHeader>
 
       {/* Module Cards Grid */}
       <div className="module-grid">

@@ -28,6 +28,23 @@ const ROLE_DISPLAY = {
   student:          { label: "Student",          color: "#fcd34d" },
 };
 
+// ── Relative time helper ──
+function timeAgo(dateStr) {
+  if (!dateStr) return "";
+  const now = Date.now();
+  const then = new Date(dateStr).getTime();
+  const diff = Math.max(0, now - then);
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days}d ago`;
+  return new Date(dateStr).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
 function TopNavbar({ user, currentView, onNavigate, onLogout }) {
   const rd        = ROLE_DISPLAY[user?.role] || { label: "User", color: "#94a3b8" };
   const pageTitle = VIEW_TITLES[currentView] || "Portal";
@@ -118,11 +135,15 @@ function TopNavbar({ user, currentView, onNavigate, onLogout }) {
     setShowNotifDropdown(false);
 
     if (notif.type === "module_assigned") {
-      // Navigate to My Modules view; pass assignmentId for deep-link
-      onNavigate("assignedModules", notif.assignmentId || null);
+      // Batch notification (new): use batchId for deep-link
+      if (notif.batchId) {
+        onNavigate("assignedModules", null, notif.batchId);
+      } else {
+        // Legacy individual module notification: use assignmentId
+        onNavigate("assignedModules", notif.assignmentId || null, null);
+      }
     } else {
-      // Announcement — just navigate to dashboard (already dismissed by closing dropdown)
-      // No navigation change for announcements
+      // Announcement — just navigate to dashboard
     }
   };
 
@@ -184,96 +205,91 @@ function TopNavbar({ user, currentView, onNavigate, onLogout }) {
         {/* Theme toggle */}
         <button
           onClick={toggleTheme}
-          className="btn icon-btn"
-          style={{
-            borderRadius:    "50%",
-            padding:         "8px",
-            width:           "36px",
-            height:          "36px",
-            display:         "flex",
-            alignItems:      "center",
-            justifyContent:  "center",
-            fontSize:        "1.2rem",
-            transition:      "var(--transition)",
-            background:      "transparent",
-            border:          "1px solid var(--surface-border)",
-          }}
+          className="notif-bell-btn"
           title={`Switch to ${theme === "light" ? "Dark" : "Light"} Mode`}
         >
           {theme === "light" ? "🌙" : "☀️"}
         </button>
-        {/* Notifications */}
-        <div style={{ position: "relative" }}>
+        {/* ── Notifications — Premium Center ── */}
+        <div className="notif-bell-wrap">
           <button
             onClick={() => setShowNotifDropdown(!showNotifDropdown)}
-            className="btn icon-btn"
-            style={{
-              borderRadius: "50%", padding: "8px", width: "36px", height: "36px",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: "1.2rem", background: "transparent", border: "1px solid var(--surface-border)", position: "relative"
-            }}
+            className={`notif-bell-btn${unreadCount > 0 ? " has-unread" : ""}`}
+            title="Notifications"
           >
             🔔
             {unreadCount > 0 && (
-              <span style={{
-                position: "absolute", top: "-2px", right: "-2px", background: "#ef4444", color: "white",
-                fontSize: "0.7rem", fontWeight: "bold", width: "16px", height: "16px", borderRadius: "50%",
-                display: "flex", alignItems: "center", justifyContent: "center"
-              }}>
-                {unreadCount}
-              </span>
+              <span className="notif-bell-badge">{unreadCount > 9 ? "9+" : unreadCount}</span>
             )}
           </button>
 
           {showNotifDropdown && (
-            <div style={{
-              position: "absolute", top: "100%", right: 0, marginTop: "8px", width: "300px",
-              background: "var(--bg-secondary)", border: "1px solid var(--surface-border)",
-              borderRadius: "var(--radius-md)", boxShadow: "var(--shadow-lg)", zIndex: 50,
-              maxHeight: "400px", overflowY: "auto"
-            }}>
-              <div style={{ padding: "12px", borderBottom: "1px solid var(--surface-border)", fontWeight: "600" }}>
-                Notifications
-              </div>
-              {notifications.length === 0 ? (
-                <div style={{ padding: "16px", textAlign: "center", color: "var(--text-muted)" }}>No notifications</div>
-              ) : (
-                notifications.map(notif => (
-                  <div
-                    key={notif._id}
-                    onClick={() => handleNotificationClick(notif)}
-                    style={{
-                      padding: "12px", borderBottom: "1px solid var(--surface-border)", cursor: "pointer",
-                      background: notif.read ? "transparent" : "rgba(59, 130, 246, 0.08)",
-                      display: "flex", flexDirection: "column", gap: "4px",
-                      transition: "background 0.15s"
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <span style={{ fontSize: "0.85rem" }}>
-                        {notif.type === "module_assigned" ? "📬" : "📢"}
-                      </span>
-                      <span style={{ fontSize: "0.88rem", fontWeight: 600, color: "var(--text-primary)", flex: 1 }}>
-                        {notif.title || (notif.type === "module_assigned" ? "New Module Assigned" : "Announcement")}
-                      </span>
-                      {!notif.read && (
-                        <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#3b82f6", flexShrink: 0 }} />
-                      )}
-                    </div>
-                    <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>{notif.message}</span>
-                    <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                      {new Date(notif.createdAt).toLocaleDateString("en-IN")}
-                      {notif.type === "module_assigned" && (
-                        <span style={{
-                          marginLeft: "8px", padding: "1px 6px", borderRadius: "10px",
-                          background: "rgba(59,130,246,0.15)", color: "#3b82f6", fontSize: "0.68rem"
-                        }}>Module</span>
-                      )}
-                    </span>
+            <>
+              <div className="notif-overlay" onClick={() => setShowNotifDropdown(false)} />
+              <div className="notif-dropdown">
+                {/* Header */}
+                <div className="notif-dropdown-header">
+                  <div className="notif-dropdown-title">
+                    <h3>Notifications</h3>
+                    {unreadCount > 0 && (
+                      <span className="notif-dropdown-count">{unreadCount} new</span>
+                    )}
                   </div>
-                ))
-              )}
-            </div>
+                </div>
+
+                {/* Body */}
+                <div className="notif-dropdown-body">
+                  {notifications.length === 0 ? (
+                    <div className="notif-empty">
+                      <div className="notif-empty-icon">🔔</div>
+                      <h4>All caught up!</h4>
+                      <p>No notifications yet. We'll let you know when something arrives.</p>
+                    </div>
+                  ) : (
+                    notifications.map(notif => {
+                      const isBatch = notif.type === "module_assigned" && notif.batchId;
+                      const isModule = notif.type === "module_assigned" && !notif.batchId;
+                      const iconType = isBatch ? "type-batch" : isModule ? "type-module" : "type-announcement";
+                      const icon = isBatch ? "📦" : isModule ? "📬" : "📢";
+                      const badgeClass = isBatch ? "badge-batch" : isModule ? "badge-module" : "badge-announcement";
+                      const badgeLabel = isBatch ? "Bundle" : isModule ? "Module" : "Notice";
+
+                      return (
+                        <div
+                          key={notif._id}
+                          className={`notif-card${notif.read ? "" : " unread"}`}
+                          onClick={() => handleNotificationClick(notif)}
+                        >
+                          <div className={`notif-card-icon ${iconType}`}>
+                            {icon}
+                            {!notif.read && <span className="notif-unread-dot" />}
+                          </div>
+                          <div className="notif-card-content">
+                            <div className="notif-card-title">
+                              {notif.title || (isModule ? "New Module Assigned" : isBatch ? "Module Bundle" : "Announcement")}
+                            </div>
+                            <div className="notif-card-message">{notif.message}</div>
+                            <div className="notif-card-meta">
+                              <span className="notif-card-time">{timeAgo(notif.createdAt)}</span>
+                              <span className={`notif-card-badge ${badgeClass}`}>{badgeLabel}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Footer */}
+                {notifications.length > 0 && (
+                  <div className="notif-dropdown-footer">
+                    <button className="notif-dropdown-action" onClick={() => setShowNotifDropdown(false)}>
+                      Close
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
 

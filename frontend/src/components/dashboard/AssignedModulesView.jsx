@@ -28,23 +28,13 @@ function DownloadIcon(){ return <svg width="15" height="15" viewBox="0 0 24 24" 
 function MegaphoneIcon(){ return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>; }
 function ClipboardIcon(){ return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>; }
 
-// ── Status Badge ─────────────────────────────────────────────────────────
+// ── Status Badge — Premium ───────────────────────────────────────────────
 function StatusBadge({ status }) {
-  const cfg = {
-    pending:     { label: "Pending",     bg: "rgba(251,191,36,0.15)",  color: "#f59e0b", dot: "#f59e0b" },
-    in_progress: { label: "In Progress", bg: "rgba(59,130,246,0.15)",  color: "#3b82f6", dot: "#3b82f6" },
-    submitted:   { label: "Submitted",   bg: "rgba(16,185,129,0.15)",  color: "#10b981", dot: "#10b981" },
-  };
-  const s = cfg[status] || cfg.pending;
+  const labels = { pending: "Pending", in_progress: "In Progress", submitted: "Submitted" };
   return (
-    <span style={{
-      display: "inline-flex", alignItems: "center", gap: "5px",
-      padding: "3px 10px", borderRadius: "20px",
-      background: s.bg, color: s.color,
-      fontSize: "0.75rem", fontWeight: 600,
-    }}>
-      <span style={{ width: 6, height: 6, borderRadius: "50%", background: s.dot, display: "inline-block" }} />
-      {s.label}
+    <span className={`am-status-badge status-${status || "pending"}`}>
+      <span className="status-dot" />
+      {labels[status] || "Pending"}
     </span>
   );
 }
@@ -433,12 +423,98 @@ function AdminSubmissionsPanel({ onBack, showToast }) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Batch Module View — shows all forms in a module bundle; user picks one to fill
+// ═══════════════════════════════════════════════════════════════════════════
+function BatchModuleView({ batchAssignments, onBack, showToast, onRefresh }) {
+  const [activeForm, setActiveForm] = useState(null);
+
+  if (activeForm) {
+    return (
+      <AssignedModuleForm
+        assignment={activeForm}
+        onBack={() => { setActiveForm(null); onRefresh?.(); }}
+        showToast={showToast}
+        onRefresh={onRefresh}
+      />
+    );
+  }
+
+  const batchName  = batchAssignments[0]?.batchName || "Module Bundle";
+  const totalForms = batchAssignments.length;
+  const submitted  = batchAssignments.filter(a => a.status === "submitted").length;
+  const pending    = batchAssignments.filter(a => a.status === "pending").length;
+
+  return (
+    <div className="dashboard-view animate-fade-in">
+      {/* Header */}
+      <div className="form-header-bar">
+        <button className="btn icon-btn" onClick={onBack}><BackIcon /> Back to My Modules</button>
+        <h2>📦 {batchName}</h2>
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <span style={{
+            padding: "4px 12px", borderRadius: "20px", fontSize: "0.78rem", fontWeight: 600,
+            background: submitted === totalForms ? "rgba(16,185,129,0.15)" : "rgba(59,130,246,0.12)",
+            color: submitted === totalForms ? "#10b981" : "#3b82f6"
+          }}>
+            {submitted}/{totalForms} submitted
+          </span>
+        </div>
+      </div>
+
+      {/* Summary bar */}
+      <div style={{
+        display: "flex", gap: "10px", marginBottom: "24px", flexWrap: "wrap",
+        padding: "16px 20px", borderRadius: "var(--radius-lg)",
+        background: "var(--surface)", border: "1px solid var(--surface-border)",
+        backdropFilter: "blur(8px)", alignItems: "center"
+      }}>
+        <div style={{ fontSize: "0.88rem", color: "var(--text-secondary)", flex: 1 }}>
+          This module bundle contains <strong>{totalForms}</strong> form{totalForms !== 1 ? "s" : ""}. Fill and submit each one.
+        </div>
+        <div style={{ display: "flex", gap: "8px" }}>
+          <span className="am-status-badge status-pending"><span className="status-dot" />{pending} Pending</span>
+          <span className="am-status-badge status-submitted"><span className="status-dot" />{submitted} Done</span>
+        </div>
+      </div>
+
+      {/* Form list */}
+      <div className="am-module-list">
+        {batchAssignments.map((a, idx) => (
+          <div
+            key={a._id}
+            className={`am-module-card status-${a.status}`}
+            onClick={() => setActiveForm(a)}
+            style={{ animationDelay: `${idx * 0.04}s` }}
+          >
+            <div className="am-module-icon">{a.moduleIcon || "📋"}</div>
+            <div className="am-module-info">
+              <div className="am-module-name">{a.moduleName}</div>
+              <div className="am-module-meta">
+                <span className="am-module-meta-item"><span className="meta-icon">📋</span> {(a.moduleFields || []).length} fields</span>
+                {a.submittedAt && (
+                  <span className="am-module-meta-item"><span className="meta-icon">✅</span> {new Date(a.submittedAt).toLocaleDateString("en-IN")}</span>
+                )}
+              </div>
+            </div>
+            <div className="am-module-actions">
+              <StatusBadge status={a.status} />
+              <span className="am-card-arrow">→</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // Main — Assigned Modules View
 // ═══════════════════════════════════════════════════════════════════════════
-function AssignedModulesView({ showToast, onBack, initialAssignmentId }) {
+function AssignedModulesView({ showToast, onBack, initialAssignmentId, initialBatchId }) {
   const [assignments,      setAssignments]      = useState([]);
   const [loading,          setLoading]          = useState(true);
   const [activeAssignment, setActiveAssignment] = useState(null);
+  const [activeBatch,      setActiveBatch]      = useState(null); // array of assignments in a batch
   const [showAdminPanel,   setShowAdminPanel]   = useState(false);
 
   const role    = localStorage.getItem("auth_role") || "";
@@ -450,10 +526,15 @@ function AssignedModulesView({ showToast, onBack, initialAssignmentId }) {
       const res = await fetchAssignedModules();
       const list = res.assignments || [];
       setAssignments(list);
-      // Deep-link: open a specific assignment if id was passed (from notification click)
+      // Deep-link: open a specific assignment (from legacy notification)
       if (initialAssignmentId) {
         const found = list.find(a => a._id === initialAssignmentId);
         if (found) setActiveAssignment(found);
+      }
+      // Deep-link: open a batch by batchId (from new batch notification)
+      if (initialBatchId) {
+        const batchItems = list.filter(a => a.batchId === initialBatchId);
+        if (batchItems.length > 0) setActiveBatch(batchItems);
       }
     } catch (e) {
       showToast?.(e.response?.data?.error || "Failed to load assigned modules", "error");
@@ -474,7 +555,19 @@ function AssignedModulesView({ showToast, onBack, initialAssignmentId }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialAssignmentId]);
 
-  // ── Active form ──
+  // ── Active batch (from new batch notification) ──
+  if (activeBatch) {
+    return (
+      <BatchModuleView
+        batchAssignments={activeBatch}
+        onBack={() => { setActiveBatch(null); loadAssignments(); }}
+        showToast={showToast}
+        onRefresh={loadAssignments}
+      />
+    );
+  }
+
+  // ── Active single form ──
   if (activeAssignment) {
     return (
       <AssignedModuleForm
@@ -496,10 +589,43 @@ function AssignedModulesView({ showToast, onBack, initialAssignmentId }) {
     );
   }
 
-  // ── Main list ──
-  const pending     = assignments.filter(a => a.status === "pending");
-  const in_progress = assignments.filter(a => a.status === "in_progress");
-  const submitted   = assignments.filter(a => a.status === "submitted");
+  // ── Main list: group by batchId ──
+  // Build display items: batch bundles + standalone assignments
+  const batchMap = new Map();
+  const standalone = [];
+  for (const a of assignments) {
+    if (a.batchId) {
+      if (!batchMap.has(a.batchId)) batchMap.set(a.batchId, []);
+      batchMap.get(a.batchId).push(a);
+    } else {
+      standalone.push(a);
+    }
+  }
+
+  // Derive overall status for a batch
+  const batchStatus = (items) => {
+    if (items.every(i => i.status === "submitted")) return "submitted";
+    if (items.some(i => i.status === "in_progress" || i.status === "submitted")) return "in_progress";
+    return "pending";
+  };
+
+  // All displayable items (batches + standalones)
+  const displayItems = [
+    ...Array.from(batchMap.entries()).map(([batchId, items]) => ({
+      type: "batch", batchId, items,
+      label: items[0].batchName || "Module Bundle",
+      icon: "📦",
+      status: batchStatus(items),
+      formCount: items.length,
+      assignedByName: items[0].assignedByName,
+      createdAt: items[0].createdAt,
+    })),
+    ...standalone.map(a => ({ type: "single", ...a })),
+  ];
+
+  const pending     = displayItems.filter(d => d.status === "pending").length;
+  const in_progress = displayItems.filter(d => d.status === "in_progress").length;
+  const submitted   = displayItems.filter(d => d.status === "submitted").length;
 
   return (
     <div className="dashboard-view animate-fade-in">
@@ -531,95 +657,73 @@ function AssignedModulesView({ showToast, onBack, initialAssignmentId }) {
         </div>
       </div>
 
-      {/* Stats bar */}
-      {assignments.length > 0 && (
-        <div style={{
-          display: "flex", gap: "12px", marginBottom: "24px", flexWrap: "wrap"
-        }}>
+      {/* ── Stats Grid — Premium ── */}
+      {displayItems.length > 0 && (
+        <div className="am-stats-grid">
           {[
-            { label: "Total", count: assignments.length, color: "#94a3b8",  bg: "rgba(148,163,184,0.1)" },
-            { label: "Pending", count: pending.length,    color: "#f59e0b",  bg: "rgba(245,158,11,0.1)" },
-            { label: "In Progress", count: in_progress.length, color: "#3b82f6", bg: "rgba(59,130,246,0.1)" },
-            { label: "Submitted", count: submitted.length, color: "#10b981", bg: "rgba(16,185,129,0.1)" },
+            { label: "Total",       count: displayItems.length, color: "#94a3b8",  grad: "linear-gradient(90deg, #94a3b8, #64748b)" },
+            { label: "Pending",     count: pending,             color: "#f59e0b",  grad: "linear-gradient(90deg, #f59e0b, #f97316)" },
+            { label: "In Progress", count: in_progress,         color: "#3b82f6",  grad: "linear-gradient(90deg, #3b82f6, #6366f1)" },
+            { label: "Submitted",   count: submitted,           color: "#10b981", grad: "linear-gradient(90deg, #10b981, #06b6d4)" },
           ].map(s => (
-            <div key={s.label} style={{
-              flex: "1", minWidth: 110, padding: "14px 18px", borderRadius: "var(--radius-md)",
-              background: s.bg, border: `1px solid ${s.color}30`, textAlign: "center"
-            }}>
-              <div style={{ fontSize: "1.8rem", fontWeight: 800, color: s.color }}>{s.count}</div>
-              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>{s.label}</div>
+            <div className="am-stat-card" key={s.label} style={{ "--stat-color": s.color }}>
+              <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, background: s.grad, borderRadius: "3px 3px 0 0" }} />
+              <div className="am-stat-value" style={{ color: s.color }}>{s.count}</div>
+              <div className="am-stat-label">{s.label}</div>
             </div>
           ))}
         </div>
       )}
 
+      {/* ── Content ── */}
       {loading ? (
         <div className="dashboard-loading"><span className="spinner"/><p>Loading assigned modules…</p></div>
-      ) : assignments.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "80px 0", color: "var(--text-muted)" }}>
-          <div style={{ fontSize: "4rem", marginBottom: "16px" }}>📭</div>
-          <h3 style={{ color: "var(--text-secondary)", marginBottom: "8px" }}>No Modules Assigned Yet</h3>
-          <p style={{ fontSize: "0.88rem" }}>Your institute admin hasn't sent any modules to you yet.</p>
-          <p style={{ fontSize: "0.8rem", marginTop: "8px" }}>Check back later or contact your administrator.</p>
+      ) : displayItems.length === 0 ? (
+        <div className="am-empty-state">
+          <div className="am-empty-icon">📭</div>
+          <h3>No Modules Assigned Yet</h3>
+          <p>Your institute admin hasn't sent any modules to you yet. Check back later or contact your administrator.</p>
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-          {assignments.map((a, idx) => {
-            const statusColors = {
-              pending:     { border: "#f59e0b", glow: "rgba(245,158,11,0.15)" },
-              in_progress: { border: "#3b82f6", glow: "rgba(59,130,246,0.15)" },
-              submitted:   { border: "#10b981", glow: "rgba(16,185,129,0.15)" },
-            };
-            const sc = statusColors[a.status] || statusColors.pending;
-
+        <div className="am-module-list">
+          {displayItems.map((item, idx) => {
+            const isBatch = item.type === "batch";
             return (
               <div
-                key={a._id}
-                onClick={() => a.status !== "submitted" ? setActiveAssignment(a) : setActiveAssignment(a)}
-                style={{
-                  display: "flex", alignItems: "center", gap: "16px",
-                  padding: "18px 22px",
-                  background: "var(--bg-secondary)",
-                  border: `1px solid ${sc.border}40`,
-                  borderLeft: `4px solid ${sc.border}`,
-                  borderRadius: "var(--radius-md)",
-                  cursor: "pointer",
-                  transition: "all 0.2s",
-                  boxShadow: `0 2px 12px ${sc.glow}`,
-                  animationDelay: `${idx * 0.04}s`
-                }}
-                onMouseEnter={e => e.currentTarget.style.transform = "translateY(-2px)"}
-                onMouseLeave={e => e.currentTarget.style.transform = ""}
+                key={isBatch ? item.batchId : item._id}
+                className={`am-module-card status-${item.status}${isBatch ? " batch-card" : ""}`}
+                onClick={() => isBatch ? setActiveBatch(item.items) : setActiveAssignment(item)}
+                style={{ animationDelay: `${idx * 0.04}s` }}
               >
                 {/* Icon */}
-                <div style={{
-                  fontSize: "2.2rem", width: 52, height: 52, display: "flex",
-                  alignItems: "center", justifyContent: "center",
-                  background: "var(--bg-primary)", borderRadius: "var(--radius-md)",
-                  flexShrink: 0
-                }}>
-                  {a.moduleIcon || "📋"}
+                <div className="am-module-icon">
+                  {isBatch ? "📦" : (item.moduleIcon || "📋")}
                 </div>
 
                 {/* Info */}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: "1rem", color: "var(--text-primary)", marginBottom: "4px" }}>
-                    {a.moduleName}
+                <div className="am-module-info">
+                  <div className="am-module-name">
+                    {isBatch ? item.label : item.moduleName}
+                    {isBatch && <span className="am-batch-tag" style={{ marginLeft: 10 }}>Bundle</span>}
                   </div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", display: "flex", gap: "14px", flexWrap: "wrap" }}>
-                    <span>📋 {(a.moduleFields || []).length} fields</span>
-                    <span>👤 Assigned by: {a.assignedByName || "Admin"}</span>
-                    <span>📅 {new Date(a.createdAt).toLocaleDateString("en-IN")}</span>
-                    {a.submittedAt && (
-                      <span>✅ Submitted: {new Date(a.submittedAt).toLocaleDateString("en-IN")}</span>
+                  <div className="am-module-meta">
+                    {isBatch ? (
+                      <span className="am-module-meta-item"><span className="meta-icon">📋</span> {item.formCount} form{item.formCount !== 1 ? "s" : ""}</span>
+                    ) : (
+                      <span className="am-module-meta-item"><span className="meta-icon">📋</span> {(item.moduleFields || []).length} fields</span>
+                    )}
+                    <span className="am-module-meta-item"><span className="meta-icon">👤</span> {item.assignedByName || "Admin"}</span>
+                    <span className="am-module-meta-item"><span className="meta-icon">📅</span> {new Date(item.createdAt).toLocaleDateString("en-IN")}</span>
+                    {!isBatch && item.submittedAt && (
+                      <span className="am-module-meta-item"><span className="meta-icon">✅</span> {new Date(item.submittedAt).toLocaleDateString("en-IN")}</span>
                     )}
                   </div>
                 </div>
 
                 {/* Status + arrow */}
-                <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-                  <StatusBadge status={a.status} />
-                  <span style={{ color: "var(--text-muted)", fontSize: "1.2rem" }}>→</span>
+                <div className="am-module-actions">
+                  <StatusBadge status={item.status} />
+                  <span className="am-card-arrow">→</span>
                 </div>
               </div>
             );
