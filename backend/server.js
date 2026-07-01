@@ -62,7 +62,9 @@ const corsOptions = {
     if (allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
-    return callback(new Error("Not allowed by CORS"));
+    // Return false instead of throwing an error to prevent the global 
+    // error handler from returning a 500 without CORS headers.
+    return callback(null, false);
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -70,18 +72,6 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions)); // Must be first
-
-// Handle OPTIONS preflight for all routes using a regex (avoids path-to-regexp PathError with '*')
-app.options(/.*/, (req, res) => {
-  const origin = req.headers.origin;
-  if (origin && allowedOrigins.includes(origin)) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Access-Control-Allow-Credentials", "true");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  }
-  res.sendStatus(204);
-});
 
 // Security and Performance Middleware (applied after CORS)
 app.use(helmet({
