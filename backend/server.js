@@ -95,8 +95,7 @@ const corsOptions = {
   allowedHeaders: ["Content-Type", "Authorization"]
 };
 
-app.use(cors(corsOptions));
-app.options("*", cors(corsOptions)); // Explicitly handle preflight OPTIONS requests for all routes
+app.use(cors(corsOptions)); // Handles all requests including preflight OPTIONS
 
 // Body parsers
 app.use(express.json({ limit: "50mb" }));
