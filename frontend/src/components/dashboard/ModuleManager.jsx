@@ -129,7 +129,6 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const handleSendSpecificModule = (mod) => {
     setBatchPreselect(mod);  // pre-select this module
     setShowSendBatchModal(true);
-    setSendingModule(null);
   };
 
   // ── Called by SendBatchModal when admin confirms ──
