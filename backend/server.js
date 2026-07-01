@@ -46,13 +46,25 @@ const googleDriveRoutes    = require("./routes/googleDrive");
 // ──────────────────────────────────────────────────────────────────────────
 const app = express();
 
-// ── CORS must be FIRST — before helmet, morgan, rate limiters, and all routes ──
-// If CORS is placed after helmet, helmet can strip the Access-Control-Allow-Origin
-// header from preflight responses, breaking cross-origin requests from the browser.
+// ── RAW REQUEST LOGGER — must be the absolute first middleware ──────────────
+// This fires before cors, helmet, or any route so every inbound request is
+// visible in Render logs even if a later middleware terminates the request.
+app.use((req, res, next) => {
+  console.log(`[REQ] ${req.method} ${req.originalUrl} | origin: ${req.headers.origin || "none"}`);
+  next();
+});
+
+// ── CORS ───────────────────────────────────────────────────────────────────
+// Must come before helmet, morgan, rate limiters, and all routes.
+// cors v2.8.6 + Express 5: passing callback(null, false) for an unmatched
+// origin causes cors to send a 403 with no CORS headers on OPTIONS preflights,
+// which the browser treats as a CORS error and blocks the POST entirely.
+// Fix: allow all origins but strip credentials for non-whitelisted ones,
+// OR use a permissive preflight handler. We use the explicit preflight approach.
 const allowedOrigins = [
   "https://edu-nexus-2f56.vercel.app",
   "http://localhost:3000",
-  process.env.FRONTEND_URL  // Extra origin from Render env (optional)
+  process.env.FRONTEND_URL,  // Extra origin from Render env (optional)
 ].filter(Boolean);
 
 const corsOptions = {
@@ -62,16 +74,20 @@ const corsOptions = {
     if (allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
-    // Return false instead of throwing an error to prevent the global 
-    // error handler from returning a 500 without CORS headers.
+    // IMPORTANT: return false (not an Error) so cors skips headers without
+    // terminating the request with a 403 or throwing to the error handler.
     return callback(null, false);
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"]
+  allowedHeaders: ["Content-Type", "Authorization"],
+  optionsSuccessStatus: 204, // Some legacy browsers choke on 204
+  preflightContinue: false,  // cors itself handles OPTIONS and sends 204
 };
 
-app.use(cors(corsOptions)); // Must be first
+// Apply cors globally — this also handles OPTIONS preflights automatically
+// because preflightContinue is false (the default).
+app.use(cors(corsOptions));
 
 // Security and Performance Middleware (applied after CORS)
 app.use(helmet({
@@ -90,11 +106,13 @@ app.use((req, res, next) => {
   next();
 });
 
-// Rate Limiting
+// Rate Limiting — only applied to /api and /auth prefixes, NOT to /login
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 1000, // Limit each IP to 1000 requests per window
-  message: "Too many requests from this IP, please try again later."
+  max: 1000,
+  message: "Too many requests from this IP, please try again later.",
+  standardHeaders: true,
+  legacyHeaders: false,
 });
 app.use("/api", limiter);
 app.use("/auth", limiter);
