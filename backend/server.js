@@ -95,7 +95,19 @@ const corsOptions = {
   allowedHeaders: ["Content-Type", "Authorization"]
 };
 
-app.use(cors(corsOptions)); // Handles all requests including preflight OPTIONS
+app.use(cors(corsOptions)); // Apply CORS headers to all requests
+
+// Handle OPTIONS preflight for all routes using a regex (avoids path-to-regexp PathError with '*')
+app.options(/.*/, (req, res) => {
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  }
+  res.sendStatus(204);
+});
 
 // Body parsers
 app.use(express.json({ limit: "50mb" }));
