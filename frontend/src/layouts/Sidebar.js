@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useCallback, memo } from "react";
 
-// ── Premium Colored SVG Icons ──
+// ── Premium Colored SVG Icons — defined once at module scope (never re-created) ──
 function DashboardIcon() {
   return (
     <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#6366f1,#818cf8)", "--icon-glow": "rgba(99,102,241,0.35)"}}>
@@ -44,7 +44,7 @@ function LogoutIcon() {
 function CollapseIcon({ collapsed }) {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-      style={{transform: collapsed ? 'rotate(180deg)' : 'none', transition: 'transform 0.3s ease'}}>
+      style={{transform: collapsed ? 'rotate(180deg)' : 'none', transition: 'transform 0.25s ease'}}>
       <polyline points="15 18 9 12 15 6"/>
     </svg>
   );
@@ -92,6 +92,7 @@ function RecordsIcon() {
   );
 }
 
+// MENU items defined once at module scope — icon elements are stable references
 const MENU = {
   super_admin: [
     { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
@@ -136,23 +137,28 @@ const MENU = {
   ],
 };
 
-function Sidebar({ role, currentView, setCurrentView, onLogout }) {
+// ── Sidebar — memoized to prevent re-render when unrelated App state changes ──
+const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLogout }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const items = MENU[role] || MENU.student;
 
-  const navigate = (view) => {
+  const navigate = useCallback((view) => {
     setCurrentView(view);
     setMobileOpen(false);
-  };
+  }, [setCurrentView]);
+
+  const toggleCollapse = useCallback(() => setCollapsed(v => !v), []);
+  const toggleMobile   = useCallback(() => setMobileOpen(v => !v), []);
+  const closeMobile    = useCallback(() => setMobileOpen(false), []);
 
   return (
     <>
-      <button className="sidebar-mobile-toggle" onClick={() => setMobileOpen(v => !v)}>
+      <button className="sidebar-mobile-toggle" onClick={toggleMobile}>
         {mobileOpen ? "✕" : "☰"}
       </button>
 
-      {mobileOpen && <div className="sidebar-overlay active" onClick={() => setMobileOpen(false)} />}
+      {mobileOpen && <div className="sidebar-overlay active" onClick={closeMobile} />}
 
       <aside className={`sidebar ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}>
         {/* Brand */}
@@ -191,7 +197,7 @@ function Sidebar({ role, currentView, setCurrentView, onLogout }) {
 
         {/* Footer */}
         <div className="sidebar-footer">
-          <button className="sidebar-link" onClick={() => setCollapsed(!collapsed)} title={collapsed ? "Expand" : "Collapse"}>
+          <button className="sidebar-link" onClick={toggleCollapse} title={collapsed ? "Expand" : "Collapse"}>
             <span className="link-icon"><CollapseIcon collapsed={collapsed} /></span>
             {!collapsed && <span className="link-label">Collapse</span>}
           </button>
@@ -203,6 +209,6 @@ function Sidebar({ role, currentView, setCurrentView, onLogout }) {
       </aside>
     </>
   );
-}
+});
 
 export default Sidebar;

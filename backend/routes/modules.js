@@ -164,6 +164,10 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
     let totalInserted = 0;
     let totalSkipped  = 0;
 
+    // ── Track per-user new-assignment counts to send ONE notification per user ──
+    // Map: userId → { instituteName, newCount }
+    const userNotifyMap = new Map();
+
     // Process each module × user combination
     for (const mod of modules) {
       // Determine which roles this module targets
@@ -175,7 +179,7 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
       if (eligibleUsers.length === 0) continue;
 
       const assignmentsToInsert = [];
-      const usersToNotify = [];
+      const correspondingUsers  = [];
 
       for (const user of eligibleUsers) {
         // Skip if userId is missing (corrupted user record)
@@ -200,32 +204,47 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
           status:         "pending",
           formData:       {},
         });
-        usersToNotify.push({
-          userId:        user.userId,
-          instituteName: user.instituteName || req.user.instituteName || "",
-        });
+        correspondingUsers.push(user);
       }
 
       if (assignmentsToInsert.length > 0) {
-        const result = await AssignedModule.insertMany(assignmentsToInsert);
-        totalInserted += result.length;
+        await AssignedModule.insertMany(assignmentsToInsert);
+        totalInserted += assignmentsToInsert.length;
 
-        // Build notifications with correct assignmentId from freshly inserted docs
-        const notificationsToInsert = result.map((savedAssignment, i) => ({
-          userId:        usersToNotify[i].userId,
-          instituteName: usersToNotify[i].instituteName,
-          type:          "module_assigned",
-          title:         "New Module Assigned",
-          message:       `You have received a new module from your institute: "${mod.name}". Please complete and submit the required forms.`,
-          moduleId:      mod.moduleId,
-          assignmentId:  savedAssignment._id.toString(),
-          read:          false,
-        }));
-
-        if (notificationsToInsert.length > 0) {
-          await Notification.insertMany(notificationsToInsert);
+        // Accumulate per-user new-module count — do NOT create notifications here.
+        // A single consolidated notification is created per user after all modules
+        // are processed, so the user receives exactly ONE notification regardless
+        // of how many individual forms are included.
+        for (const user of correspondingUsers) {
+          if (!userNotifyMap.has(user.userId)) {
+            userNotifyMap.set(user.userId, {
+              instituteName: user.instituteName || req.user.instituteName || "",
+              newCount: 0,
+            });
+          }
+          userNotifyMap.get(user.userId).newCount += 1;
         }
       }
+    }
+
+    // ── Create exactly ONE notification per user summarising all new assignments ──
+    if (userNotifyMap.size > 0) {
+      const notificationsToInsert = [];
+      for (const [userId, { instituteName, newCount }] of userNotifyMap.entries()) {
+        notificationsToInsert.push({
+          userId,
+          instituteName,
+          type:         "module_assigned",
+          title:        "New Modules Assigned",
+          message:      `You have been assigned ${newCount} new module form${newCount !== 1 ? "s" : ""} by your institute administrator. Please open My Modules to complete and submit them.`,
+          moduleId:     "",
+          assignmentId: "",
+          batchId:      "",
+          batchName:    "",
+          read:         false,
+        });
+      }
+      await Notification.insertMany(notificationsToInsert);
     }
 
     res.json({
@@ -331,13 +350,14 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
         await AssignedModule.insertMany(assignmentsToInsert);
         totalInserted += assignmentsToInsert.length;
 
-        // ONE notification per user for the entire batch
+        // ONE notification per user for the entire batch — shows only the module name,
+        // never individual form names.
         await Notification.create({
           userId:        user.userId,
           instituteName: user.instituteName || req.user.instituteName || "",
           type:          "module_assigned",
-          title:         `New Module: ${trimmedBatchName}`,
-          message:       `You have been assigned a new module bundle: "${trimmedBatchName}" containing ${assignmentsToInsert.length} form(s). Please complete and submit all required forms.`,
+          title:         "New Module Assigned",
+          message:       `You have received a new module from your institute: "${trimmedBatchName}". Please complete and submit all required forms.`,
           moduleId:      "",
           assignmentId:  "",
           batchId,

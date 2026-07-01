@@ -74,9 +74,21 @@ app.use("/auth", limiter);
 //   next();
 // });
 
-// CORS — allow the frontend origin
+// CORS — allow the frontend origin (from env for production, fallback for local dev)
+const allowedOrigins = [
+  process.env.FRONTEND_URL || "http://localhost:3000",
+  "http://localhost:3000",
+].filter(Boolean);
+
 app.use(cors({
-  origin: "http://localhost:3000",
+  origin: function (origin, callback) {
+    // Allow requests with no origin (mobile apps, curl, server-to-server)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error("Not allowed by CORS"));
+  },
   credentials: true
 }));
 
@@ -143,7 +155,10 @@ const { seedDefaultModules } = require("./models/Module");
   await seedDefaultUsers();
   await seedDefaultModules();
 
-  app.listen(5000, () => {
-    console.log("Server running on port 5000");
+  const PORT = process.env.PORT || 5000;
+  app.listen(PORT, () => {
+    console.log(`🚀 Server running on port ${PORT}`);
+    console.log(`   Environment: ${process.env.NODE_ENV || "development"}`);
+    console.log(`   Frontend:    ${process.env.FRONTEND_URL || "http://localhost:3000"}`);
   });
 })();

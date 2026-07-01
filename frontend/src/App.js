@@ -8,7 +8,7 @@
  *  4. Fetch and own the storedData state (passed down as props).
  */
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import "./styles/App.css";
 
@@ -136,6 +136,34 @@ function App() {
       }
   }, [isLoggedIn, checkDrive]);
 
+  // ── Handlers — memoized (must be before any early returns) ──────────
+  const openAddDataFlow = useCallback(() => {
+    setNewFileName("");
+    setShowFileNamePrompt(true);
+  }, []);
+
+  const confirmFileName = useCallback(() => {
+    if (!newFileName.trim()) return;
+    setActiveFileName(newFileName.trim());
+    setShowFileNamePrompt(false);
+    safeSetCurrentView("addData");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [newFileName, safeSetCurrentView]);
+
+  // ── Get the back-navigation target for sub-views ──────────────────────
+  const getDashboardView = useCallback(() => {
+    const r = loggedInUser?.role;
+    if (r === "super_admin" || r === "admin" || r === "university_admin" || r === "institute_admin") return "adminDashboard";
+    if (r === "faculty") return "facultyDashboard";
+    return "studentDashboard";
+  }, [loggedInUser?.role]);
+
+  // ── Shared Framer Motion transition — single object, never recreated ──
+  const motionTransition = useMemo(() => ({ duration: 0.15, ease: [0.16, 1, 0.3, 1] }), []);
+  const motionInitial    = useMemo(() => ({ opacity: 0, y: 10 }), []);
+  const motionAnimate    = useMemo(() => ({ opacity: 1, y: 0 }), []);
+  const motionExit       = useMemo(() => ({ opacity: 0, y: -8 }), []);
+
   // ── Auth gate ─────────────────────────────────────────────────────────
   if (loading) {
     return (
@@ -163,28 +191,6 @@ function App() {
       />
     );
   }
-
-  // ── Handlers ──────────────────────────────────────────────────────────
-  const openAddDataFlow = () => {
-    setNewFileName("");
-    setShowFileNamePrompt(true);
-  };
-
-  const confirmFileName = () => {
-    if (!newFileName.trim()) return;
-    setActiveFileName(newFileName.trim());
-    setShowFileNamePrompt(false);
-    safeSetCurrentView("addData");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  // ── Get the back-navigation target for sub-views ──────────────────────
-  const getDashboardView = () => {
-    const r = loggedInUser?.role;
-    if (r === "super_admin" || r === "admin" || r === "university_admin" || r === "institute_admin") return "adminDashboard";
-    if (r === "faculty") return "facultyDashboard";
-    return "studentDashboard";
-  };
 
   // ── Render ────────────────────────────────────────────────────────────
   return (
@@ -241,24 +247,24 @@ function App() {
             <AnimatePresence mode="wait">
               {/* ── Role-Based Dashboards ── */}
               {currentView === "adminDashboard" && (
-                <motion.div key="adminDashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                <motion.div key="adminDashboard" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
                   <AdminDashboard setCurrentView={safeSetCurrentView} />
                 </motion.div>
               )}
               {currentView === "facultyDashboard" && (
-                <motion.div key="facultyDashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                <motion.div key="facultyDashboard" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
                   <FacultyDashboard setCurrentView={safeSetCurrentView} />
                 </motion.div>
               )}
               {currentView === "studentDashboard" && (
-                <motion.div key="studentDashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                <motion.div key="studentDashboard" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
                   <StudentDashboard setCurrentView={safeSetCurrentView} />
                 </motion.div>
               )}
 
               {/* ── Student Records ── */}
               {currentView === "studentRecords" && (
-                <motion.div key="studentRecords" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                <motion.div key="studentRecords" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition} className="dashboard-view animate-fade-in">
                   <div className="form-header-bar">
                     <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView("studentDashboard")}>← Back</button>
                     <h2>📚 Student Records</h2>
@@ -270,7 +276,7 @@ function App() {
 
               {/* ── Faculty Data ── */}
               {currentView === "facultyData" && (
-                <motion.div key="facultyData" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                <motion.div key="facultyData" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition} className="dashboard-view animate-fade-in">
                   <div className="form-header-bar">
                     <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView("facultyDashboard")}>← Back</button>
                     <h2>📋 Faculty Records</h2>
@@ -284,7 +290,7 @@ function App() {
 
               {/* ── Excel Manager ── */}
               {currentView === "excelManager" && (
-                <motion.div key="excelManager" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                <motion.div key="excelManager" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition} className="dashboard-view animate-fade-in">
                   <div className="form-header-bar" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center" }}>
                     <div style={{ justifySelf: "start" }}>
                       <button type="button" className="btn small-btn" style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }} onClick={() => safeSetCurrentView(getDashboardView())}>← Dashboard</button>
@@ -298,14 +304,14 @@ function App() {
 
               {/* ── Add Data ── */}
               {currentView === "addData" && (
-                <motion.div key="addData" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                <motion.div key="addData" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
                   <AddDataForm activeFileName={activeFileName} onBack={() => safeSetCurrentView("excelManager")} onRefresh={() => {}} showToast={showToast} />
                 </motion.div>
               )}
 
               {/* ── Module Manager (Add New Form) ── */}
               {currentView === "moduleManager" && (
-                <motion.div key="moduleManager" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                <motion.div key="moduleManager" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
                   <ModuleManager showToast={showToast} onRefresh={() => {}} onNavigate={setCurrentView} />
                 </motion.div>
               )}
@@ -313,7 +319,7 @@ function App() {
 
               {/* ── AI Data Manager ── */}
               {currentView === "aiExcelManager" && (
-                <motion.div key="aiExcelManager" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                <motion.div key="aiExcelManager" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition} className="dashboard-view animate-fade-in">
                   <div className="form-header-bar">
                     <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView(getDashboardView())}>← Dashboard</button>
                     <h2>🤖 AI Data Manager</h2>
@@ -325,7 +331,7 @@ function App() {
 
               {/* ── User Management (Super Admin only) ── */}
               {currentView === "userManagement" && (
-                <motion.div key="userManagement" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }} className="dashboard-view animate-fade-in">
+                <motion.div key="userManagement" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition} className="dashboard-view animate-fade-in">
                   <div className="form-header-bar">
                     <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView("adminDashboard")}>← Dashboard</button>
                     <h2>👥 User Management</h2>
@@ -337,14 +343,14 @@ function App() {
 
               {/* ── User Profile ── */}
               {currentView === "userProfile" && (
-                <motion.div key="userProfile" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                <motion.div key="userProfile" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
                   <UserProfile showToast={showToast} onLogout={logout} onBack={() => safeSetCurrentView(getDashboardView())} />
                 </motion.div>
               )}
 
               {/* ── My Assigned Modules ── */}
               {currentView === "assignedModules" && (
-                <motion.div key="assignedModules" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.2 }}>
+                <motion.div key="assignedModules" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
                   <AssignedModulesView
                     showToast={showToast}
                     onBack={() => { setSelectedAssignmentId(null); setSelectedBatchId(null); safeSetCurrentView(getDashboardView()); }}

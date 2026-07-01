@@ -35,9 +35,9 @@
   --sidebar-width: 260px;
   --sidebar-collapsed: 72px;
   --topbar-height: 64px;
-  --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-fast: all 0.15s ease;
-  --transition-spring: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  --transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+  --transition-fast: color 0.12s ease, background-color 0.12s ease, opacity 0.12s ease;
+  --transition-spring: color 0.3s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   --shadow-xs: 0 1px 2px rgba(0,0,0,0.2);
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.3);
@@ -67,6 +67,20 @@ body.light-theme {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+/* ── GPU Performance Hints ── */
+*,
+*::before,
+*::after {
+  /* Prevent layout thrash from scroll-linked effects */
+  scroll-behavior: auto;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* Hints for touch scrolling */
+  -webkit-overflow-scrolling: touch;
 }
 
 body {
@@ -255,7 +269,7 @@ body {
   background: var(--icon-grad, linear-gradient(135deg,#6366f1,#818cf8));
   color: #fff;
   flex-shrink: 0;
-  transition: all 0.3s cubic-bezier(0.16,1,0.3,1);
+  transition: transform 0.2s cubic-bezier(0.16,1,0.3,1), box-shadow 0.2s ease;
   box-shadow: 0 2px 8px var(--icon-glow, rgba(99,102,241,0.25));
 }
 
@@ -3824,18 +3838,19 @@ body {
   letter-spacing: 0.5px;
 }
 
-/* Module cards list */
+/* Module cards list — 4-column responsive grid */
 .am-module-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  align-items: start;
 }
 
 .am-module-card {
   display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 20px 24px;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 18px 16px;
   background: var(--surface);
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-lg);
@@ -3844,15 +3859,17 @@ body {
   position: relative;
   overflow: hidden;
   backdrop-filter: blur(8px);
+  height: 100%;
+  box-sizing: border-box;
 }
 
 .am-module-card::before {
   content: '';
   position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 4px;
-  border-radius: 4px 0 0 4px;
-  transition: width 0.25s ease;
+  left: 0; top: 0; right: 0;
+  height: 4px;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.25s ease;
 }
 
 .am-module-card:hover {
@@ -3862,16 +3879,16 @@ body {
 }
 
 .am-module-card:hover::before {
-  width: 5px;
+  height: 5px;
 }
 
 .am-module-card:active {
   transform: translateY(-1px);
 }
 
-.am-module-card.status-pending::before     { background: linear-gradient(180deg, #f59e0b, #f97316); }
-.am-module-card.status-in_progress::before { background: linear-gradient(180deg, #3b82f6, #6366f1); }
-.am-module-card.status-submitted::before   { background: linear-gradient(180deg, #10b981, #06b6d4); }
+.am-module-card.status-pending::before     { background: linear-gradient(90deg, #f59e0b, #f97316); }
+.am-module-card.status-in_progress::before { background: linear-gradient(90deg, #3b82f6, #6366f1); }
+.am-module-card.status-submitted::before   { background: linear-gradient(90deg, #10b981, #06b6d4); }
 
 .am-module-card.status-pending:hover     { border-color: rgba(245, 158, 11, 0.2); box-shadow: 0 12px 40px rgba(245, 158, 11, 0.08), 0 4px 12px rgba(0,0,0,0.1); }
 .am-module-card.status-in_progress:hover { border-color: rgba(59, 130, 246, 0.2); box-shadow: 0 12px 40px rgba(59, 130, 246, 0.08), 0 4px 12px rgba(0,0,0,0.1); }
@@ -3901,6 +3918,7 @@ body {
 .am-module-info {
   flex: 1;
   min-width: 0;
+  width: 100%;
 }
 
 .am-module-name {
@@ -3932,12 +3950,14 @@ body {
   opacity: 0.7;
 }
 
-/* Module card right side */
+/* Module card bottom row — badge + arrow */
 .am-module-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
-  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin-top: auto;
 }
 
 /* Status badge — premium */
@@ -4065,15 +4085,25 @@ body {
   letter-spacing: 0.03em;
 }
 
-/* Responsive */
+/* Responsive — module grid breakpoints */
+@media (max-width: 1100px) {
+  .am-module-list {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
 @media (max-width: 768px) {
   .am-stats-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 10px;
   }
-  .am-module-card {
-    padding: 16px 18px;
+  .am-module-list {
+    grid-template-columns: repeat(2, 1fr);
     gap: 12px;
+  }
+  .am-module-card {
+    padding: 14px 14px 12px;
+    gap: 10px;
   }
   .am-module-icon {
     width: 44px;
@@ -4090,6 +4120,10 @@ body {
 @media (max-width: 480px) {
   .am-stats-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .am-module-list {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
   .am-module-meta {
     flex-direction: column;
@@ -7856,13 +7890,15 @@ h1, h2, h3, h4,
     radial-gradient(ellipse 600px 500px at 85% 15%, var(--nebula-3) 0%, transparent 70%),
     radial-gradient(ellipse 700px 500px at 50% 85%, var(--nebula-2) 0%, transparent 60%),
     radial-gradient(ellipse 500px 400px at 75% 65%, var(--nebula-4) 0%, transparent 60%);
-  animation: auroraShift 20s ease-in-out infinite alternate;
+  animation: auroraShift 25s ease-in-out infinite alternate;
+  will-change: opacity;
 }
 
 @keyframes auroraShift {
-  0% { opacity: 0.8; filter: hue-rotate(0deg); }
-  50% { opacity: 1; filter: hue-rotate(8deg); }
-  100% { opacity: 0.9; filter: hue-rotate(-5deg); }
+  /* Removed filter: hue-rotate() — it forces full-viewport GPU repaint every frame */
+  0% { opacity: 0.8; }
+  50% { opacity: 1; }
+  100% { opacity: 0.9; }
 }
 
 /* Subtle dot-grid overlay */
@@ -7884,9 +7920,11 @@ h1, h2, h3, h4,
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
-  filter: blur(60px);
+  filter: blur(40px);
   opacity: 0.5;
-  animation: orbDrift 12s ease-in-out infinite alternate;
+  animation: orbDrift 15s ease-in-out infinite alternate;
+  will-change: transform;
+  contain: strict;
 }
 
 .nebula-orb--1 {
@@ -8759,11 +8797,11 @@ body.light-theme .data-table th {
 @keyframes fadeInUp3D {
   from {
     opacity: 0;
-    transform: perspective(1000px) translateY(24px) rotateX(-3deg);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
-    transform: perspective(1000px) translateY(0) rotateX(0);
+    transform: translateY(0);
   }
 }
 
@@ -8799,21 +8837,23 @@ body.light-theme .data-table th {
   100% { border-color: rgba(99, 102, 241, 0.1); }
 }
 
-/* Page transition overrides */
+/* Page transition overrides — fast & smooth (no perspective/rotateX = no compositing overhead) */
 .dashboard-view,
 .dashboard-content-view {
-  animation: fadeInUp3D 0.5s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  animation: fadeInUp3D 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  will-change: transform, opacity;
 }
 
 .animate-fade-in {
-  animation: fadeInUp3D 0.5s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  animation: fadeInUp3D 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  will-change: transform, opacity;
 }
 
 .slide-in {
   animation: slideInFromRight3D 0.45s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
-/* ── Staggered card reveals ── */
+/* ── Staggered card reveals — shorter duration for snappy feel ── */
 .stats-grid > *,
 .am-stats-grid > *,
 .dashboard-action-grid > *,
@@ -8821,7 +8861,9 @@ body.light-theme .data-table th {
 .admin-dash-actions > *,
 .am-module-list > * {
   opacity: 0;
-  animation: fadeInUp3D 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeInUp3D 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  contain: content;
 }
 
 .stats-grid > *:nth-child(1),
@@ -8829,51 +8871,47 @@ body.light-theme .data-table th {
 .dashboard-action-grid > *:nth-child(1),
 .admin-dash-stats > *:nth-child(1),
 .admin-dash-actions > *:nth-child(1),
-.am-module-list > *:nth-child(1) { animation-delay: 0.06s; }
+.am-module-list > *:nth-child(1) { animation-delay: 0.03s; }
 
 .stats-grid > *:nth-child(2),
 .am-stats-grid > *:nth-child(2),
 .dashboard-action-grid > *:nth-child(2),
 .admin-dash-stats > *:nth-child(2),
 .admin-dash-actions > *:nth-child(2),
-.am-module-list > *:nth-child(2) { animation-delay: 0.12s; }
+.am-module-list > *:nth-child(2) { animation-delay: 0.06s; }
 
 .stats-grid > *:nth-child(3),
 .am-stats-grid > *:nth-child(3),
 .dashboard-action-grid > *:nth-child(3),
 .admin-dash-stats > *:nth-child(3),
 .admin-dash-actions > *:nth-child(3),
-.am-module-list > *:nth-child(3) { animation-delay: 0.18s; }
+.am-module-list > *:nth-child(3) { animation-delay: 0.09s; }
 
 .stats-grid > *:nth-child(4),
 .am-stats-grid > *:nth-child(4),
 .dashboard-action-grid > *:nth-child(4),
 .admin-dash-stats > *:nth-child(4),
 .admin-dash-actions > *:nth-child(4),
-.am-module-list > *:nth-child(4) { animation-delay: 0.24s; }
+.am-module-list > *:nth-child(4) { animation-delay: 0.12s; }
 
 .dashboard-action-grid > *:nth-child(5),
-.admin-dash-actions > *:nth-child(5) { animation-delay: 0.30s; }
+.admin-dash-actions > *:nth-child(5) { animation-delay: 0.15s; }
 .dashboard-action-grid > *:nth-child(6),
-.admin-dash-actions > *:nth-child(6) { animation-delay: 0.36s; }
+.admin-dash-actions > *:nth-child(6) { animation-delay: 0.18s; }
 
-.am-module-list > *:nth-child(5) { animation-delay: 0.30s; }
-.am-module-list > *:nth-child(6) { animation-delay: 0.36s; }
-.am-module-list > *:nth-child(7) { animation-delay: 0.42s; }
-.am-module-list > *:nth-child(8) { animation-delay: 0.48s; }
-.am-module-list > *:nth-child(n+9) { animation-delay: 0.50s; }
+.am-module-list > *:nth-child(5) { animation-delay: 0.15s; }
+.am-module-list > *:nth-child(6) { animation-delay: 0.18s; }
+.am-module-list > *:nth-child(7) { animation-delay: 0.20s; }
+.am-module-list > *:nth-child(8) { animation-delay: 0.22s; }
+.am-module-list > *:nth-child(n+9) { animation-delay: 0.24s; }
 
 /* ── 3D Floating Spinner ── */
 .spinner {
   border: 3px solid rgba(99, 102, 241, 0.12) !important;
   border-top-color: var(--primary-hover) !important;
-  box-shadow: 0 0 20px rgba(99, 102, 241, 0.18) !important;
-  animation: spin3d 0.8s cubic-bezier(0.5, 0, 0.5, 1) infinite !important;
-}
-
-@keyframes spin3d {
-  0% { transform: perspective(120px) rotateX(12deg) rotateZ(0deg); }
-  100% { transform: perspective(120px) rotateX(12deg) rotateZ(360deg); }
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.12) !important;
+  animation: spin 0.7s linear infinite !important;
+  will-change: transform;
 }
 
 .dashboard-loading {
@@ -10042,3 +10080,45 @@ body.light-theme .module-form-header {
   }
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+   REDUCED MOTION — Respect user accessibility preference
+   ══════════════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   PERFORMANCE — Content Visibility & Containment
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* Cards and grids that may be below the fold get content-visibility auto
+   so the browser can skip layout/paint for off-screen items */
+.am-module-list,
+.admin-dash-actions,
+.dashboard-action-grid {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 500px;
+}
+
+/* Fixed position elements should be isolated compositing layers */
+.sidebar,
+.topbar,
+.app-layout::before,
+.app-layout::after {
+  will-change: auto;
+  contain: layout style;
+}
+
+/* Prevent box-shadow and backdrop-filter repaint on interactive elements
+   by promoting them to their own compositing layer only while animating */
+.btn:active,
+.sidebar-link:active {
+  will-change: transform;
+}

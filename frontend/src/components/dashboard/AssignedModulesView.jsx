@@ -17,6 +17,7 @@ import {
   submitAssignedModule,
   fetchAdminSubmissions,
   exportAssignedModuleReport,
+  exportMyModules,
   postAnnouncement,
 } from "../../services/api";
 
@@ -516,9 +517,21 @@ function AssignedModulesView({ showToast, onBack, initialAssignmentId, initialBa
   const [activeAssignment, setActiveAssignment] = useState(null);
   const [activeBatch,      setActiveBatch]      = useState(null); // array of assignments in a batch
   const [showAdminPanel,   setShowAdminPanel]   = useState(false);
+  const [exporting,        setExporting]        = useState(false);
 
   const role    = localStorage.getItem("auth_role") || "";
   const isAdmin = ["super_admin","university_admin","institute_admin","admin"].includes(role);
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await exportMyModules();
+    } catch (e) {
+      showToast?.(e.response?.data?.error || "Failed to export module data", "error");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const loadAssignments = useCallback(async () => {
     setLoading(true);
@@ -639,7 +652,7 @@ function AssignedModulesView({ showToast, onBack, initialAssignmentId, initialBa
             Modules assigned to you by your institute. Fill and submit to complete.
           </p>
         </div>
-        <div style={{ display: "flex", gap: "10px" }}>
+        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           {isAdmin && (
             <button
               className="btn primary-btn small-btn"
@@ -649,6 +662,17 @@ function AssignedModulesView({ showToast, onBack, initialAssignmentId, initialBa
               <ClipboardIcon /> View Submissions
             </button>
           )}
+          <button
+            className="btn primary-btn small-btn"
+            style={{ background: "linear-gradient(135deg,#10b981,#059669)", opacity: exporting ? 0.75 : 1 }}
+            onClick={handleExport}
+            disabled={exporting || assignments.length === 0}
+            title="Export my module data to Excel"
+          >
+            {exporting
+              ? <><span className="spinner" style={{ width: 12, height: 12 }} /> Exporting…</>
+              : <><DownloadIcon /> Export</>}
+          </button>
           {onBack && (
             <button className="btn small-btn" style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }} onClick={onBack}>
               ← Dashboard

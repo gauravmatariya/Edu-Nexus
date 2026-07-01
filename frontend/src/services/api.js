@@ -294,4 +294,23 @@ export const exportAssignedModuleReport = (moduleId = "") => {
   });
 };
 
+// ── My Module Export (faculty / student — their own data) ─────────────────
+export const exportMyModules = () => {
+  backendApi.get("/api/assigned-modules/my/export", { responseType: "blob" }).then(response => {
+    const blob = new Blob([response.data], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const dlUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+    a.href = dlUrl;
+    a.download = `My_Modules_${dateStr}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(dlUrl);
+    a.remove();
+  });
+};
+
 export default backendApi;

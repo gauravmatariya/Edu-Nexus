@@ -19,25 +19,42 @@ const mongoOptions = {
 };
 
 async function connectDB() {
-  if (!process.env.MONGODB_URI) {
-    console.error("❌ MONGODB_URI not found in .env file");
-    console.warn("⚠ Proceeding without MongoDB. Only local JSON and Supabase features will fully work.");
+  const uri = process.env.MONGODB_URI;
+
+  if (!uri) {
+    console.error("❌ MONGODB_URI not found in environment variables.");
+    console.error("   Set MONGODB_URI in your .env file (local) or in the Render dashboard (production).");
+    process.exit(1);
+  }
+
+  // Log which host we're connecting to (mask credentials for safety)
+  try {
+    const safeUri = uri.replace(/:\/\/([^:]+):([^@]+)@/, "://$1:****@");
+    console.log(`🔌 Connecting to MongoDB: ${safeUri}`);
+  } catch (_) {
+    console.log("🔌 Connecting to MongoDB...");
   }
 
   try {
-    await mongoose.connect(process.env.MONGODB_URI, mongoOptions);
-    console.log("✓ MongoDB Atlas connected successfully");
+    await mongoose.connect(uri, mongoOptions);
+    console.log("✅ MongoDB connected successfully");
+    console.log(`   Database: ${mongoose.connection.name}`);
+    console.log(`   Host:     ${mongoose.connection.host}`);
   } catch (err) {
-    console.error("✗ MongoDB connection failed:", err.message);
-    console.warn("⚠ Proceeding without MongoDB. Only local JSON and Supabase features will fully work.");
+    console.error("❌ MongoDB connection failed:", err.message);
+    process.exit(1);
   }
 
   mongoose.connection.on("disconnected", () => {
-    console.warn("⚠ MongoDB disconnected");
+    console.warn("⚠ MongoDB disconnected — will auto-reconnect if possible");
+  });
+
+  mongoose.connection.on("reconnected", () => {
+    console.log("✅ MongoDB reconnected");
   });
 
   mongoose.connection.on("error", (err) => {
-    console.error("MongoDB error:", err.message);
+    console.error("❌ MongoDB runtime error:", err.message);
   });
 }
 

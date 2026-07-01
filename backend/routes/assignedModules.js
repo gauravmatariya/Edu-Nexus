@@ -67,6 +67,185 @@ router.get(
 );
 
 /**
+ * GET /api/assigned-modules/my/export
+ * Generates an Excel file of the currently logged-in user's own module data.
+ * Uses the exact same formatting as the admin export.
+ * All modules (any status) are included so the user can see their progress.
+ */
+router.get("/my/export", authenticateToken, async (req, res) => {
+  try {
+    // Fetch ALL assignments for this user (all statuses)
+    const assignments = await AssignedModule.find({ userId: req.user.userId })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "EduNexus Portal";
+    workbook.created = new Date();
+
+    const sheet = workbook.addWorksheet("My Module Data", {
+      properties: { defaultColWidth: 18 },
+      pageSetup: { orientation: "landscape", fitToPage: true },
+    });
+
+    const BORDER_THIN = {
+      top: { style: "thin" }, left: { style: "thin" },
+      bottom: { style: "thin" }, right: { style: "thin" },
+    };
+
+    const now = new Date();
+    let currentRow = 1;
+
+    // ── Report title ──
+    const totalCols = 12;
+    sheet.mergeCells(currentRow, 1, currentRow, totalCols);
+    const titleCell = sheet.getRow(currentRow).getCell(1);
+    const userName = req.user.name || req.user.userId || "User";
+    titleCell.value = `My Module Data — ${userName}`;
+    titleCell.font = { bold: true, size: 16, color: { argb: "FF1A1A2E" } };
+    titleCell.alignment = { horizontal: "center", vertical: "middle" };
+    titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0F4C3" } };
+    sheet.getRow(currentRow).height = 36;
+    currentRow += 1;
+
+    // ── Date row ──
+    sheet.mergeCells(currentRow, 1, currentRow, totalCols);
+    const dateCell = sheet.getRow(currentRow).getCell(1);
+    dateCell.value = `Generated on: ${now.toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" })} at ${now.toLocaleTimeString("en-IN")}`;
+    dateCell.font = { italic: true, size: 10, color: { argb: "FF777777" } };
+    dateCell.alignment = { horizontal: "center" };
+    currentRow += 2;
+
+    // ── Group by moduleId (preserving the same structure as admin export) ──
+    const groupedByModule = {};
+    for (const sub of assignments) {
+      const key = sub.moduleId;
+      if (!groupedByModule[key]) groupedByModule[key] = { info: sub, rows: [] };
+      groupedByModule[key].rows.push(sub);
+    }
+
+    if (Object.keys(groupedByModule).length === 0) {
+      // No data — write a placeholder
+      sheet.mergeCells(currentRow, 1, currentRow, totalCols);
+      const emptyCell = sheet.getRow(currentRow).getCell(1);
+      emptyCell.value = "No module data found.";
+      emptyCell.font = { size: 12, italic: true, color: { argb: "FF999999" } };
+      emptyCell.alignment = { horizontal: "center" };
+    }
+
+    for (const [, { info, rows }] of Object.entries(groupedByModule)) {
+      const fields    = info.moduleFields || [];
+      const colLabels = ["Sr. No.", "Module Name", "Status", ...fields.map(f => f.label), "Assigned By", "Submitted At"];
+      const colCount  = colLabels.length;
+
+      // ── Module title row ──
+      sheet.mergeCells(currentRow, 1, currentRow, colCount);
+      const modTitleCell = sheet.getRow(currentRow).getCell(1);
+      modTitleCell.value = `${info.moduleIcon || "📋"}  ${info.moduleName || info.moduleId}`;
+      modTitleCell.font  = { bold: true, size: 13, color: { argb: "FF333333" } };
+      modTitleCell.fill  = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFD700" } };
+      modTitleCell.alignment = { horizontal: "center", vertical: "middle" };
+      modTitleCell.border = BORDER_THIN;
+      sheet.getRow(currentRow).height = 30;
+      currentRow += 1;
+
+      // ── Header row ──
+      const headerRow = sheet.getRow(currentRow);
+      headerRow.height = 24;
+      for (let c = 0; c < colCount; c++) {
+        const cell = headerRow.getCell(c + 1);
+        cell.value = colLabels[c];
+        cell.font  = { bold: true, size: 11, color: { argb: "FF1A1A2E" } };
+        cell.fill  = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD6EAF8" } };
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        cell.border = BORDER_THIN;
+      }
+      currentRow += 1;
+
+      // ── Data rows ──
+      if (rows.length === 0) {
+        sheet.mergeCells(currentRow, 1, currentRow, colCount);
+        const emptyCell = sheet.getRow(currentRow).getCell(1);
+        emptyCell.value = "No data yet";
+        emptyCell.font  = { size: 10, italic: true, color: { argb: "FF999999" } };
+        emptyCell.alignment = { horizontal: "center" };
+        emptyCell.border = BORDER_THIN;
+        currentRow += 1;
+      } else {
+        for (let i = 0; i < rows.length; i++) {
+          const sub     = rows[i];
+          const dataRow = sheet.getRow(currentRow);
+          dataRow.height = 20;
+          const DATA_FONT = { size: 10, color: { argb: "FF333333" } };
+
+          // Sr. No.
+          dataRow.getCell(1).value = i + 1;
+          dataRow.getCell(1).font  = DATA_FONT;
+          dataRow.getCell(1).alignment = { horizontal: "center" };
+          dataRow.getCell(1).border = BORDER_THIN;
+
+          // Module Name
+          dataRow.getCell(2).value = sub.moduleName || sub.moduleId || "";
+          dataRow.getCell(2).font  = DATA_FONT;
+          dataRow.getCell(2).border = BORDER_THIN;
+
+          // Status
+          const statusMap = { pending: "Pending", in_progress: "In Progress", submitted: "Submitted" };
+          dataRow.getCell(3).value = statusMap[sub.status] || sub.status || "Pending";
+          dataRow.getCell(3).font  = DATA_FONT;
+          dataRow.getCell(3).alignment = { horizontal: "center" };
+          dataRow.getCell(3).border = BORDER_THIN;
+
+          // Field values
+          for (let f = 0; f < fields.length; f++) {
+            const field = fields[f];
+            const cell  = dataRow.getCell(f + 4);
+            cell.value  = formatValue((sub.formData || {})[field.name], field.type);
+            cell.font   = DATA_FONT;
+            cell.alignment = { vertical: "middle", wrapText: true };
+            cell.border = BORDER_THIN;
+          }
+
+          // Assigned By
+          const assignedByCell = dataRow.getCell(fields.length + 4);
+          assignedByCell.value  = sub.assignedByName || sub.assignedBy || "";
+          assignedByCell.font   = DATA_FONT;
+          assignedByCell.border = BORDER_THIN;
+
+          // Submitted At
+          const lastCell = dataRow.getCell(fields.length + 5);
+          lastCell.value  = sub.submittedAt ? new Date(sub.submittedAt).toLocaleString("en-IN") : "—";
+          lastCell.font   = DATA_FONT;
+          lastCell.border = BORDER_THIN;
+
+          currentRow += 1;
+        }
+      }
+
+      // ── Count row ──
+      sheet.mergeCells(currentRow, 1, currentRow, colCount);
+      const countCell = sheet.getRow(currentRow).getCell(1);
+      countCell.value = `Total Records: ${rows.length}`;
+      countCell.font  = { bold: true, size: 10, italic: true, color: { argb: "FF555555" } };
+      countCell.alignment = { horizontal: "right" };
+      currentRow += 3;
+    }
+
+    const dateStr  = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+    const safeName = (req.user.name || req.user.userId || "user").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const fileName = `My_Modules_${safeName}_${dateStr}.xlsx`;
+
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    console.error("My-export error:", err);
+    res.status(500).json({ error: "Failed to export", details: err.message });
+  }
+});
+
+/**
  * GET /api/assigned-modules/admin/export?moduleId=xxx
  * Generates an Excel file with all submissions for a module in the admin's institute.
  */

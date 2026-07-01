@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, memo } from "react";
 import ProfileDropdown from "../components/ProfileDropdown";
 import { useTheme } from "../contexts/ThemeContext";
 import { checkGoogleStatus, disconnectGoogleDrive, fetchNotifications, markNotificationRead } from "../services/api";
@@ -45,7 +45,7 @@ function timeAgo(dateStr) {
   return new Date(dateStr).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-function TopNavbar({ user, currentView, onNavigate, onLogout }) {
+const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLogout }) {
   const rd        = ROLE_DISPLAY[user?.role] || { label: "User", color: "#94a3b8" };
   const pageTitle = VIEW_TITLES[currentView] || "Portal";
   const { theme, toggleTheme } = useTheme();
@@ -105,10 +105,10 @@ function TopNavbar({ user, currentView, onNavigate, onLogout }) {
   }, [fetchStatus]);
 
   // ── Handlers ──────────────────────────────────────────────────────────
-  const handleConnect = () => {
+  const handleConnect = useCallback(() => {
     const token = localStorage.getItem("auth_token") || "";
     window.location.href = `${API}/auth/google?token=${token}`;
-  };
+  }, []);
 
   const handleDisconnect = async () => {
     if (!window.confirm("Disconnect your Google Drive account?")) return;
@@ -299,6 +299,6 @@ function TopNavbar({ user, currentView, onNavigate, onLogout }) {
       </div>
     </header>
   );
-}
+});
 
 export default TopNavbar;
