@@ -46,39 +46,13 @@ const googleDriveRoutes    = require("./routes/googleDrive");
 // ──────────────────────────────────────────────────────────────────────────
 const app = express();
 
-// Security and Performance Middleware
-app.use(helmet());
-app.use(compression());
-app.use(morgan('dev'));
-// Workaround for Express 5 where req.query is read-only
-app.use((req, res, next) => {
-  if (req.body) mongoSanitize.sanitize(req.body);
-  if (req.query) mongoSanitize.sanitize(req.query);
-  if (req.params) mongoSanitize.sanitize(req.params);
-  if (req.headers) mongoSanitize.sanitize(req.headers);
-  next();
-});
-
-// Rate Limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 1000, // Limit each IP to 1000 requests per `window` (here, per 15 minutes)
-  message: "Too many requests from this IP, please try again later."
-});
-app.use("/api", limiter);
-app.use("/auth", limiter);
-
-// Request logger for debugging (now handled by morgan)
-// app.use((req, res, next) => {
-//   console.log(`[REQ] ${req.method} ${req.url}`);
-//   next();
-// });
-
-// CORS — configure explicitly for Vercel production and local dev
+// ── CORS must be FIRST — before helmet, morgan, rate limiters, and all routes ──
+// If CORS is placed after helmet, helmet can strip the Access-Control-Allow-Origin
+// header from preflight responses, breaking cross-origin requests from the browser.
 const allowedOrigins = [
   "https://edu-nexus-2f56.vercel.app",
   "http://localhost:3000",
-  process.env.FRONTEND_URL
+  process.env.FRONTEND_URL  // Extra origin from Render env (optional)
 ].filter(Boolean);
 
 const corsOptions = {
@@ -95,7 +69,7 @@ const corsOptions = {
   allowedHeaders: ["Content-Type", "Authorization"]
 };
 
-app.use(cors(corsOptions)); // Apply CORS headers to all requests
+app.use(cors(corsOptions)); // Must be first
 
 // Handle OPTIONS preflight for all routes using a regex (avoids path-to-regexp PathError with '*')
 app.options(/.*/, (req, res) => {
@@ -108,6 +82,32 @@ app.options(/.*/, (req, res) => {
   }
   res.sendStatus(204);
 });
+
+// Security and Performance Middleware (applied after CORS)
+app.use(helmet({
+  // Allow cross-origin resource loading (required for API responses to reach Vercel frontend)
+  crossOriginResourcePolicy: false,
+}));
+app.use(compression());
+app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
+
+// Workaround for Express 5 where req.query is read-only
+app.use((req, res, next) => {
+  if (req.body) mongoSanitize.sanitize(req.body);
+  if (req.query) mongoSanitize.sanitize(req.query);
+  if (req.params) mongoSanitize.sanitize(req.params);
+  if (req.headers) mongoSanitize.sanitize(req.headers);
+  next();
+});
+
+// Rate Limiting
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 1000, // Limit each IP to 1000 requests per window
+  message: "Too many requests from this IP, please try again later."
+});
+app.use("/api", limiter);
+app.use("/auth", limiter);
 
 // Body parsers
 app.use(express.json({ limit: "50mb" }));
