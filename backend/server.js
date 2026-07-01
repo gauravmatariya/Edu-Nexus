@@ -167,15 +167,24 @@ app.use((err, req, res, next) => {
 
 const { seedDefaultModules } = require("./models/Module");
 
-(async () => {
-  await connectDB();
-  await seedDefaultUsers();
-  await seedDefaultModules();
+// Start listening FIRST so Render always sees a running server.
+// MongoDB connection happens after — routes that need the DB will fail
+// gracefully with a 503 if the DB isn't ready yet.
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+  console.log(`   Environment: ${process.env.NODE_ENV || "development"}`);
+  console.log(`   Frontend:    ${process.env.FRONTEND_URL || "http://localhost:3000"}`);
+});
 
-  const PORT = process.env.PORT || 5000;
-  app.listen(PORT, () => {
-    console.log(`🚀 Server running on port ${PORT}`);
-    console.log(`   Environment: ${process.env.NODE_ENV || "development"}`);
-    console.log(`   Frontend:    ${process.env.FRONTEND_URL || "http://localhost:3000"}`);
-  });
+// Connect DB and seed data after server is already listening
+(async () => {
+  try {
+    await connectDB();
+    await seedDefaultUsers();
+    await seedDefaultModules();
+    console.log("✅ Database ready and default data seeded.");
+  } catch (err) {
+    console.error("❌ DB init error (server still running):", err.message);
+  }
 })();

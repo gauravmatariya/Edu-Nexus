@@ -22,9 +22,9 @@ async function connectDB() {
   const uri = process.env.MONGODB_URI;
 
   if (!uri) {
-    console.error("❌ MONGODB_URI not found in environment variables.");
-    console.error("   Set MONGODB_URI in your .env file (local) or in the Render dashboard (production).");
-    process.exit(1);
+    const msg = "MONGODB_URI not found in environment variables. Set it in .env (local) or Render dashboard (production).";
+    console.error("❌", msg);
+    throw new Error(msg);
   }
 
   // Log which host we're connecting to (mask credentials for safety)
@@ -42,7 +42,7 @@ async function connectDB() {
     console.log(`   Host:     ${mongoose.connection.host}`);
   } catch (err) {
     console.error("❌ MongoDB connection failed:", err.message);
-    process.exit(1);
+    throw err;
   }
 
   mongoose.connection.on("disconnected", () => {
