@@ -27,6 +27,7 @@ function formatFieldLabel(key) {
 }
 
 // ── Section template headers ──────────────────────────────────────────────
+// eslint-disable-next-line no-unused-vars
 const SECTION_HEADERS = {
   "Research Grant": ["Funding Agency","Name of the Scheme","Principal Investigator / Co-Investigator","Project Title","Duration","Project Sanction Date","Funding Agency Type","Details of Collaboration","Details of the research project","Proof Document"],
   "Conference Participation by Faculty / Students": ["Name of the author / Co-author","Title of the paper","Conference Details","National / International","Organizers Details","Dates of the conference","Venue","Proof Document"],

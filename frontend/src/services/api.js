@@ -272,8 +272,6 @@ export const fetchAdminSubmissions = (moduleId = "") =>
   backendApi.get("/api/assigned-modules/admin/submissions", { params: moduleId ? { moduleId } : {} }).then((r) => r.data);
 
 export const exportAssignedModuleReport = (moduleId = "") => {
-  const token = localStorage.getItem("auth_token") || "";
-  const url = `${BACKEND_URL}/api/assigned-modules/admin/export${moduleId ? `?moduleId=${moduleId}` : ""}&token=${token}`;
   // Use fetch with auth header for blob download
   const params = moduleId ? `?moduleId=${moduleId}` : "";
   const fullUrl = `${BACKEND_URL}/api/assigned-modules/admin/export${params}`;

@@ -13,7 +13,7 @@ function AnimatedCounter({ value, duration = 1200 }) {
   const ref = useRef(null);
   useEffect(() => {
     if (value === 0) { setDisplay(0); return; }
-    let start = 0;
+    // let start = 0; // Unused
     const startTime = performance.now();
     const step = (now) => {
       const progress = Math.min((now - startTime) / duration, 1);

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
 import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch } from "../../services/api";
 
@@ -27,7 +27,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingModule, setEditingModule] = useState(null);
   const [showSummary, setShowSummary] = useState(false);
-  const [sendingModule,       setSendingModule]       = useState(null); // module being sent (legacy per-card)
+  // const [sendingModule,       setSendingModule]       = useState(null); // module being sent (legacy per-card)
   const [showSendBatchModal, setShowSendBatchModal] = useState(false);  // new batch modal
   const [batchPreselect,     setBatchPreselect]     = useState(null);   // pre-selected module for per-card send
 
