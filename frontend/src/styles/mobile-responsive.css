@@ -804,6 +804,517 @@
   .dashboard-intro h2 {
     font-size: 1.3rem !important;
   }
+
+  /* ── AI Excel Manager — Full mobile layout ── */
+  .ai-excel-manager {
+    flex-direction: column;
+    border-radius: 0;
+    min-height: auto;
+  }
+
+  .ai-em-sidebar {
+    width: 100%;
+    min-width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--surface-border);
+  }
+
+  .ai-em-sidebar-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px;
+    gap: 4px;
+  }
+
+  .ai-em-nav-btn {
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ai-em-nav-btn.active::before {
+    display: none;
+  }
+
+  .ai-em-sidebar-brand {
+    padding: 12px 16px;
+  }
+
+  .ai-em-main {
+    padding: 16px;
+    max-height: none;
+  }
+
+  .ai-em-module-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-em-dropzone {
+    padding: 2rem 1.25rem;
+  }
+
+  .ai-em-dropzone-icon {
+    width: 52px;
+    height: 52px;
+  }
+
+  .ai-em-dropzone-title {
+    font-size: 0.95rem;
+  }
+
+  .ai-em-dropzone-sub {
+    font-size: 0.82rem;
+  }
+
+  .ai-em-progress-bar {
+    width: 100%;
+    max-width: 280px;
+  }
+
+  .ai-em-result {
+    padding: 16px;
+  }
+
+  .ai-em-result-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .ai-em-result-actions {
+    flex-direction: column;
+  }
+
+  .ai-em-result-actions button,
+  .ai-em-result-actions .btn {
+    width: 100%;
+  }
+
+  .ai-em-export-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 14px;
+  }
+
+  .ai-em-export-actions {
+    width: 100%;
+  }
+
+  .ai-em-export-actions button {
+    flex: 1;
+  }
+
+  .ai-em-view-modal {
+    padding: 16px;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 20px 20px 0 0;
+  }
+
+  .ai-em-view-header {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ai-em-table-wrap {
+    margin: 0 -16px;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
+
+  .ai-em-pagination {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* ── User Management — Complete mobile layout ── */
+  .um-container {
+    padding: 1rem;
+    max-width: 100%;
+  }
+
+  .um-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 1.25rem;
+  }
+
+  .um-title {
+    font-size: 1.25rem;
+    text-align: center;
+  }
+
+  .um-table-wrapper {
+    border-radius: 12px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .um-table {
+    min-width: 650px;
+    font-size: 0.82rem;
+  }
+
+  .um-table th {
+    padding: 0.75rem 1rem;
+    font-size: 0.7rem;
+  }
+
+  .um-row td {
+    padding: 0.75rem 1rem;
+  }
+
+  .um-row:hover {
+    transform: none;
+  }
+
+  .um-name {
+    font-size: 0.88rem;
+  }
+
+  .um-actions {
+    gap: 6px;
+  }
+
+  /* ── Profile Dropdown — Mobile optimized ── */
+  .pd-user-info {
+    display: none;
+  }
+
+  .profile-dropdown-trigger {
+    padding: 4px 8px;
+    gap: 0;
+  }
+
+  .pd-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 0.95rem;
+  }
+
+  .profile-dropdown-menu {
+    position: fixed !important;
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    border-radius: 20px 20px 0 0 !important;
+    animation: mobileSheetUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  .pdm-item {
+    padding: 12px 20px;
+    min-height: 44px;
+  }
+
+  .pdm-header {
+    padding: 16px 20px;
+  }
+
+  /* ── User Profile v2 — Full mobile layout ── */
+  .up2-page {
+    padding-bottom: 40px;
+  }
+
+  .up2-layout {
+    grid-template-columns: 1fr !important;
+    gap: 16px;
+  }
+
+  .up2-hero-card {
+    border-radius: 16px;
+  }
+
+  .up2-hero-banner {
+    height: 90px;
+  }
+
+  .up2-hero-body {
+    padding: 0 16px 20px;
+    margin-top: -44px;
+  }
+
+  .up2-avatar-ring {
+    width: 88px;
+    height: 88px;
+  }
+
+  .up2-avatar-inner {
+    width: 84px;
+    height: 84px;
+    font-size: 2rem;
+  }
+
+  .up2-hero-name {
+    font-size: 1.2rem;
+  }
+
+  .up2-page-title {
+    font-size: 1.4rem;
+  }
+
+  .up2-tab-bar {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+    padding: 5px;
+    border-radius: 12px;
+    flex-wrap: nowrap;
+  }
+
+  .up2-tab {
+    font-size: 0.78rem;
+    padding: 9px 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-width: auto;
+  }
+
+  .up2-tab-icon {
+    font-size: 0.95rem;
+  }
+
+  .up2-section-card {
+    border-radius: 14px;
+  }
+
+  .up2-section-header {
+    padding: 16px 16px 0 !important;
+  }
+
+  .up2-section-header::after {
+    left: 16px;
+    right: 16px;
+  }
+
+  .up2-fields-grid {
+    grid-template-columns: 1fr;
+    padding: 8px 12px 16px;
+  }
+
+  .up2-info-field {
+    padding: 12px;
+  }
+
+  .up2-info-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .up2-account-block {
+    padding: 14px 16px !important;
+  }
+
+  .up2-account-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .up2-account-icon-wrap {
+    width: 38px;
+    height: 38px;
+    font-size: 1.1rem;
+  }
+
+  .up2-completeness {
+    padding: 12px;
+  }
+
+  .up2-stats-row {
+    gap: 4px;
+  }
+
+  .up2-btn {
+    padding: 8px 16px;
+    font-size: 0.82rem;
+  }
+
+  .up2-pw-form {
+    padding: 14px !important;
+  }
+
+  .up2-modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .up2-edit-modal {
+    max-width: 100%;
+    border-radius: 20px 20px 0 0;
+  }
+
+  .up2-modal-avatar-row {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .up2-confirm-modal {
+    max-width: 100%;
+    padding: 28px 20px;
+    border-radius: 20px 20px 0 0;
+  }
+
+  .up2-confirm-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .up2-confirm-actions .up2-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* ── Request Workflow — Mobile ── */
+  .req-data-compare {
+    grid-template-columns: 1fr;
+  }
+
+  .req-card-header {
+    padding: 12px 14px;
+  }
+
+  .req-card-detail {
+    padding: 0 14px 14px;
+    padding-top: 14px;
+  }
+
+  .req-card-left {
+    gap: 10px;
+  }
+
+  .req-card-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 0.85rem;
+  }
+
+  .req-card-name {
+    font-size: 0.85rem;
+  }
+
+  .req-card-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .req-action-btns,
+  .req-review-btns {
+    flex-direction: column;
+  }
+
+  .req-approve-btn,
+  .req-reject-btn,
+  .req-followup-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .req-review-note {
+    font-size: 16px; /* iOS zoom prevention */
+  }
+
+  .req-tab {
+    flex: 1;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 0.78rem;
+  }
+
+  .req-empty-state {
+    padding: 2rem 1rem;
+  }
+
+  /* ── PageHeader Premium ── */
+  .ph-premium {
+    padding: 18px 16px 14px;
+    margin-bottom: 16px;
+  }
+
+  .ph-title {
+    font-size: 1.15rem;
+  }
+
+  .ph-icon-wrap {
+    width: 38px;
+    height: 38px;
+  }
+
+  .ph-content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .ph-actions {
+    width: 100%;
+  }
+
+  .ph-actions button,
+  .ph-actions .btn {
+    flex: 1;
+  }
+
+  /* ── Module Grid Container ── */
+  .module-grid-container {
+    max-width: 100%;
+  }
+
+  /* ── DM Fullscreen View ── */
+  .dm-fullscreen-view {
+    min-height: auto;
+    padding-bottom: 1rem;
+  }
+
+  .dm-fullscreen-view .form-header-bar {
+    padding: 12px 14px;
+    position: static;
+  }
+
+  /* ── File picker ── */
+  .file-picker-item {
+    padding: 0.6rem 0.8rem;
+  }
+
+  .file-picker-name {
+    font-size: 0.85rem;
+  }
+
+  /* ── Batch & module import ── */
+  .module-import-box {
+    width: 100% !important;
+    justify-content: center;
+  }
+
+  /* ── Role Access Picker ── */
+  .mm-role-access-picker {
+    flex-direction: column;
+  }
+
+  .mm-role-toggle {
+    width: 100%;
+  }
+
+  .mm-role-toggle-lg {
+    padding: 12px 16px;
+  }
+
+  /* ── Data section title ── */
+  .module-data-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
 }
 
 
