@@ -21,8 +21,8 @@ const studentSchema = new mongoose.Schema(
       isLocal:           { type: Boolean, default: false }, // true = stored on disk, not Drive
     },
 
-    // Tracks which user uploaded this record (for role-based scoping)
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    // Tracks which user uploaded this record (UUID string matching req.user.userId)
+    createdBy: { type: String },
   },
   { timestamps: true }
 );

@@ -40,6 +40,9 @@ async function connectDB() {
     console.log("✅ MongoDB connected successfully");
     console.log(`   Database: ${mongoose.connection.name}`);
     console.log(`   Host:     ${mongoose.connection.host}`);
+    if (mongoose.connection.name === "test") {
+      console.warn("⚠ WARNING: Connected to the 'test' database. This is usually unintentional — add a database name to your MONGODB_URI (e.g. .../edunexus?...).");
+    }
   } catch (err) {
     console.error("❌ MongoDB connection failed:", err.message);
     throw err;
