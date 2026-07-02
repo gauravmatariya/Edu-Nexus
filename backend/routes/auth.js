@@ -182,7 +182,7 @@ router.post("/login", async (req, res) => {
 
     // ── Persist userId to DB if Mongoose only generated it in-memory ──
     let finalUserId = user.userId;
-    if (!user.$__isNew && !(await User.exists({ _id: user._id, userId: { $exists: true, $ne: null } }))) {
+    if (!user.userId) {
       const updated = await User.findByIdAndUpdate(
         user._id,
         { $set: { userId: finalUserId } },

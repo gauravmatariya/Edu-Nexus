@@ -196,7 +196,7 @@ router.get(
       if (req.user.role === "institute_admin") {
         query.instituteName = req.user.instituteName;
       }
-      const users = await User.find(query, { password: 0 }).sort({ created_at: -1 });
+      const users = await User.find(query, { password: 0 }).sort({ created_at: -1 }).lean();
       res.json({ success: true, data: users });
     } catch (err) {
       res.status(500).json({ error: "Failed to fetch faculty." });
@@ -218,7 +218,7 @@ router.get(
       if (req.user.role === "institute_admin") {
         query.instituteName = req.user.instituteName;
       }
-      const users = await User.find(query, { password: 0 }).sort({ created_at: -1 });
+      const users = await User.find(query, { password: 0 }).sort({ created_at: -1 }).lean();
       res.json({ success: true, data: users });
     } catch (err) {
       res.status(500).json({ error: "Failed to fetch students." });
@@ -250,7 +250,8 @@ router.get(
         User.find(query, { password: 0 })
           .sort({ created_at: -1 })
           .skip(skip)
-          .limit(limit),
+          .limit(limit)
+          .lean(),
         User.countDocuments(query)
       ]);
 

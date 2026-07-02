@@ -53,7 +53,7 @@ router.get("/auth/google", authenticateDownload, (req, res) => {
  */
 router.get("/auth/google/callback", async (req, res) => {
   const { code, state, error } = req.query;
-  const FRONTEND = process.env.FRONTEND_URL || "http://localhost:3000";
+  const FRONTEND = process.env.FRONTEND_URL || "edu-nexus-topaz.vercel.app";
 
   if (error) {
     console.warn("Google OAuth denied:", error);

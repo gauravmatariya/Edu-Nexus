@@ -46,13 +46,13 @@ const googleDriveRoutes    = require("./routes/googleDrive");
 // ──────────────────────────────────────────────────────────────────────────
 const app = express();
 
-// ── RAW REQUEST LOGGER — must be the absolute first middleware ──────────────
-// This fires before cors, helmet, or any route so every inbound request is
-// visible in Render logs even if a later middleware terminates the request.
-app.use((req, res, next) => {
-  console.log(`[REQ] ${req.method} ${req.originalUrl} | origin: ${req.headers.origin || "none"}`);
-  next();
-});
+// ── RAW REQUEST LOGGER — disabled for production performance ────────────────
+// Morgan (below) already logs every request in combined format. Uncomment for
+// deep debugging only:
+// app.use((req, res, next) => {
+//   console.log(`[REQ] ${req.method} ${req.originalUrl} | origin: ${req.headers.origin || "none"}`);
+//   next();
+// });
 
 // ── CORS ───────────────────────────────────────────────────────────────────
 // TEMPORARY PERMISSIVE CONFIG — origin callback replaced with `origin: true`

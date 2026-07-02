@@ -17,10 +17,11 @@ const ACTIVITY_STORE = path.join(__dirname, "..", "activityStore.json");
 const cache = new NodeCache({ stdTTL: 120 }); // Cache dashboard stats for 2 mins
 
 /** Count total activity rows across the user's specific file in the JSON store. */
-function countActivityRecords(username) {
+async function countActivityRecords(username) {
   try {
     if (!fs.existsSync(ACTIVITY_STORE)) return 0;
-    const data = JSON.parse(fs.readFileSync(ACTIVITY_STORE, "utf-8"));
+    const raw = await fs.promises.readFile(ACTIVITY_STORE, "utf-8");
+    const data = JSON.parse(raw);
     if (!data[username]) return 0;
     
     let total = 0;
@@ -34,10 +35,11 @@ function countActivityRecords(username) {
 }
 
 /** Count distinct section names in the user's file. */
-function countSections(username) {
+async function countSections(username) {
   try {
     if (!fs.existsSync(ACTIVITY_STORE)) return 0;
-    const data = JSON.parse(fs.readFileSync(ACTIVITY_STORE, "utf-8"));
+    const raw = await fs.promises.readFile(ACTIVITY_STORE, "utf-8");
+    const data = JSON.parse(raw);
     if (!data[username]) return 0;
 
     const set = new Set();
@@ -80,14 +82,19 @@ router.get("/stats", authenticateToken, async (req, res) => {
           ActivityRecord.countDocuments(),  // All records across all users
         ]);
 
+      const [totalActivityRecords, totalSections] = await Promise.all([
+        countActivityRecords(username),
+        countSections(username),
+      ]);
+
       const data = {
         totalUsers,
         facultyCount,
         studentCount,
         adminCount,
-        totalActivityRecords: countActivityRecords(username),
+        totalActivityRecords,
         totalDbRecords,       // MongoDB-based record count (all users)
-        totalSections: countSections(username),
+        totalSections,
       };
       
       cache.set(cacheKey, data);
@@ -97,8 +104,8 @@ router.get("/stats", authenticateToken, async (req, res) => {
     // Faculty / Student — ONLY their own data counts
     const [myDbRecords, totalActivityRecords, totalSections] = await Promise.all([
       ActivityRecord.countDocuments({ userId }),  // Only this user's MongoDB records
-      Promise.resolve(countActivityRecords(username)),
-      Promise.resolve(countSections(username)),
+      countActivityRecords(username),
+      countSections(username),
     ]);
 
     const data = {

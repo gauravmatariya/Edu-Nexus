@@ -178,6 +178,14 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
       const eligibleUsers = targetUsers.filter(u => targetRoles.includes(u.role));
       if (eligibleUsers.length === 0) continue;
 
+      // ── Bulk-query existing assignments for this module (eliminates N+1) ──
+      const eligibleUserIds = eligibleUsers.filter(u => u.userId).map(u => u.userId);
+      const existingAssignments = await AssignedModule.find(
+        { moduleId: mod.moduleId, userId: { $in: eligibleUserIds } },
+        { userId: 1 }
+      ).lean();
+      const alreadyAssignedSet = new Set(existingAssignments.map(a => a.userId));
+
       const assignmentsToInsert = [];
       const correspondingUsers  = [];
 
@@ -187,9 +195,8 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
           console.warn(`Skipping user without userId: ${user.name || user._id}`);
           continue;
         }
-        // Skip if already assigned
-        const existing = await AssignedModule.findOne({ moduleId: mod.moduleId, userId: user.userId });
-        if (existing) { totalSkipped++; continue; }
+        // Skip if already assigned (O(1) Set lookup instead of DB query)
+        if (alreadyAssignedSet.has(user.userId)) { totalSkipped++; continue; }
 
         assignmentsToInsert.push({
           moduleId:       mod.moduleId,
@@ -318,18 +325,31 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
     let totalInserted = 0;
     let totalSkipped  = 0;
 
-    // For each user, insert all module assignments then ONE notification
+    // ── Bulk-query ALL existing assignments for these modules (eliminates N+1) ──
+    const moduleIdList = mods.map(m => m.moduleId);
+    const targetUserIds = targetUsers.filter(u => u.userId).map(u => u.userId);
+    const existingAssignments = await AssignedModule.find(
+      { moduleId: { $in: moduleIdList }, userId: { $in: targetUserIds } },
+      { moduleId: 1, userId: 1 }
+    ).lean();
+    const alreadyAssignedSet = new Set(
+      existingAssignments.map(a => `${a.moduleId}::${a.userId}`)
+    );
+
+    // For each user, build assignments then batch insert
+    const allAssignments = [];
+    const usersToNotify = [];
+
     for (const user of targetUsers) {
       if (!user.userId) continue;
 
-      const assignmentsToInsert = [];
+      const userAssignments = [];
 
       for (const mod of mods) {
-        // Skip if already assigned this specific form
-        const existing = await AssignedModule.findOne({ moduleId: mod.moduleId, userId: user.userId });
-        if (existing) { totalSkipped++; continue; }
+        // Skip if already assigned (O(1) Set lookup)
+        if (alreadyAssignedSet.has(`${mod.moduleId}::${user.userId}`)) { totalSkipped++; continue; }
 
-        assignmentsToInsert.push({
+        userAssignments.push({
           moduleId:       mod.moduleId,
           moduleName:     mod.name,
           moduleIcon:     mod.icon || "📋",
@@ -346,25 +366,30 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
         });
       }
 
-      if (assignmentsToInsert.length > 0) {
-        await AssignedModule.insertMany(assignmentsToInsert);
-        totalInserted += assignmentsToInsert.length;
-
-        // ONE notification per user for the entire batch — shows only the module name,
-        // never individual form names.
-        await Notification.create({
-          userId:        user.userId,
-          instituteName: user.instituteName || req.user.instituteName || "",
-          type:          "module_assigned",
-          title:         "New Module Assigned",
-          message:       `You have received a new module from your institute: "${trimmedBatchName}". Please complete and submit all required forms.`,
-          moduleId:      "",
-          assignmentId:  "",
-          batchId,
-          batchName:     trimmedBatchName,
-          read:          false,
-        });
+      if (userAssignments.length > 0) {
+        allAssignments.push(...userAssignments);
+        usersToNotify.push(user);
       }
+    }
+
+    if (allAssignments.length > 0) {
+      await AssignedModule.insertMany(allAssignments);
+      totalInserted = allAssignments.length;
+
+      // Batch create ONE notification per user
+      const notificationsToInsert = usersToNotify.map(user => ({
+        userId:        user.userId,
+        instituteName: user.instituteName || req.user.instituteName || "",
+        type:          "module_assigned",
+        title:         "New Module Assigned",
+        message:       `You have received a new module from your institute: "${trimmedBatchName}". Please complete and submit all required forms.`,
+        moduleId:      "",
+        assignmentId:  "",
+        batchId,
+        batchName:     trimmedBatchName,
+        read:          false,
+      }));
+      await Notification.insertMany(notificationsToInsert);
     }
 
     res.json({
@@ -419,14 +444,22 @@ router.post("/:moduleId/send", authenticateToken, authorizeRoles("super_admin", 
     const adminUser = await User.findOne({ userId: req.user.userId }).lean();
     const adminName = adminUser?.name || "Administrator";
 
+    // ── Bulk-query existing assignments for this module (eliminates N+1) ──
+    const targetUserIds = targetUsers.filter(u => u.userId).map(u => u.userId);
+    const existingAssignments = await AssignedModule.find(
+      { moduleId: mod.moduleId, userId: { $in: targetUserIds } },
+      { userId: 1 }
+    ).lean();
+    const alreadyAssignedSet = new Set(existingAssignments.map(a => a.userId));
+
     const assignmentsToInsert = [];
     // Track which users get new assignments (for notification building after insert)
     const usersToNotify = [];
 
     for (const user of targetUsers) {
-      // Skip if already assigned
-      const existing = await AssignedModule.findOne({ moduleId: mod.moduleId, userId: user.userId });
-      if (existing) continue;
+      if (!user.userId) continue;
+      // Skip if already assigned (O(1) Set lookup)
+      if (alreadyAssignedSet.has(user.userId)) continue;
 
       assignmentsToInsert.push({
         moduleId:      mod.moduleId,

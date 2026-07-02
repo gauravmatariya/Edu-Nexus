@@ -5,6 +5,50 @@ import { checkGoogleStatus, disconnectGoogleDrive, fetchNotifications, markNotif
 
 const API = process.env.REACT_APP_API_URL;
 
+// ── DriveButton — module-level component to avoid re-creation on every render ──
+const DriveButton = memo(function DriveButton({ checking, connected, onConnect, onDisconnect }) {
+  if (checking) {
+    return (
+      <div className="drive-chip drive-chip--checking">
+        <span className="drive-chip__spinner" />
+        <span>Checking…</span>
+      </div>
+    );
+  }
+
+  if (connected) {
+    return (
+      <div className="drive-chip-group">
+        <div className="drive-chip drive-chip--connected">
+          <span className="drive-chip__dot" />
+          <span>Drive</span>
+        </div>
+        <button
+          className="drive-disconnect-btn"
+          onClick={onDisconnect}
+          title="Disconnect Google Drive"
+        >
+          Disconnect
+        </button>
+      </div>
+    );
+  }
+
+  // ── Not connected ──
+  return (
+    <button
+      className="btn drive-connect-btn"
+      onClick={onConnect}
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+      </svg>
+      Connect Drive
+    </button>
+  );
+});
+
 const VIEW_TITLES = {
   adminDashboard:  "Dashboard",
   facultyDashboard:"Dashboard",
@@ -146,51 +190,6 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
       // Announcement — just navigate to dashboard
     }
   };
-
-  // ── Drive button rendering ─────────────────────────────────────────────
-  const DriveButton = () => {
-    if (checking) {
-      return (
-        <div className="drive-chip drive-chip--checking">
-          <span className="drive-chip__spinner" />
-          <span>Checking…</span>
-        </div>
-      );
-    }
-
-    if (connected) {
-      return (
-        <div className="drive-chip-group">
-          <div className="drive-chip drive-chip--connected">
-            <span className="drive-chip__dot" />
-            <span>Drive</span>
-          </div>
-          <button
-            className="drive-disconnect-btn"
-            onClick={handleDisconnect}
-            title="Disconnect Google Drive"
-          >
-            Disconnect
-          </button>
-        </div>
-      );
-    }
-
-    // ── Not connected ──
-    return (
-      <button
-        className="btn drive-connect-btn"
-        onClick={handleConnect}
-      >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-        </svg>
-        Connect Drive
-      </button>
-    );
-  };
-
   // ── Render ────────────────────────────────────────────────────────────
   return (
     <header className="top-navbar">
@@ -293,7 +292,7 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
           )}
         </div>
 
-        <DriveButton />
+        <DriveButton checking={checking} connected={connected} onConnect={handleConnect} onDisconnect={handleDisconnect} />
 
         <ProfileDropdown user={user} onNavigate={onNavigate} onLogout={onLogout} />
       </div>
