@@ -41,7 +41,7 @@ function UserManagement({ currentUser }) {
         // Option to pass status="active" if needed
         payload = await fetchStudents();
       } else {
-        payload = await fetchUsers(1, 50); // Using limit 50 for now
+        payload = await fetchUsers(1, 200); // Fetch up to backend maximum (200)
       }
       
       let fetchedUsers = payload.data || payload; 

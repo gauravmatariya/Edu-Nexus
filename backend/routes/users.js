@@ -108,9 +108,84 @@ router.put("/me/password", authenticateToken, async (req, res) => {
 // ───────────────────────── ADMIN-ONLY ──────────────────────────────────────
 
 /**
+ * POST /api/users — create a user (super_admin only)
+ *
+ * Accepts: name, username, email, mobile, password, role, instituteName
+ * Reuses existing hashing and uniqueness logic.
+ * NOTE: This is the endpoint called by the frontend admin "Create New User" modal.
+ *       The public self-registration flow uses POST /signup instead.
+ */
+router.post(
+  "/",
+  authenticateToken,
+  authorizeRoles("super_admin", "institute_admin", "university_admin"),
+  async (req, res) => {
+    try {
+      const { name: rawName, fullName, username, email, mobile, password, role, instituteName, dob, enrollment_no } = req.body;
+      const name = (rawName || fullName || "").trim();
+
+      if (!name || !username || !password || !role) {
+        return res.status(400).json({ error: "name, username, password, and role are required." });
+      }
+
+      const allowedRoles = ["student", "faculty", "institute_admin", "university_admin", "admin"];
+      if (!allowedRoles.includes(role)) {
+        return res.status(400).json({ error: `Invalid role. Must be one of: ${allowedRoles.join(", ")}` });
+      }
+
+      // Institute admins can only create users for their own institute
+      const resolvedInstitute =
+        req.user.role === "institute_admin" ? req.user.instituteName : (instituteName || "");
+
+      // Uniqueness checks
+      const [usernameExists, emailExists] = await Promise.all([
+        User.findOne({ username: username.trim().toLowerCase() }),
+        email ? User.findOne({ email: email.trim().toLowerCase() }) : Promise.resolve(null),
+      ]);
+      if (usernameExists) return res.status(409).json({ error: "Username is already taken." });
+      if (emailExists)   return res.status(409).json({ error: "Email is already registered." });
+
+      if (enrollment_no && enrollment_no.trim()) {
+        const enrollExists = await User.findOne({ enrollment_no: enrollment_no.trim() });
+        if (enrollExists) return res.status(409).json({ error: "Enrollment number already exists." });
+      }
+
+      const hashedPassword = await bcrypt.hash(password, 12);
+
+      const newUser = await User.create({
+        name:          name.trim(),
+        username:      username.trim().toLowerCase(),
+        email:         email ? email.trim().toLowerCase() : undefined,
+        mobile:        mobile ? mobile.trim() : undefined,
+        dob:           dob ? new Date(dob) : undefined,
+        enrollment_no: enrollment_no ? enrollment_no.trim() : undefined,
+        password:      hashedPassword,
+        role,
+        instituteName: resolvedInstitute,
+        created_at:    new Date(),
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: "User created successfully.",
+        userId:  newUser.userId,
+      });
+    } catch (err) {
+      if (err.code === 11000) {
+        const field = Object.keys(err.keyPattern || {})[0] || "field";
+        return res.status(409).json({ error: `${field.charAt(0).toUpperCase() + field.slice(1)} already exists.` });
+      }
+      console.error("Admin createUser error:", err.message);
+      return res.status(500).json({ error: "Failed to create user." });
+    }
+  }
+);
+
+/**
  * GET /api/users/faculty
  * Access: super_admin
  */
+
 router.get(
   "/faculty",
   authenticateToken,
