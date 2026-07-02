@@ -59,7 +59,7 @@ export const deleteActivity = (fileName, section, index) =>
 // ── Central DB Records (New System) ───────────────────────────────────────
 // Primary API for reading module form submissions (activityrecords collection)
 export const fetchRecords = () =>
-  backendApi.get("/api/records").then((r) => r.data);
+  backendApi.get(`/api/records?fresh=1&_t=${Date.now()}`).then((r) => r.data);
 
 // Save form data via the clean formData route (POST /save-data)
 export const saveFormData = (userId, moduleId, data) =>

@@ -26,9 +26,12 @@ router.get("/api/records", authenticateToken, async (req, res) => {
     if (req.query.moduleName) filter.moduleName = req.query.moduleName;
 
     const cacheKey = `${userUUID}_${role}_${req.query.moduleName || "all_records"}`;
-    const cachedData = cache.get(cacheKey);
-    if (cachedData) {
-      return res.json(cachedData);
+    // Allow clients to bypass cache after write operations (save/clear)
+    if (!req.query.fresh) {
+      const cachedData = cache.get(cacheKey);
+      if (cachedData) {
+        return res.json(cachedData);
+      }
     }
 
     const page  = parseInt(req.query.page)  || 1;
