@@ -1650,6 +1650,97 @@
   .dashboard-intro p {
     font-size: 0.82rem;
   }
+
+  /* ── User Profile v2 ── */
+  .up2-page-header {
+    padding: 16px 14px 14px !important;
+  }
+
+  .up2-page-title {
+    font-size: 1.25rem;
+  }
+
+  .up2-hero-body {
+    padding: 0 14px 16px;
+    margin-top: -38px;
+  }
+
+  .up2-avatar-ring {
+    width: 76px;
+    height: 76px;
+  }
+
+  .up2-avatar-inner {
+    width: 72px;
+    height: 72px;
+    font-size: 1.6rem;
+  }
+
+  .up2-hero-name {
+    font-size: 1.1rem;
+  }
+
+  .up2-section-card {
+    border-radius: 12px;
+  }
+
+  .up2-section-header {
+    padding: 14px 14px 0 !important;
+  }
+
+  .up2-section-header::after {
+    left: 14px;
+    right: 14px;
+  }
+
+  .up2-fields-grid {
+    padding: 8px 10px 14px;
+  }
+
+  .up2-info-field {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .up2-info-value {
+    font-size: 0.85rem;
+  }
+
+  .up2-account-block {
+    padding: 12px 14px !important;
+  }
+
+  .up2-modal-body {
+    padding: 14px 16px !important;
+  }
+
+  /* ── AI Excel Manager ── */
+  .ai-em-dropzone {
+    padding: 1.5rem 1rem;
+  }
+
+  .ai-em-dropzone-icon {
+    width: 44px;
+    height: 44px;
+    font-size: 1.4rem;
+  }
+
+  .ai-em-progress-bar {
+    max-width: 220px;
+  }
+
+  .ai-em-page-header h2 {
+    font-size: 1.05rem !important;
+  }
+
+  /* ── User Management ── */
+  .um-title {
+    font-size: 1.15rem;
+  }
+
+  .um-table {
+    font-size: 0.75rem;
+  }
 }
 
 
@@ -1743,6 +1834,67 @@
   /* Table font */
   .data-table {
     font-size: 0.72rem;
+  }
+
+  /* ── User Profile v2 ── */
+  .up2-page-header {
+    padding: 12px 10px 10px !important;
+  }
+
+  .up2-page-title {
+    font-size: 1.15rem;
+  }
+
+  .up2-hero-body {
+    padding: 0 10px 14px;
+    margin-top: -34px;
+  }
+
+  .up2-avatar-ring {
+    width: 68px;
+    height: 68px;
+  }
+
+  .up2-avatar-inner {
+    width: 64px;
+    height: 64px;
+    font-size: 1.4rem;
+  }
+
+  .up2-hero-name {
+    font-size: 1.05rem;
+  }
+
+  .up2-fields-grid {
+    padding: 6px 8px 12px;
+  }
+
+  .up2-info-field {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .up2-account-block {
+    padding: 10px 12px !important;
+  }
+
+  .up2-modal-body {
+    padding: 12px 14px !important;
+  }
+
+  /* ── AI Excel Manager ── */
+  .ai-em-dropzone {
+    padding: 1.25rem 0.75rem;
+  }
+
+  .ai-em-dropzone-icon {
+    width: 38px;
+    height: 38px;
+    font-size: 1.2rem;
+  }
+
+  .ai-em-page-header h2 {
+    font-size: 0.95rem !important;
   }
 }
 
