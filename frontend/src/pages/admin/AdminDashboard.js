@@ -1,11 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import axios from "axios";
-
-const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
-const getHeaders = () => {
-  const token = localStorage.getItem("auth_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
+import backendApi from "../../services/api";
 
 // ── Animated number counter ──
 function AnimatedCounter({ value, duration = 1200 }) {
@@ -55,7 +49,7 @@ function AdminDashboard({ setCurrentView }) {
   useEffect(() => {
     (async () => {
       try {
-        const statsRes = await axios.get(`${API}/api/dashboard/stats`, { headers: getHeaders() });
+        const statsRes = await backendApi.get("/api/dashboard/stats");
         setStats({ ...statsRes.data });
       } catch (err) {
         console.error("Stats fetch error:", err);

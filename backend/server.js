@@ -55,39 +55,16 @@ app.use((req, res, next) => {
 });
 
 // ── CORS ───────────────────────────────────────────────────────────────────
-// Must come before helmet, morgan, rate limiters, and all routes.
-// cors v2.8.6 + Express 5: passing callback(null, false) for an unmatched
-// origin causes cors to send a 403 with no CORS headers on OPTIONS preflights,
-// which the browser treats as a CORS error and blocks the POST entirely.
-// Fix: allow all origins but strip credentials for non-whitelisted ones,
-// OR use a permissive preflight handler. We use the explicit preflight approach.
-const allowedOrigins = [
-  "https://edu-nexus-2f56.vercel.app",
-  "http://localhost:3000",
-  process.env.FRONTEND_URL,  // Extra origin from Render env (optional)
-].filter(Boolean);
-
-const corsOptions = {
-  origin: function (origin, callback) {
-    // Allow requests with no origin (mobile apps, curl, server-to-server)
-    if (!origin) return callback(null, true);
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-    // IMPORTANT: return false (not an Error) so cors skips headers without
-    // terminating the request with a 403 or throwing to the error handler.
-    return callback(null, false);
-  },
+// TEMPORARY PERMISSIVE CONFIG — origin callback replaced with `origin: true`
+// to reflect any requesting origin and isolate CORS issues.
+// Restore the whitelist callback once the root cause is identified.
+app.options(/.*/, cors());  // Express 5: path-to-regexp v8 rejects bare "*"
+app.use(cors({
+  origin: true,
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
-  optionsSuccessStatus: 204, // Some legacy browsers choke on 204
-  preflightContinue: false,  // cors itself handles OPTIONS and sends 204
-};
-
-// Apply cors globally — this also handles OPTIONS preflights automatically
-// because preflightContinue is false (the default).
-app.use(cors(corsOptions));
+}));
 
 // Security and Performance Middleware (applied after CORS)
 app.use(helmet({

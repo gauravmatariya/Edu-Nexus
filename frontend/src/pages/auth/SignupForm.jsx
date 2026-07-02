@@ -1,7 +1,5 @@
 import React, { useState } from "react";
-import axios from "axios";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+import backendApi from "../../services/api";
 
 function SignupForm({ onSuccess, onSwitchToLogin }) {
   const [formData, setFormData] = useState({
@@ -45,7 +43,7 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
     setIsLoading(true);
     try {
       // Send ALL form data to backend — NO localStorage storage of user data
-      const res = await axios.post(`${API_URL}/signup`, formData, { timeout: 8000 });
+      const res = await backendApi.post("/signup", formData, { timeout: 8000 });
 
       if (res.data.success) {
         setSuccessMsg("Account created! Redirecting to login…");

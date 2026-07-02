@@ -1,7 +1,5 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+import backendApi from "../services/api";
 
 /**
  * useAuth — central authentication hook.
@@ -44,8 +42,8 @@ function useAuth() {
   // ── Login (username + password) ──────────────────────────────────────────
   const login = async (username, password) => {
     try {
-      const res = await axios.post(
-        `${API_URL}/login`,
+      const res = await backendApi.post(
+        "/login",
         { username: username.trim(), password },
         { timeout: 8000 }
       );
@@ -82,7 +80,7 @@ function useAuth() {
   // ── Signup (all form fields; does NOT auto-login) ────────────────────────
   const signup = async (payload) => {
     try {
-      const res = await axios.post(`${API_URL}/signup`, payload, { timeout: 8000 });
+      const res = await backendApi.post("/signup", payload, { timeout: 8000 });
       if (!res.data.success) {
         throw new Error(res.data.message || "Signup failed.");
       }

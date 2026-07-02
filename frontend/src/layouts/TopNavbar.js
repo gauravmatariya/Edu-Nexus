@@ -3,7 +3,7 @@ import ProfileDropdown from "../components/ProfileDropdown";
 import { useTheme } from "../contexts/ThemeContext";
 import { checkGoogleStatus, disconnectGoogleDrive, fetchNotifications, markNotificationRead } from "../services/api";
 
-const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API = process.env.REACT_APP_API_URL;
 
 const VIEW_TITLES = {
   adminDashboard:  "Dashboard",

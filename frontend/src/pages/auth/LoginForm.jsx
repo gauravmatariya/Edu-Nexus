@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+import backendApi from "../../services/api";
 
 /**
  * LoginForm — login via username + password (NOT email).
@@ -22,14 +21,13 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
 
     setIsLoading(true);
     try {
-      const response = await fetch(`${API_URL}/login`, {
-        method:  "POST",
-        headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ username: username.trim(), password }),
+      const response = await backendApi.post("/login", {
+        username: username.trim(),
+        password,
       });
-      const data = await response.json();
+      const data = response.data;
 
-      if (!response.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.message || "Login failed.");
       }
 
