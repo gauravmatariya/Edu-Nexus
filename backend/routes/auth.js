@@ -31,6 +31,27 @@ router.post("/signup", async (req, res) => {
       instituteName
     } = req.body;
 
+    // ── Admin role block — must be FIRST, before any other check ──────
+    // Reject any attempt to register as an administrator via the public
+    // signup endpoint. This guard runs server-side and cannot be bypassed
+    // by modifying the frontend, using Postman, curl, or any API client.
+    const adminRoles = ["super_admin", "university_admin", "institute_admin", "admin"];
+    if (adminRoles.includes(role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Administrator accounts cannot be created through public registration. Contact your system administrator."
+      });
+    }
+
+    // ── Role whitelist — only student and faculty allowed publicly ──────
+    const allowedRoles = ["student", "faculty"];
+    if (!allowedRoles.includes(role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Role must be 'student' or 'faculty'."
+      });
+    }
+
     // ── Predefined Institute Validation ─────────────────────────────
     const validInstitutes = ["UVPCE", "BSPP", "VMPatel"];
     if (instituteName && !validInstitutes.includes(instituteName)) {
@@ -40,7 +61,7 @@ router.post("/signup", async (req, res) => {
       });
     }
 
-    if (role !== "super_admin" && role !== "university_admin" && !instituteName) {
+    if (!instituteName) {
       return res.status(400).json({ success: false, message: "Please specify an institute." });
     }
 
@@ -49,15 +70,6 @@ router.post("/signup", async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Required fields missing: name, username, email, password, role."
-      });
-    }
-
-    // ── Role whitelist ─────────────────────────────────────────────
-    const allowedRoles = ["student", "faculty", "institute_admin"];
-    if (!allowedRoles.includes(role)) {
-      return res.status(400).json({
-        success: false,
-        message: "Role must be 'student', 'faculty', or 'institute_admin'."
       });
     }
 

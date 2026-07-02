@@ -36,7 +36,7 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
     if (!name || !username || !email || !password || !role) {
       return setError("Please fill all required fields (Name, Username, Email, Password, Role).");
     }
-    if (role !== "super_admin" && role !== "university_admin" && !instituteName) {
+    if (!instituteName) {
       return setError("Please specify an institute.");
     }
 
@@ -243,15 +243,6 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
             disabled={isLoading}
           >
             📚 Faculty
-          </button>
-          <button
-            type="button"
-            id="role-institute-admin"
-            className={`role-toggle-btn ${formData.role === "institute_admin" ? "active" : ""}`}
-            onClick={() => handleRoleSelect("institute_admin")}
-            disabled={isLoading}
-          >
-            🏢 Institute Admin
           </button>
         </div>
       </div>
