@@ -178,7 +178,9 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           <span className="module-record-badge">{activeModule.fields.length} fields</span>
         </div>
         <DynamicForm module={activeModule}
-          onSave={(values, updatedFields) => handleFormSave(activeModule, values, updatedFields)} onCancel={() => setActiveModule(null)} />
+          onSave={(values, updatedFields) => handleFormSave(activeModule, values, updatedFields)}
+          onCancel={() => setActiveModule(null)}
+          onClear={() => { removeFilledModule(activeModule.moduleId); setActiveModule(null); }} />
       </div>
     );
   }
@@ -400,7 +402,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // Dynamic Form — renders fields based on module definition
 // ═══════════════════════════════════════════════════════════════════════════
-export function DynamicForm({ module, onSave, onCancel }) {
+export function DynamicForm({ module, onSave, onCancel, onClear }) {
   const [fields, setFields] = useState(() => [...(module.fields || [])]);
   const [values, setValues] = useState(() => {
     const init = {};
@@ -461,9 +463,17 @@ export function DynamicForm({ module, onSave, onCancel }) {
     if (window.confirm("Clear all data in this form? It will be deleted permanently.")) {
       try {
         await clearUserData(userId, module.name);
+        // Reset local form state to empty so re-opening the form shows blank fields
+        const emptyValues = {};
+        module.fields.forEach(f => {
+          emptyValues[f.name] = f.type === "select" && f.options?.length ? f.options[0] : "";
+        });
+        setValues(emptyValues);
         // Notify Data Manager to remove this module's card immediately
-        window.dispatchEvent(new Event("records_changed"));
+        window.dispatchEvent(new CustomEvent("records_changed", { detail: { cleared: module.name } }));
         console.log(`✅ Module '${module.name}' data cleared — Data Manager notified.`);
+        // Also notify parent to remove this module from filledModules tracking
+        onClear?.();
         // Navigate back to the module list (don't leave user on empty form)
         onCancel?.();
       } catch (err) {

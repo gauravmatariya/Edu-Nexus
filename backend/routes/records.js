@@ -126,18 +126,20 @@ router.delete("/data/:idOrModuleId", authenticateToken, async (req, res) => {
     const { idOrModuleId } = req.params;
     const userUUID = req.user.userId;
 
-    let filter;
+    let result;
     if (/^[0-9a-fA-F]{24}$/.test(idOrModuleId) && mongoose.Types.ObjectId.isValid(idOrModuleId)) {
-      filter = req.user.role === "super_admin" ? { _id: idOrModuleId } : { _id: idOrModuleId, userUUID };
+      const filter = req.user.role === "super_admin" ? { _id: idOrModuleId } : { _id: idOrModuleId, userUUID };
+      result = await ActivityRecord.findOneAndDelete(filter);
     } else {
-      filter = { moduleName: idOrModuleId, userUUID };
+      result = await ActivityRecord.deleteMany({ moduleName: idOrModuleId, userUUID });
     }
 
-    const deleted = await ActivityRecord.findOneAndDelete(filter);
-    if (!deleted) return res.status(404).json({ success: false, message: "Record not found." });
+    if (!result || (result.deletedCount === 0 && !result._id)) {
+      return res.status(404).json({ success: false, message: "Record not found." });
+    }
 
     cache.flushAll();
-    return res.json({ success: true, message: "Record deleted." });
+    return res.json({ success: true, message: "Record(s) deleted." });
   } catch (err) {
     res.status(500).json({ success: false, message: "Server error." });
   }
