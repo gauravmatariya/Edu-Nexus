@@ -11,6 +11,7 @@
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import "./styles/App.css";
+import "./styles/mobile-responsive.css";
 
 // Layout
 import Sidebar from "./layouts/Sidebar";

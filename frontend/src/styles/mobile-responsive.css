@@ -1,0 +1,1360 @@
+/* =============================================
+   MOBILE RESPONSIVE — Additive Overrides Only
+   =============================================
+   This file contains ONLY @media queries.
+   It is loaded AFTER App.css and overrides desktop
+   styles at mobile breakpoints.
+   Desktop UI remains 100% unchanged.
+   ============================================= */
+
+
+/* ═══════════════════════════════════════════════
+   TABLET — max-width: 1024px
+   ═══════════════════════════════════════════════ */
+@media (max-width: 1024px) {
+
+  /* ── App Layout ── */
+  .main-content {
+    padding: 24px 20px;
+  }
+
+  /* ── Stats Grid ── */
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  /* ── Dashboard Action Grid ── */
+  .dashboard-action-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  /* ── Admin Dashboard ── */
+  .admin-dash-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .admin-dash-actions {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  /* ── Assigned Module Grid ── */
+  .am-module-list {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  /* ── Module Manager Grid ── */
+  .mm-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  /* ── Navbar — reduce padding ── */
+  .top-navbar {
+    padding: 0 20px;
+  }
+
+  /* ── Profile Hero ── */
+  .profile-hero-card {
+    padding: 20px;
+    gap: 16px;
+  }
+
+  /* ── User Profile Page ── */
+  .up2-page-header {
+    padding: 24px 20px !important;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════
+   MOBILE LARGE — max-width: 768px
+   Core mobile layout transformation
+   ═══════════════════════════════════════════════ */
+@media (max-width: 768px) {
+
+  /* ── Sidebar → Mobile Drawer ── */
+  .sidebar {
+    transform: translateX(-100%);
+    width: 280px;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: none;
+  }
+
+  .sidebar.mobile-open {
+    transform: translateX(0) !important;
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.4);
+  }
+
+  .sidebar-mobile-toggle {
+    display: flex !important;
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 301;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--surface-border);
+    color: var(--text-primary);
+    font-size: 1.3rem;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+    transition: background 0.2s, transform 0.2s;
+  }
+
+  .sidebar-mobile-toggle:active {
+    transform: scale(0.92);
+  }
+
+  .sidebar-overlay.active {
+    display: block;
+  }
+
+  /* ── App Main — Full Width ── */
+  .app-main {
+    margin-left: 0 !important;
+  }
+
+  .app-layout.sidebar-collapsed .app-main {
+    margin-left: 0 !important;
+  }
+
+  /* ── Main Content ── */
+  .main-content {
+    padding: 16px 14px;
+    max-width: 100%;
+  }
+
+  /* ── Top Navbar ── */
+  .top-navbar {
+    padding: 0 14px 0 60px;
+    height: 56px;
+  }
+
+  .navbar-page-title {
+    font-size: 0.88rem;
+  }
+
+  .navbar-right {
+    gap: 8px;
+  }
+
+  /* Hide user info text, keep avatar */
+  .user-info {
+    display: none;
+  }
+
+  .user-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 0.78rem;
+    border-radius: 8px;
+  }
+
+  /* Compact drive chip */
+  .drive-chip span:not(.drive-chip__dot):not(.drive-chip__spinner) {
+    display: none;
+  }
+
+  .drive-chip {
+    padding: 6px 8px;
+    min-width: auto;
+  }
+
+  .drive-disconnect-btn {
+    display: none;
+  }
+
+  .drive-connect-btn span {
+    display: none;
+  }
+
+  .drive-connect-btn {
+    padding: 6px 8px;
+    min-width: auto;
+  }
+
+  /* ── Notification Bell ── */
+  .notif-bell-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 1rem;
+  }
+
+  /* ── Notification Dropdown — Full Width ── */
+  .notif-dropdown {
+    position: fixed;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 75vh;
+    border-radius: 20px 20px 0 0;
+    animation: mobileSheetUp 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .notif-dropdown::before {
+    display: none;
+  }
+
+  @keyframes mobileSheetUp {
+    from { transform: translateY(100%); opacity: 0; }
+    to   { transform: translateY(0); opacity: 1; }
+  }
+
+  /* ── Login Page ── */
+  .login-card {
+    padding: 2rem 1.5rem 1.5rem;
+    border-radius: 20px;
+    max-width: 100%;
+  }
+
+  .login-card.signup-mode {
+    max-width: 100%;
+  }
+
+  .login-logo-icon {
+    font-size: 2.2rem;
+  }
+
+  .login-logo h1 {
+    font-size: 1.35rem;
+  }
+
+  .login-logo {
+    margin-bottom: 1.5rem;
+  }
+
+  .signup-row {
+    grid-template-columns: 1fr;
+  }
+
+  .signup-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .signup-grid .login-field.full-width {
+    grid-column: 1;
+  }
+
+  .login-field.half-width {
+    width: 100%;
+  }
+
+  .auth-form-area {
+    max-height: 65vh;
+  }
+
+  .role-toggle-group {
+    flex-direction: column;
+  }
+
+  .role-toggle-btn {
+    flex: none;
+    width: 100%;
+  }
+
+  /* ── Dashboard ── */
+  .dashboard-intro h2 {
+    font-size: 1.35rem;
+  }
+
+  .dashboard-intro p {
+    font-size: 0.88rem;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .stat-card {
+    padding: 16px;
+  }
+
+  .stat-value {
+    font-size: 1.5rem;
+  }
+
+  .stat-label {
+    font-size: 0.72rem;
+  }
+
+  .dashboard-action-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-action-card {
+    padding: 14px 16px;
+  }
+
+  /* ── Admin Dashboard ── */
+  .admin-dash-welcome {
+    padding: 20px;
+    border-radius: var(--radius-md);
+  }
+
+  .admin-dash-welcome-name {
+    font-size: 1.2rem !important;
+  }
+
+  .admin-dash-stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .admin-dash-stat-card {
+    padding: 16px;
+  }
+
+  .admin-dash-stat-value {
+    font-size: 1.6rem;
+  }
+
+  .admin-dash-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-dash-action-card {
+    padding: 16px;
+  }
+
+  .admin-dash-section-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  /* ── Dashboard Header Section ── */
+  .dashboard-header-section h2 {
+    font-size: 1.25rem;
+  }
+
+  .dashboard-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .action-btn {
+    width: 100%;
+    text-align: center;
+  }
+
+  /* ── Forms & Input Grids ── */
+  .input-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .glass-form {
+    padding: 20px;
+    border-radius: var(--radius-md);
+  }
+
+  .form-view {
+    max-width: 100%;
+  }
+
+  .form-header-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .form-header-bar h2 {
+    font-size: 1.15rem;
+  }
+
+  .form-actions {
+    flex-direction: column;
+  }
+
+  .form-actions .btn,
+  .form-actions button {
+    width: 100%;
+  }
+
+  .submit-btn {
+    width: 100%;
+  }
+
+  /* Touch-friendly inputs */
+  .input-field input,
+  .input-field select,
+  .input-field textarea {
+    min-height: 44px;
+    font-size: 16px; /* Prevents iOS zoom on focus */
+  }
+
+  /* ── Tables ── */
+  .table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin: 0 -14px;
+    padding: 0 14px;
+  }
+
+  .table-container-glass {
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .data-table {
+    font-size: 0.78rem;
+    min-width: 600px;
+  }
+
+  .data-table th {
+    padding: 10px 12px;
+    font-size: 0.68rem;
+  }
+
+  .data-table td {
+    padding: 9px 12px;
+    max-width: 160px;
+  }
+
+  .action-cell {
+    gap: 4px;
+  }
+
+  /* ── User Management Table ── */
+  .um-table {
+    min-width: 700px;
+  }
+
+  .um-table thead tr th {
+    padding: 10px 12px;
+    font-size: 0.68rem;
+  }
+
+  .um-create-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 12px 20px;
+  }
+
+  /* ── Modals — Mobile Sheet ── */
+  .modal-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-box {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 20px 20px 0 0;
+    padding: 24px 20px;
+    max-height: 90vh;
+    overflow-y: auto;
+    animation: mobileSheetUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .modal-actions {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .modal-actions button,
+  .modal-actions .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  /* ── User Profile v2 Modal ── */
+  .up2-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-radius: 20px 20px 0 0 !important;
+    max-height: 90vh;
+    margin: 0;
+  }
+
+  .up2-modal-header {
+    padding: 18px 18px 0 !important;
+  }
+
+  .up2-modal-body {
+    padding: 16px 18px !important;
+  }
+
+  .up2-modal-footer {
+    padding: 14px 18px 18px !important;
+  }
+
+  .up2-modal-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .up2-modal-avatar {
+    width: 72px !important;
+    height: 72px !important;
+  }
+
+  /* ── Module Grid & Cards ── */
+  .module-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .module-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .module-toolbar-left,
+  .module-toolbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .module-card {
+    padding: 14px;
+  }
+
+  .module-card-title {
+    max-width: none;
+  }
+
+  /* ── Module Manager ── */
+  .mm-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mm-toolbar {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mm-card {
+    padding: 14px;
+  }
+
+  .mm-field-row {
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .mm-field-row-inputs {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .mm-customize-toggle {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Show card controls always on mobile (no hover) */
+  .mm-card-controls {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  .mm-ctrl-btn {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  /* ── Module Detail ── */
+  .module-detail {
+    max-width: 100%;
+  }
+
+  .module-form-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .module-form-actions {
+    flex-direction: column;
+  }
+
+  .module-form-actions button,
+  .module-form-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .module-submit-btn {
+    width: 100%;
+  }
+
+  /* ── Assigned Modules ── */
+  .am-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .am-stat-card {
+    padding: 14px 16px;
+  }
+
+  .am-stat-card .am-stat-value {
+    font-size: 1.6rem;
+  }
+
+  .am-module-list {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .am-module-card {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .am-module-icon {
+    width: 44px;
+    height: 44px;
+    font-size: 1.3rem;
+    border-radius: 12px;
+  }
+
+  .am-module-name {
+    font-size: 0.92rem;
+  }
+
+  .am-empty-state {
+    padding: 48px 16px;
+  }
+
+  /* ── Student Module View ── */
+  .mm-grid-student {
+    grid-template-columns: 1fr !important;
+  }
+
+  .mm-card-student {
+    padding: 16px !important;
+    gap: 14px !important;
+  }
+
+  .mm-card-student .mm-card-icon {
+    width: 46px !important;
+    height: 46px !important;
+    font-size: 1.4rem !important;
+  }
+
+  /* ── Profile Page ── */
+  .profile-hero-card {
+    flex-direction: column;
+    text-align: center;
+    padding: 20px;
+    gap: 12px;
+  }
+
+  .profile-hero-avatar {
+    margin: 0 auto;
+  }
+
+  .profile-hero-info {
+    min-width: auto;
+    width: 100%;
+  }
+
+  .hero-meta-tags {
+    justify-content: center;
+  }
+
+  .profile-hero-actions {
+    width: 100%;
+  }
+
+  .profile-hero-actions .btn {
+    width: 100%;
+  }
+
+  /* ── User Profile Page v2 ── */
+  .up2-page-header {
+    flex-direction: column;
+    text-align: center;
+    padding: 20px 16px !important;
+  }
+
+  .user-profile-page {
+    padding: 0 !important;
+  }
+
+  /* Profile sections */
+  .profile-section {
+    padding: 16px !important;
+  }
+
+  /* ── Data Manager / Excel Manager ── */
+  .excel-manager {
+    max-width: 100%;
+  }
+
+  .file-upload-box {
+    padding: 1.2rem;
+  }
+
+  .stored-data-container {
+    padding: 1rem;
+  }
+
+  .stored-data-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .stored-data-controls {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .section-filter {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  /* ── Request Workflow ── */
+  .req-dash-header {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .req-tab-bar {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .req-filter-bar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+
+  /* ── Toast ── */
+  .toast-container {
+    left: 12px !important;
+    right: 12px !important;
+    max-width: none !important;
+    width: auto !important;
+  }
+
+  .toast-content {
+    min-width: auto !important;
+    width: 100%;
+  }
+
+  /* ── Profile Dropdown ── */
+  .profile-dropdown-menu {
+    right: -8px !important;
+    min-width: 220px;
+  }
+
+  /* ── Page Headers ── */
+  .ai-em-page-header {
+    padding: 20px 16px !important;
+  }
+
+  .ai-em-page-header h2 {
+    font-size: 1.15rem !important;
+  }
+
+  /* ── Access Denied ── */
+  .status-card {
+    padding: 2rem 1.5rem;
+    max-width: 100%;
+  }
+
+  /* ── Section Title ── */
+  .section-title {
+    font-size: 0.95rem;
+    flex-wrap: wrap;
+  }
+
+  /* ── Module Record Badges ── */
+  .module-record-badge {
+    font-size: 0.72rem;
+    padding: 3px 10px;
+  }
+
+  /* ── Export Bar ── */
+  .export-bar {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .export-bar button {
+    width: 100%;
+  }
+
+  /* ── Typography Scaling ── */
+  h1 { font-size: 1.5rem !important; }
+  h2 { font-size: 1.25rem !important; }
+  h3 { font-size: 1.1rem !important; }
+
+  .dashboard-intro h2 {
+    font-size: 1.3rem !important;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════
+   MOBILE MEDIUM — max-width: 480px
+   Tighter layouts for standard phones
+   ═══════════════════════════════════════════════ */
+@media (max-width: 480px) {
+
+  /* ── Main Content — Tighter Padding ── */
+  .main-content {
+    padding: 12px 10px;
+  }
+
+  /* ── Top Navbar ── */
+  .top-navbar {
+    padding: 0 10px 0 56px;
+    height: 52px;
+  }
+
+  .navbar-page-title {
+    font-size: 0.82rem;
+  }
+
+  .title-separator,
+  .navbar-page-title > span:first-child {
+    display: none;
+  }
+
+  .navbar-right {
+    gap: 6px;
+  }
+
+  /* ── Login ── */
+  .login-page {
+    padding: 1rem;
+  }
+
+  .login-card {
+    padding: 1.5rem 1.25rem 1.25rem;
+    border-radius: 16px;
+  }
+
+  .login-logo h1 {
+    font-size: 1.2rem;
+  }
+
+  .login-logo-icon {
+    font-size: 2rem;
+  }
+
+  .login-logo {
+    margin-bottom: 1.2rem;
+  }
+
+  .auth-tabs {
+    margin-bottom: 1.25rem;
+  }
+
+  .auth-tab {
+    font-size: 0.82rem;
+    padding: 0.5rem 0;
+  }
+
+  .login-input-wrap input {
+    font-size: 16px; /* Prevent iOS zoom */
+    padding: 0.7rem 2.5rem 0.7rem 0.85rem;
+  }
+
+  .login-btn {
+    padding: 0.75rem;
+    font-size: 0.92rem;
+    border-radius: 10px;
+  }
+
+  /* ── Stats Grid — Single Column ── */
+  .stats-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 14px;
+  }
+
+  .stat-value {
+    font-size: 1.4rem;
+  }
+
+  /* ── Admin Dashboard Stats ── */
+  .admin-dash-stats {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .admin-dash-stat-card {
+    padding: 14px;
+  }
+
+  .admin-dash-stat-value {
+    font-size: 1.5rem;
+  }
+
+  .admin-dash-welcome {
+    padding: 16px;
+  }
+
+  .admin-dash-welcome-name {
+    font-size: 1.1rem !important;
+  }
+
+  .admin-dash-greeting {
+    font-size: 0.8rem;
+  }
+
+  .admin-dash-date {
+    font-size: 0.72rem;
+  }
+
+  /* ── Assigned Modules Stats ── */
+  .am-stats-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .am-stat-card {
+    padding: 12px;
+  }
+
+  .am-stat-card .am-stat-value {
+    font-size: 1.35rem;
+  }
+
+  .am-stat-card .am-stat-label {
+    font-size: 0.68rem;
+  }
+
+  /* ── Forms ── */
+  .glass-form {
+    padding: 16px;
+  }
+
+  .input-field input,
+  .input-field select {
+    padding: 0.6rem 0.75rem;
+    font-size: 16px; /* iOS zoom prevention */
+  }
+
+  .mm-textarea {
+    font-size: 16px;
+  }
+
+  /* ── Modals ── */
+  .modal-box {
+    padding: 20px 16px;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .modal-box h3 {
+    font-size: 1rem;
+  }
+
+  .modal-input {
+    font-size: 16px; /* iOS zoom prevention */
+  }
+
+  /* ── Cards ── */
+  .dashboard-action-card {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+
+  .action-card-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+
+  .action-card-info h4 {
+    font-size: 0.85rem;
+  }
+
+  .action-card-info p {
+    font-size: 0.72rem;
+  }
+
+  /* ── Module Cards ── */
+  .mm-card {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .mm-card-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 1.2rem;
+  }
+
+  .mm-card-title {
+    font-size: 0.85rem;
+  }
+
+  /* ── Module Detail ── */
+  .module-form-header .section-title {
+    font-size: 0.95rem;
+  }
+
+  .module-data-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* ── Profile ── */
+  .profile-hero-avatar {
+    width: 52px;
+    height: 52px;
+    font-size: 1.3rem;
+    border-radius: 14px;
+  }
+
+  .profile-hero-info h3 {
+    font-size: 1.05rem;
+  }
+
+  /* ── Notification Cards ── */
+  .notif-card {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .notif-card-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 1rem;
+    border-radius: 10px;
+  }
+
+  .notif-card-title {
+    font-size: 0.82rem;
+  }
+
+  .notif-card-message {
+    font-size: 0.75rem;
+  }
+
+  /* ── Buttons ── */
+  .primary-btn {
+    font-size: 0.85rem;
+  }
+
+  .small-btn {
+    padding: 6px 14px;
+    font-size: 0.78rem;
+  }
+
+  .icon-btn {
+    font-size: 0.8rem;
+    padding: 6px 10px;
+  }
+
+  /* ── Role Badges ── */
+  .role-badge {
+    font-size: 0.68rem;
+    padding: 3px 10px;
+  }
+
+  /* ── File Upload ── */
+  .file-upload-box {
+    padding: 1rem;
+  }
+
+  .drop-label {
+    font-size: 0.82rem;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar-mobile-toggle {
+    width: 38px;
+    height: 38px;
+    top: 10px;
+    left: 10px;
+    border-radius: 10px;
+    font-size: 1.15rem;
+  }
+
+  /* ── Data Tables ── */
+  .data-table {
+    font-size: 0.75rem;
+  }
+
+  .data-table th {
+    padding: 8px 10px;
+    font-size: 0.65rem;
+  }
+
+  .data-table td {
+    padding: 8px 10px;
+    max-width: 120px;
+  }
+
+  /* ── Toast — bottom mobile ── */
+  .toast-container {
+    top: auto !important;
+    bottom: 16px !important;
+    left: 10px !important;
+    right: 10px !important;
+  }
+
+  /* ── User Management ── */
+  .um-table thead tr th {
+    padding: 8px 10px;
+    font-size: 0.65rem;
+  }
+
+  /* ── Stored Data ── */
+  .stored-data-header h3 {
+    font-size: 1rem;
+  }
+
+  .record-count {
+    font-size: 0.75rem;
+  }
+
+  /* ── Typography ── */
+  h1 { font-size: 1.3rem !important; }
+  h2 { font-size: 1.1rem !important; }
+  h3 { font-size: 1rem !important; }
+
+  .dashboard-intro h2 {
+    font-size: 1.15rem !important;
+  }
+
+  .dashboard-intro p {
+    font-size: 0.82rem;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════
+   MOBILE SMALL — max-width: 360px
+   Extra-small phones (iPhone SE, Galaxy S mini)
+   ═══════════════════════════════════════════════ */
+@media (max-width: 360px) {
+
+  .main-content {
+    padding: 10px 8px;
+  }
+
+  .top-navbar {
+    padding: 0 8px 0 50px;
+  }
+
+  .login-card {
+    padding: 1.25rem 1rem 1rem;
+  }
+
+  .login-logo h1 {
+    font-size: 1.1rem;
+  }
+
+  .stat-card {
+    padding: 12px;
+  }
+
+  .stat-value {
+    font-size: 1.25rem;
+  }
+
+  .stat-label {
+    font-size: 0.68rem;
+  }
+
+  .admin-dash-welcome {
+    padding: 14px;
+  }
+
+  .admin-dash-welcome-name {
+    font-size: 1rem !important;
+  }
+
+  .glass-form {
+    padding: 14px;
+  }
+
+  .modal-box {
+    padding: 16px 12px;
+  }
+
+  .mm-card {
+    padding: 10px;
+  }
+
+  .am-module-card {
+    padding: 12px;
+  }
+
+  .am-module-icon {
+    width: 38px;
+    height: 38px;
+    font-size: 1.1rem;
+  }
+
+  .am-module-name {
+    font-size: 0.85rem;
+  }
+
+  .dashboard-action-card {
+    padding: 10px 12px;
+  }
+
+  .sidebar {
+    width: 260px;
+  }
+
+  .sidebar-mobile-toggle {
+    width: 36px;
+    height: 36px;
+    font-size: 1.1rem;
+  }
+
+  /* Even smaller typography */
+  h1 { font-size: 1.15rem !important; }
+  h2 { font-size: 1rem !important; }
+  h3 { font-size: 0.92rem !important; }
+
+  /* Table font */
+  .data-table {
+    font-size: 0.72rem;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════
+   SAFE AREA / NOTCH HANDLING
+   For devices with safe-area-inset (iPhone X+)
+   ═══════════════════════════════════════════════ */
+@supports (padding: env(safe-area-inset-bottom)) {
+  @media (max-width: 768px) {
+    .modal-box {
+      padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    }
+
+    .notif-dropdown {
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .sidebar {
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .toast-container {
+      bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+    }
+  }
+}
+
+
+/* ═══════════════════════════════════════════════
+   TOUCH DEVICE OPTIMIZATIONS
+   ═══════════════════════════════════════════════ */
+@media (hover: none) and (pointer: coarse) {
+  /* Disable hover transforms on touch devices — prevents sticky hover states */
+  .stat-card:hover,
+  .dashboard-action-card:hover,
+  .admin-dash-stat-card:hover,
+  .admin-dash-action-card:hover,
+  .mm-card:hover,
+  .am-module-card:hover,
+  .module-card:hover {
+    transform: none;
+  }
+
+  /* Ensure all tappable elements are at least 44px */
+  .sidebar-link {
+    min-height: 44px;
+  }
+
+  .btn,
+  .primary-btn,
+  .icon-btn,
+  .small-btn,
+  button {
+    min-height: 40px;
+  }
+
+  /* Show card controls always (no hover) */
+  .mm-card-controls {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  .mm-ctrl-btn {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+
+/* ═══════════════════════════════════════════════
+   LANDSCAPE PHONE — Short + Wide
+   ═══════════════════════════════════════════════ */
+@media (max-width: 768px) and (max-height: 500px) and (orientation: landscape) {
+  .login-page {
+    padding: 0.5rem 1rem;
+    align-items: flex-start;
+  }
+
+  .login-card {
+    max-height: 95vh;
+    overflow-y: auto;
+  }
+
+  .login-logo {
+    margin-bottom: 0.75rem;
+  }
+
+  .login-logo-icon {
+    font-size: 1.8rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .auth-form-area {
+    max-height: 55vh;
+  }
+
+  /* Modals should scroll in landscape */
+  .modal-box {
+    max-height: 85vh;
+    overflow-y: auto;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════
+   PRINT MEDIA — Collapse sidebar for printing
+   ═══════════════════════════════════════════════ */
+@media print {
+  .sidebar,
+  .sidebar-mobile-toggle,
+  .sidebar-overlay,
+  .top-navbar {
+    display: none !important;
+  }
+
+  .app-main {
+    margin-left: 0 !important;
+  }
+
+  .main-content {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+}
