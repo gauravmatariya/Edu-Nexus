@@ -29,7 +29,7 @@ const { authenticateToken, authorizeRoles } = require("../middleware/auth");
  */
 router.get("/me", authenticateToken, async (req, res) => {
   try {
-    const user = await User.findOne({ userId: req.user.userId }, { password: 0 });
+    const user = await User.findOne({ _id: req.user._id }, { password: 0 });
     if (!user) return res.status(404).json({ error: "User not found." });
     res.json(user);
   } catch (err) {
@@ -43,7 +43,7 @@ router.get("/me", authenticateToken, async (req, res) => {
  */
 router.put("/me", authenticateToken, async (req, res) => {
   try {
-    const user = await User.findOne({ userId: req.user.userId });
+    const user = await User.findOne({ _id: req.user._id });
     if (!user) return res.status(404).json({ error: "User not found." });
 
     const body = req.body;
@@ -91,7 +91,7 @@ router.put("/me/password", authenticateToken, async (req, res) => {
       return res.status(400).json({ error: "New password must be at least 6 characters." });
     }
 
-    const user = await User.findOne({ userId: req.user.userId });
+    const user = await User.findOne({ _id: req.user._id });
     if (!user) return res.status(404).json({ error: "User not found." });
 
     const isMatch = await bcrypt.compare(oldPassword, user.password);

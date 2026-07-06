@@ -150,8 +150,8 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    // ── Find by username ────────────────────────
-    const user = await User.findOne({ username });
+    // ── Find by username (normalize to lowercase — schema stores lowercase) ──
+    const user = await User.findOne({ username: username.trim().toLowerCase() });
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -159,19 +159,8 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    // ── Verify password ────────────────────────────────────────────
-    let isMatch = false;
-
-    // Temporary fallback for manually inserted users with plain text passwords
-    if (user.password === password) {
-      isMatch = true;
-    } else {
-      try {
-        isMatch = await bcrypt.compare(password, user.password);
-      } catch (e) {
-        // Ignore bcrypt error for non-hashed passwords
-      }
-    }
+    // ── Verify password (bcrypt only — all passwords are hashed) ─────────────
+    const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
       return res.status(401).json({
@@ -183,6 +172,7 @@ router.post("/login", async (req, res) => {
     // ── Persist userId to DB if Mongoose only generated it in-memory ──
     let finalUserId = user.userId;
     if (!user.userId) {
+      finalUserId = require("crypto").randomUUID();
       const updated = await User.findByIdAndUpdate(
         user._id,
         { $set: { userId: finalUserId } },
