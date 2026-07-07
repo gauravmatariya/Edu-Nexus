@@ -124,11 +124,13 @@ function UserProfile({ showToast, onLogout, onBack }) {
     reader.readAsDataURL(file);
   };
 
-  const isFaculty = profile && ["faculty", "admin", "super_admin"].includes(profile.role);
+  const isFaculty = profile && ["faculty", "admin", "super_admin", "university_admin", "institute_admin"].includes(profile.role);
   const isStudent = profile && profile.role === "student";
 
   const ROLE_CONFIG = {
     super_admin: { label: "Super Admin", color: "#f87171", gradient: "linear-gradient(135deg,#f87171,#fb923c)", icon: "👑" },
+    university_admin: { label: "University Admin", color: "#f472b6", gradient: "linear-gradient(135deg,#f472b6,#db2777)", icon: "🏛️" },
+    institute_admin:  { label: "Institute Admin", color: "#c084fc", gradient: "linear-gradient(135deg,#c084fc,#9333ea)", icon: "🏫" },
     admin:       { label: "Administrator", color: "#a5b4fc", gradient: "linear-gradient(135deg,#a5b4fc,#818cf8)", icon: "🛡️" },
     faculty:     { label: "Faculty", color: "#6ee7b7", gradient: "linear-gradient(135deg,#6ee7b7,#34d399)", icon: "🎓" },
     student:     { label: "Student", color: "#fcd34d", gradient: "linear-gradient(135deg,#fcd34d,#fbbf24)", icon: "📚" },

@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const { User } = require("../models/User");
 const { JWT_SECRET } = require("../middleware/auth");
@@ -170,15 +171,22 @@ router.post("/login", async (req, res) => {
     }
 
     // ── Persist userId to DB if Mongoose only generated it in-memory ──
+    //
+    // Legacy admin accounts were inserted directly into MongoDB before the
+    // schema-level userId default existed. Hydrating those rows applies a
+    // temporary default value on the Mongoose document; $isDefault("userId")
+    // tells us it was not actually stored in MongoDB.
     let finalUserId = user.userId;
-    if (!user.userId) {
-      finalUserId = require("crypto").randomUUID();
-      const updated = await User.findByIdAndUpdate(
-        user._id,
-        { $set: { userId: finalUserId } },
-        { new: true, projection: { userId: 1 } }
+    const isDefaultUserId =
+      typeof user.$isDefault === "function" && user.$isDefault("userId");
+
+    if (!finalUserId || isDefaultUserId) {
+      finalUserId = finalUserId || crypto.randomUUID();
+      await User.updateOne(
+        { _id: user._id },
+        { $set: { userId: finalUserId } }
       );
-      finalUserId = updated.userId;
+      user.userId = finalUserId;
       console.log(`🔧 Persisted missing userId for '${user.username}': ${finalUserId}`);
     }
 

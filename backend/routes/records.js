@@ -70,12 +70,17 @@ router.post("/save-data", authenticateToken, async (req, res) => {
 
     console.log("--- DEBUG: save-data ---");
     console.log("Incoming token user (Decoded user):", req.user);
-    console.log("User lookup query:", { userId });
+    console.log("User lookup query:", { userId, _id: req.user._id });
     
-    // Robust lookup: check both userId and _id
+    // Robust lookup: check both the submitted auth userId and the Mongo _id
+    // embedded in the signed JWT. The _id fallback repairs legacy admin rows
+    // that were inserted before userId existed in the collection.
     const orConditions = [{ userId }];
     if (mongoose.Types.ObjectId.isValid(userId)) {
       orConditions.push({ _id: userId });
+    }
+    if (req.user._id && mongoose.Types.ObjectId.isValid(req.user._id)) {
+      orConditions.push({ _id: req.user._id });
     }
     const user = await User.findOne({ $or: orConditions }).lean();
     
@@ -85,11 +90,20 @@ router.post("/save-data", authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, message: "User not found." });
     }
 
+    if (!user.userId) {
+      await User.updateOne(
+        { _id: user._id },
+        { $set: { userId } }
+      );
+      user.userId = userId;
+      console.log(`Persisted missing userId for '${user.username}': ${userId}`);
+    }
+
     const record = await ActivityRecord.findOneAndUpdate(
-      { userUUID: userId, moduleName: moduleId },
+      { userUUID: user.userId, moduleName: moduleId },
       {
         $set: {
-          userUUID:     userId,
+          userUUID:     user.userId,
           moduleName:   moduleId,
           sheetSection: moduleId,
           formFields:   data,

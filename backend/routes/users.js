@@ -19,10 +19,24 @@
 
 const router  = require("express").Router();
 const bcrypt  = require("bcryptjs");
+const mongoose = require("mongoose");
 const { User }                              = require("../models/User");
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 
 // ───────────────────────── SELF-SERVICE ────────────────────────────────────
+
+const buildAuthenticatedUserLookup = (reqUser = {}) => {
+  const orConditions = [];
+
+  if (reqUser._id && mongoose.Types.ObjectId.isValid(reqUser._id)) {
+    orConditions.push({ _id: reqUser._id });
+  }
+  if (reqUser.userId) {
+    orConditions.push({ userId: reqUser.userId });
+  }
+
+  return orConditions.length ? { $or: orConditions } : null;
+};
 
 /**
  * GET /api/users/me — current user's own profile
@@ -31,15 +45,14 @@ router.get("/me", authenticateToken, async (req, res) => {
   try {
     console.log("--- DEBUG: get /me ---");
     console.log("Incoming token user (Decoded user):", req.user);
-    console.log("User lookup query:", { _id: req.user._id });
-    
-    const orConditions = [];
-    if (mongoose.Types.ObjectId.isValid(req.user._id)) {
-      orConditions.push({ _id: req.user._id });
+    const userLookup = buildAuthenticatedUserLookup(req.user);
+    console.log("User lookup query:", userLookup);
+
+    if (!userLookup) {
+      return res.status(401).json({ error: "Invalid authenticated user." });
     }
-    orConditions.push({ userId: req.user._id });
-    
-    const user = await User.findOne({ $or: orConditions }, { password: 0 });
+
+    const user = await User.findOne(userLookup, { password: 0 });
     console.log("Database response:", user);
     if (!user) {
       console.log("Final API response: 404 User not found.");
@@ -59,15 +72,14 @@ router.put("/me", authenticateToken, async (req, res) => {
   try {
     console.log("--- DEBUG: put /me ---");
     console.log("Incoming token user (Decoded user):", req.user);
-    console.log("User lookup query:", { _id: req.user._id });
-    
-    const orConditions = [];
-    if (mongoose.Types.ObjectId.isValid(req.user._id)) {
-      orConditions.push({ _id: req.user._id });
+    const userLookup = buildAuthenticatedUserLookup(req.user);
+    console.log("User lookup query:", userLookup);
+
+    if (!userLookup) {
+      return res.status(401).json({ error: "Invalid authenticated user." });
     }
-    orConditions.push({ userId: req.user._id });
-    
-    const user = await User.findOne({ $or: orConditions });
+
+    const user = await User.findOne(userLookup);
     console.log("Database response:", user);
     if (!user) {
       console.log("Final API response: 404 User not found.");

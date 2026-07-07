@@ -36,6 +36,7 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
       localStorage.setItem("auth_userId",  data.userId);
       localStorage.setItem("auth_mongoId", data.mongoId || data._id || "");  // real MongoDB _id for ObjectId references
       localStorage.setItem("auth_name",    data.user?.name  || "");
+      localStorage.setItem("auth_username", data.user?.username || username.trim());
       localStorage.setItem("auth_email",   data.user?.email || "");
       localStorage.setItem("auth_role",    data.role || data.user?.role  || "student");
       localStorage.setItem("auth_instituteName", data.instituteName || data.user?.instituteName || "");
