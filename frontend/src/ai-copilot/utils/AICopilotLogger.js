@@ -1,0 +1,33 @@
+import { AI_COPILOT_EVENT_NAMES } from "../config/constants";
+
+export class AICopilotLogger {
+  constructor(options = {}) {
+    this.enabled = Boolean(options.enabled);
+    this.sink = typeof options.sink === "function" ? options.sink : null;
+  }
+
+  chat(payload) {
+    this.write(AI_COPILOT_EVENT_NAMES.chat, payload);
+  }
+
+  responseTime(payload) {
+    this.write(AI_COPILOT_EVENT_NAMES.responseTime, payload);
+  }
+
+  error(payload) {
+    this.write(AI_COPILOT_EVENT_NAMES.error, payload);
+  }
+
+  usage(payload) {
+    this.write(AI_COPILOT_EVENT_NAMES.usage, payload);
+  }
+
+  write(eventName, payload) {
+    if (!this.enabled || !this.sink) return;
+    this.sink({ eventName, payload });
+  }
+}
+
+export const aiCopilotLogger = new AICopilotLogger({ enabled: false });
+
+export default aiCopilotLogger;
