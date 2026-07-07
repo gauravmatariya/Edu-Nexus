@@ -86,8 +86,19 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
       createdById = new mongoose.Types.ObjectId(req.user._id);
     } else {
       // Fallback: look up by userId if the JWT predates the _id-in-JWT change
-      const userDoc = await User.findOne({ userId: req.user.userId });
+      console.log("--- DEBUG: create module ---");
+      console.log("Incoming token user (Decoded user):", req.user);
+      console.log("User lookup query:", { userId: req.user.userId });
+      
+      const orConditions = [{ userId: req.user.userId }];
+      if (mongoose.Types.ObjectId.isValid(req.user.userId)) {
+        orConditions.push({ _id: req.user.userId });
+      }
+      const userDoc = await User.findOne({ $or: orConditions });
+      
+      console.log("Database response:", userDoc);
       if (!userDoc) {
+        console.log("Final API response: 404 User not found.");
         return res.status(404).json({ error: "User not found. Please log in again." });
       }
       createdById = userDoc._id;

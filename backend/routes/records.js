@@ -68,8 +68,22 @@ router.post("/save-data", authenticateToken, async (req, res) => {
       return res.status(403).json({ success: false, message: "Unauthorized." });
     }
 
-    const user = await User.findOne({ userId }).lean();
-    if (!user) return res.status(404).json({ success: false, message: "User not found." });
+    console.log("--- DEBUG: save-data ---");
+    console.log("Incoming token user (Decoded user):", req.user);
+    console.log("User lookup query:", { userId });
+    
+    // Robust lookup: check both userId and _id
+    const orConditions = [{ userId }];
+    if (mongoose.Types.ObjectId.isValid(userId)) {
+      orConditions.push({ _id: userId });
+    }
+    const user = await User.findOne({ $or: orConditions }).lean();
+    
+    console.log("Database response:", user);
+    if (!user) {
+      console.log("Final API response: 404 User not found.");
+      return res.status(404).json({ success: false, message: "User not found." });
+    }
 
     const record = await ActivityRecord.findOneAndUpdate(
       { userUUID: userId, moduleName: moduleId },

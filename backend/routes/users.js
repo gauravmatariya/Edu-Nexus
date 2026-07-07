@@ -29,8 +29,22 @@ const { authenticateToken, authorizeRoles } = require("../middleware/auth");
  */
 router.get("/me", authenticateToken, async (req, res) => {
   try {
-    const user = await User.findOne({ _id: req.user._id }, { password: 0 });
-    if (!user) return res.status(404).json({ error: "User not found." });
+    console.log("--- DEBUG: get /me ---");
+    console.log("Incoming token user (Decoded user):", req.user);
+    console.log("User lookup query:", { _id: req.user._id });
+    
+    const orConditions = [];
+    if (mongoose.Types.ObjectId.isValid(req.user._id)) {
+      orConditions.push({ _id: req.user._id });
+    }
+    orConditions.push({ userId: req.user._id });
+    
+    const user = await User.findOne({ $or: orConditions }, { password: 0 });
+    console.log("Database response:", user);
+    if (!user) {
+      console.log("Final API response: 404 User not found.");
+      return res.status(404).json({ error: "User not found." });
+    }
     res.json(user);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch profile." });
@@ -43,8 +57,22 @@ router.get("/me", authenticateToken, async (req, res) => {
  */
 router.put("/me", authenticateToken, async (req, res) => {
   try {
-    const user = await User.findOne({ _id: req.user._id });
-    if (!user) return res.status(404).json({ error: "User not found." });
+    console.log("--- DEBUG: put /me ---");
+    console.log("Incoming token user (Decoded user):", req.user);
+    console.log("User lookup query:", { _id: req.user._id });
+    
+    const orConditions = [];
+    if (mongoose.Types.ObjectId.isValid(req.user._id)) {
+      orConditions.push({ _id: req.user._id });
+    }
+    orConditions.push({ userId: req.user._id });
+    
+    const user = await User.findOne({ $or: orConditions });
+    console.log("Database response:", user);
+    if (!user) {
+      console.log("Final API response: 404 User not found.");
+      return res.status(404).json({ error: "User not found." });
+    }
 
     const body = req.body;
 

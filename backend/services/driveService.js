@@ -92,7 +92,12 @@ async function exchangeCodeAndSaveTokens(userId, code) {
  * @returns {import('googleapis').drive_v3.Drive}
  */
 async function getDriveForUser(userId) {
-  const user = await User.findOne({ userId }, { google: 1 });
+  const mongoose = require("mongoose");
+  const orConditions = [{ userId }];
+  if (mongoose.Types.ObjectId.isValid(userId)) {
+    orConditions.push({ _id: userId });
+  }
+  const user = await User.findOne({ $or: orConditions }, { google: 1 });
 
   if (!user) throw new Error("User not found.");
   if (!user.google?.refresh_token) {
@@ -195,7 +200,12 @@ async function deleteFileForUser(userId, fileId) {
  * @returns {{ connected: boolean, email: string|null }}
  */
 async function getStatusForUser(userId) {
-  const user = await User.findOne({ userId }, { google: 1 });
+  const mongoose = require("mongoose");
+  const orConditions = [{ userId }];
+  if (mongoose.Types.ObjectId.isValid(userId)) {
+    orConditions.push({ _id: userId });
+  }
+  const user = await User.findOne({ $or: orConditions }, { google: 1 });
   if (!user) return { connected: false, email: null };
   // Connected = access_token is stored (satisfies the requirement)
   const connected = !!(user.google?.access_token);
@@ -209,7 +219,12 @@ async function getStatusForUser(userId) {
  * Revoke the user's Google token and clear from DB.
  */
 async function disconnectUser(userId) {
-  const user = await User.findOne({ userId }, { google: 1 });
+  const mongoose = require("mongoose");
+  const orConditions = [{ userId }];
+  if (mongoose.Types.ObjectId.isValid(userId)) {
+    orConditions.push({ _id: userId });
+  }
+  const user = await User.findOne({ $or: orConditions }, { google: 1 });
   if (!user) throw new Error("User not found.");
 
   if (user.google?.access_token) {

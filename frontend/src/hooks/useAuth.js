@@ -19,12 +19,13 @@ function useAuth() {
     const userId = localStorage.getItem("auth_userId");
     const mongoId = localStorage.getItem("auth_mongoId");
     const name   = localStorage.getItem("auth_name");
+    const username = localStorage.getItem("auth_username");
     const email  = localStorage.getItem("auth_email");
     const role   = localStorage.getItem("auth_role") || "student";
     const instituteName = localStorage.getItem("auth_instituteName") || "";
 
     if (token && userId) {
-      setLoggedInUser({ userId, _id: mongoId, name, email, role, instituteName, displayName: name });
+      setLoggedInUser({ userId, _id: mongoId, name, username, email, role, instituteName, displayName: name || username });
       setIsLoggedIn(true);
     } else {
       setIsLoggedIn(false);
@@ -54,6 +55,7 @@ function useAuth() {
       localStorage.setItem("auth_userId", userId);
       localStorage.setItem("auth_mongoId", _id || user?._id || "");
       localStorage.setItem("auth_name",   user?.name  || "");
+      localStorage.setItem("auth_username", user?.username || username || "");
       localStorage.setItem("auth_email",  user?.email || "");
       localStorage.setItem("auth_role",   role || user?.role  || "student");
       localStorage.setItem("auth_instituteName", instituteName || user?.instituteName || "");
@@ -62,10 +64,11 @@ function useAuth() {
         userId,
         _id:         _id || user?._id,
         name:        user?.name  || "",
+        username:    user?.username || username || "",
         email:       user?.email || "",
         role:        role || user?.role  || "student",
         instituteName: instituteName || user?.instituteName || "",
-        displayName: user?.name  || "",
+        displayName: user?.name || user?.username || username || "",
       };
       setLoggedInUser(loggedIn);
       setIsLoggedIn(true);
@@ -94,7 +97,7 @@ function useAuth() {
 
   // ── Logout ───────────────────────────────────────────────────────────────
   const logout = () => {
-    ["auth_token", "auth_userId", "auth_name", "auth_email", "auth_role", "userId"].forEach(
+    ["auth_token", "auth_userId", "auth_mongoId", "auth_name", "auth_username", "auth_email", "auth_role", "auth_instituteName", "userId"].forEach(
       (key) => localStorage.removeItem(key)
     );
     sessionStorage.clear();

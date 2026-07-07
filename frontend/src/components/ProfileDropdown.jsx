@@ -22,17 +22,21 @@ function ProfileDropdown({ user, onNavigate, onLogout }) {
   }, []);
 
   const ROLE_COLORS = {
-    super_admin: "#f87171",
-    admin:       "#a5b4fc",
-    faculty:     "#6ee7b7",
-    student:     "#fcd34d",
+    super_admin:      "#f87171",
+    university_admin: "#f472b6",
+    institute_admin:  "#c084fc",
+    admin:            "#a5b4fc",
+    faculty:          "#6ee7b7",
+    student:          "#fcd34d",
   };
 
   const ROLE_LABELS = {
-    super_admin: "Super Admin",
-    admin:       "Administrator",
-    faculty:     "Faculty",
-    student:     "Student",
+    super_admin:      "Super Admin",
+    university_admin: "University Admin",
+    institute_admin:  "Institute Admin",
+    admin:            "Administrator",
+    faculty:          "Faculty",
+    student:          "Student",
   };
 
   const initial = (user?.displayName || user?.username || "U").charAt(0).toUpperCase();
