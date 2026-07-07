@@ -5,4 +5,6 @@ module.exports = {
   ...require("./PromptBuilder"),
   ...require("./EmbeddingService"),
   ...require("./DocumentAnalyzer"),
+  ...require("./SessionManager"),
+  ...require("./ConversationStateManager"),
 };

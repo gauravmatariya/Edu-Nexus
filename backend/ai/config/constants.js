@@ -7,6 +7,20 @@ const AI_COPILOT_EVENT_NAMES = Object.freeze({
   usage: "ai_copilot_usage",
 });
 
+const AI_LIFECYCLE_STATES = Object.freeze({
+  IDLE: "idle",
+  PROCESSING: "processing",
+  COMPLETED: "completed",
+  FAILED: "failed"
+});
+
+const PIPELINE_STAGES = Object.freeze({
+  VALIDATION: "validation",
+  RETRIEVAL: "retrieval",
+  GENERATION: "generation",
+  POST_PROCESSING: "post_processing"
+});
+
 const NAAC_SECTION_KEYS = Object.freeze([
   "curricular_aspects",
   "teaching_learning_evaluation",
@@ -20,5 +34,7 @@ const NAAC_SECTION_KEYS = Object.freeze([
 module.exports = {
   AI_COPILOT_MODULE_ID,
   AI_COPILOT_EVENT_NAMES,
+  AI_LIFECYCLE_STATES,
+  PIPELINE_STAGES,
   NAAC_SECTION_KEYS,
 };

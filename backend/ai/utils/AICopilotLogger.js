@@ -6,6 +6,18 @@ class AICopilotLogger {
     this.sink = typeof options.sink === "function" ? options.sink : null;
   }
 
+  info(payload) {
+    this.write("info", payload);
+  }
+
+  warn(payload) {
+    this.write("warn", payload);
+  }
+
+  debug(payload) {
+    this.write("debug", payload);
+  }
+
   chat(payload) {
     this.write(AI_COPILOT_EVENT_NAMES.chat, payload);
   }
@@ -24,7 +36,7 @@ class AICopilotLogger {
 
   write(eventName, payload) {
     if (!this.enabled || !this.sink) return;
-    this.sink({ eventName, payload });
+    this.sink({ eventName, payload, timestamp: new Date().toISOString() });
   }
 }
 
