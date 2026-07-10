@@ -78,11 +78,11 @@ router.get(
       });
 
       // 3. Fetch the user info for the file name
-      const user = await User.findById(req.user.userId, { fullName: 1, displayName: 1, role: 1 }).lean();
-      const userName = (user?.fullName || user?.displayName || "User").replace(/[^a-zA-Z0-9]/g, "_");
+      const user = await User.findById(req.user.userId, { name: 1, role: 1 }).lean();
+      const userName = (user?.name || "User").replace(/[^a-zA-Z0-9]/g, "_");
 
       // 4. Fetch ALL records for this user (fresh — no cache)
-      const allRecords = await ActivityRecord.find({ userId: req.user.userId })
+      const allRecords = await ActivityRecord.find({ userUUID: req.user.userId })
         .sort({ createdAt: 1 })
         .lean();
 

@@ -71,8 +71,15 @@ app.use(helmet({
   // Allow cross-origin resource loading (required for API responses to reach Vercel frontend)
   crossOriginResourcePolicy: false,
 }));
-app.use(compression());
-app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
+app.use(compression({
+  level: 6,
+  threshold: 1024,        // Don't compress responses < 1 KB
+  filter: (req, res) => {
+    if (req.headers['x-no-compression']) return false;
+    return compression.filter(req, res);
+  },
+}));
+app.use(morgan(process.env.NODE_ENV === "production" ? "tiny" : "dev"));
 
 // Workaround for Express 5 where req.query is read-only
 app.use((req, res, next) => {
@@ -94,12 +101,16 @@ const limiter = rateLimit({
 app.use("/api", limiter);
 app.use("/auth", limiter);
 
-// Body parsers
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+// Body parsers — 10 MB for JSON (file uploads handled by multer separately)
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
 // Serve uploaded local files (fallback when Google Drive is not connected)
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
+  maxAge: '1d',            // Browser caches static files for 1 day
+  etag: true,
+  lastModified: true,
+}));
 
 // ── Health check ───────────────────────────────────────────────────────────
 app.get("/health", (req, res) => {
@@ -166,8 +177,11 @@ app.listen(PORT, () => {
 (async () => {
   try {
     await connectDB();
-    await seedDefaultUsers();
-    await seedDefaultModules();
+    // Seed users and modules in parallel — independent operations
+    await Promise.all([
+      seedDefaultUsers(),
+      seedDefaultModules(),
+    ]);
     console.log("✅ Database ready and default data seeded.");
   } catch (err) {
     console.error("❌ DB init error (server still running):", err.message);

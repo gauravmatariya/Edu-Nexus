@@ -17,6 +17,7 @@ const notificationSchema = new mongoose.Schema(
 );
 
 notificationSchema.index({ userId: 1, createdAt: -1 });
+notificationSchema.index({ userId: 1, read: 1, createdAt: -1 });
 notificationSchema.index({ instituteName: 1 });
 notificationSchema.index({ batchId: 1 });
 

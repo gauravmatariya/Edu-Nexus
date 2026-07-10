@@ -22,6 +22,9 @@ const bcrypt  = require("bcryptjs");
 const mongoose = require("mongoose");
 const { User }                              = require("../models/User");
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+const cache = require("../config/cache");
+
+const IS_DEV = process.env.NODE_ENV !== "production";
 
 // ───────────────────────── SELF-SERVICE ────────────────────────────────────
 
@@ -43,21 +46,30 @@ const buildAuthenticatedUserLookup = (reqUser = {}) => {
  */
 router.get("/me", authenticateToken, async (req, res) => {
   try {
-    console.log("--- DEBUG: get /me ---");
-    console.log("Incoming token user (Decoded user):", req.user);
+    if (IS_DEV) {
+      console.log("--- DEBUG: get /me ---");
+      console.log("Incoming token user (Decoded user):", req.user);
+    }
+
+    const cacheKey = `user_me_${req.user.userId}`;
+    const cachedUser = cache.get(cacheKey);
+    if (cachedUser) return res.json(cachedUser);
+
     const userLookup = buildAuthenticatedUserLookup(req.user);
-    console.log("User lookup query:", userLookup);
+    if (IS_DEV) console.log("User lookup query:", userLookup);
 
     if (!userLookup) {
       return res.status(401).json({ error: "Invalid authenticated user." });
     }
 
-    const user = await User.findOne(userLookup, { password: 0 });
-    console.log("Database response:", user);
+    const user = await User.findOne(userLookup, { password: 0 }).lean();
+    if (IS_DEV) console.log("Database response:", user);
     if (!user) {
-      console.log("Final API response: 404 User not found.");
+      if (IS_DEV) console.log("Final API response: 404 User not found.");
       return res.status(404).json({ error: "User not found." });
     }
+
+    cache.set(cacheKey, user, 60);
     res.json(user);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch profile." });
@@ -70,19 +82,21 @@ router.get("/me", authenticateToken, async (req, res) => {
  */
 router.put("/me", authenticateToken, async (req, res) => {
   try {
-    console.log("--- DEBUG: put /me ---");
-    console.log("Incoming token user (Decoded user):", req.user);
+    if (IS_DEV) {
+      console.log("--- DEBUG: put /me ---");
+      console.log("Incoming token user (Decoded user):", req.user);
+    }
     const userLookup = buildAuthenticatedUserLookup(req.user);
-    console.log("User lookup query:", userLookup);
+    if (IS_DEV) console.log("User lookup query:", userLookup);
 
     if (!userLookup) {
       return res.status(401).json({ error: "Invalid authenticated user." });
     }
 
     const user = await User.findOne(userLookup);
-    console.log("Database response:", user);
+    if (IS_DEV) console.log("Database response:", user);
     if (!user) {
-      console.log("Final API response: 404 User not found.");
+      if (IS_DEV) console.log("Final API response: 404 User not found.");
       return res.status(404).json({ error: "User not found." });
     }
 
@@ -110,6 +124,9 @@ router.put("/me", authenticateToken, async (req, res) => {
       { $set },
       { new: true, strict: false, select: '-password' }
     );
+
+    // Invalidate cached /me profile
+    cache.invalidatePrefix(`user_me_${req.user.userId}`);
 
     res.json(updated);
   } catch (err) {

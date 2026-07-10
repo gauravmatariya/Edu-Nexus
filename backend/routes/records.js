@@ -4,9 +4,9 @@ const mongoose       = require("mongoose");
 const { User }       = require("../models/User");
 const ActivityRecord = require("../models/ActivityRecord");
 const { authenticateToken } = require("../middleware/auth");
-const NodeCache = require("node-cache");
+const cache = require("../config/cache");
 
-const cache = new NodeCache({ stdTTL: 30 });
+const IS_DEV = process.env.NODE_ENV !== "production";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/records
@@ -25,7 +25,7 @@ router.get("/api/records", authenticateToken, async (req, res) => {
 
     if (req.query.moduleName) filter.moduleName = req.query.moduleName;
 
-    const cacheKey = `${userUUID}_${role}_${req.query.moduleName || "all_records"}`;
+    const cacheKey = `records_${userUUID}_${role}_${req.query.moduleName || "all"}`;
     // Allow clients to bypass cache after write operations (save/clear)
     if (!req.query.fresh) {
       const cachedData = cache.get(cacheKey);
@@ -35,7 +35,7 @@ router.get("/api/records", authenticateToken, async (req, res) => {
     }
 
     const page  = parseInt(req.query.page)  || 1;
-    const limit = parseInt(req.query.limit) || 10000;
+    const limit = Math.min(parseInt(req.query.limit) || 100, 10000);
     const skip  = (page - 1) * limit;
 
     const records = await ActivityRecord.find(filter)
@@ -44,7 +44,7 @@ router.get("/api/records", authenticateToken, async (req, res) => {
       .limit(limit)
       .lean();
 
-    cache.set(cacheKey, records);
+    cache.set(cacheKey, records, 30);
     res.json(records);
   } catch (err) {
     console.error("GET /api/records error:", err.message);
@@ -68,13 +68,13 @@ router.post("/save-data", authenticateToken, async (req, res) => {
       return res.status(403).json({ success: false, message: "Unauthorized." });
     }
 
-    console.log("--- DEBUG: save-data ---");
-    console.log("Incoming token user (Decoded user):", req.user);
-    console.log("User lookup query:", { userId, _id: req.user._id });
+    if (IS_DEV) {
+      console.log("--- DEBUG: save-data ---");
+      console.log("Incoming token user (Decoded user):", req.user);
+      console.log("User lookup query:", { userId, _id: req.user._id });
+    }
     
-    // Robust lookup: check both the submitted auth userId and the Mongo _id
-    // embedded in the signed JWT. The _id fallback repairs legacy admin rows
-    // that were inserted before userId existed in the collection.
+    // Robust lookup with field projection — only fetch what we need
     const orConditions = [{ userId }];
     if (mongoose.Types.ObjectId.isValid(userId)) {
       orConditions.push({ _id: userId });
@@ -82,11 +82,14 @@ router.post("/save-data", authenticateToken, async (req, res) => {
     if (req.user._id && mongoose.Types.ObjectId.isValid(req.user._id)) {
       orConditions.push({ _id: req.user._id });
     }
-    const user = await User.findOne({ $or: orConditions }).lean();
+    const user = await User.findOne(
+      { $or: orConditions },
+      { userId: 1, username: 1, instituteName: 1 }
+    ).lean();
     
-    console.log("Database response:", user);
+    if (IS_DEV) console.log("Database response:", user);
     if (!user) {
-      console.log("Final API response: 404 User not found.");
+      if (IS_DEV) console.log("Final API response: 404 User not found.");
       return res.status(404).json({ success: false, message: "User not found." });
     }
 
@@ -115,7 +118,10 @@ router.post("/save-data", authenticateToken, async (req, res) => {
       { upsert: true, new: true }
     );
 
-    cache.flushAll();
+    // Invalidate records & dashboard caches for this user
+    cache.invalidatePrefix(`records_${userId}`);
+    cache.invalidatePrefix(`stats_${userId}`);
+    cache.invalidatePrefix(`activityCounts_`);
 
     return res.status(201).json({
       success:  true,
@@ -169,7 +175,11 @@ router.delete("/data/:idOrModuleId", authenticateToken, async (req, res) => {
       return res.status(404).json({ success: false, message: "Record not found." });
     }
 
-    cache.flushAll();
+    // Invalidate records & dashboard caches
+    cache.invalidatePrefix(`records_${userUUID}`);
+    cache.invalidatePrefix(`stats_${userUUID}`);
+    cache.invalidatePrefix(`activityCounts_`);
+
     return res.json({ success: true, message: "Record(s) deleted." });
   } catch (err) {
     res.status(500).json({ success: false, message: "Server error." });

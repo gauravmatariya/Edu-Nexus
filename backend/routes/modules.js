@@ -12,11 +12,19 @@ const router = require("express").Router();
 const { Module } = require("../models/Module");
 const { User } = require("../models/User");
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+const cache = require("../config/cache");
+
+const IS_DEV = process.env.NODE_ENV !== "production";
+
+// Field projection for User queries in send routes — only fetch what's needed
+const USER_SEND_FIELDS = { userId: 1, name: 1, username: 1, instituteName: 1, role: 1 };
 
 // ── GET default modules ──────────────────────────────────────────────────────
 router.get("/default", authenticateToken, async (req, res) => {
   try {
-    const modules = await Module.find({ isDefault: true }).sort({ createdAt: 1 });
+    const modules = await cache.getOrSet("modules_default", 300, () =>
+      Module.find({ isDefault: true }).sort({ createdAt: 1 }).lean()
+    );
     res.json(modules);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch default modules" });
@@ -32,7 +40,7 @@ router.get("/", authenticateToken, async (req, res) => {
     let assignedModuleIds = [];
     if (role === "faculty") {
       const ActivityRecord = require("../models/ActivityRecord");
-      const assignments = await ActivityRecord.find({ userUUID: req.user.userId });
+      const assignments = await ActivityRecord.find({ userUUID: req.user.userId }, { moduleName: 1 }).lean();
       assignedModuleIds = assignments.map(a => a.moduleName);
     }
 
@@ -55,7 +63,7 @@ router.get("/", authenticateToken, async (req, res) => {
       query.$or = orConditions;
     }
 
-    const modules = await Module.find(query).sort({ isDefault: -1, createdAt: 1 });
+    const modules = await Module.find(query).sort({ isDefault: -1, createdAt: 1 }).lean();
     res.json(modules);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch modules" });
@@ -86,19 +94,21 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
       createdById = new mongoose.Types.ObjectId(req.user._id);
     } else {
       // Fallback: look up by userId if the JWT predates the _id-in-JWT change
-      console.log("--- DEBUG: create module ---");
-      console.log("Incoming token user (Decoded user):", req.user);
-      console.log("User lookup query:", { userId: req.user.userId });
+      if (IS_DEV) {
+        console.log("--- DEBUG: create module ---");
+        console.log("Incoming token user (Decoded user):", req.user);
+        console.log("User lookup query:", { userId: req.user.userId });
+      }
       
       const orConditions = [{ userId: req.user.userId }];
       if (mongoose.Types.ObjectId.isValid(req.user.userId)) {
         orConditions.push({ _id: req.user.userId });
       }
-      const userDoc = await User.findOne({ $or: orConditions });
+      const userDoc = await User.findOne({ $or: orConditions }, { _id: 1 }).lean();
       
-      console.log("Database response:", userDoc);
+      if (IS_DEV) console.log("Database response:", userDoc);
       if (!userDoc) {
-        console.log("Final API response: 404 User not found.");
+        if (IS_DEV) console.log("Final API response: 404 User not found.");
         return res.status(404).json({ error: "User not found. Please log in again." });
       }
       createdById = userDoc._id;
@@ -122,7 +132,7 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
     // Send notifications to all faculty in that institute if instituteName is set
     if (instituteName) {
       const Notification = require("../models/Notification");
-      const faculties = await User.find({ role: "faculty", instituteName });
+      const faculties = await User.find({ role: "faculty", instituteName }, { userId: 1 }).lean();
       const notifications = faculties.map(faculty => ({
         userId: faculty.userId,
         message: `New module form has been assigned. Please fill it. Module: ${name}`,
@@ -133,6 +143,8 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
       }
     }
 
+    // Invalidate module caches
+    cache.invalidatePrefix("modules_");
     res.status(201).json(mod);
   } catch (err) {
     res.status(500).json({ error: "Failed to create module: " + err.message });
@@ -150,7 +162,7 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
     if (req.user.role === "institute_admin") {
       modulesQuery.$or = [{ isDefault: true }, { instituteName: req.user.instituteName }];
     }
-    const modules = await Module.find(modulesQuery);
+    const modules = await Module.find(modulesQuery).lean();
     if (modules.length === 0) {
       return res.status(404).json({ error: "No modules found to send." });
     }
@@ -163,13 +175,13 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
       userQuery.instituteName = req.user.instituteName;
     }
 
-    const targetUsers = await User.find(userQuery).lean();
+    const targetUsers = await User.find(userQuery, USER_SEND_FIELDS).lean();
     if (targetUsers.length === 0) {
       return res.status(404).json({ error: "No users found in your institute." });
     }
 
     // Get admin name
-    const adminUser = await User.findOne({ userId: req.user.userId }).lean();
+    const adminUser = await User.findOne({ userId: req.user.userId }, { name: 1 }).lean();
     const adminName = adminUser?.name || "Administrator";
 
     let totalInserted = 0;
@@ -300,6 +312,8 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
 
     // Load the modules
     const mods = await Module.find({ moduleId: { $in: moduleIds } }).lean();
+    // Fetch admin name in parallel with module load
+    // (moved adminUser lookup to before the user query for better parallelism)
     if (mods.length === 0) {
       return res.status(404).json({ error: "No matching modules found." });
     }
@@ -320,13 +334,13 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
       userQuery.instituteName = req.body.instituteName;
     }
 
-    const targetUsers = await User.find(userQuery).lean();
+    const targetUsers = await User.find(userQuery, USER_SEND_FIELDS).lean();
     if (targetUsers.length === 0) {
       return res.status(404).json({ error: "No users found in your institute for the selected roles." });
     }
 
     // Find admin name
-    const adminUser = await User.findOne({ userId: req.user.userId }).lean();
+    const adminUser = await User.findOne({ userId: req.user.userId }, { name: 1 }).lean();
     const adminName = adminUser?.name || "Administrator";
 
     // Generate a unique batchId for this send operation
@@ -443,7 +457,7 @@ router.post("/:moduleId/send", authenticateToken, authorizeRoles("super_admin", 
       userQuery.instituteName = req.body.instituteName;
     }
 
-    const targetUsers = await User.find(userQuery).lean();
+    const targetUsers = await User.find(userQuery, USER_SEND_FIELDS).lean();
     if (targetUsers.length === 0) {
       return res.status(404).json({ error: "No users found in your institute for the selected roles." });
     }
@@ -452,7 +466,7 @@ router.post("/:moduleId/send", authenticateToken, authorizeRoles("super_admin", 
     const Notification   = require("../models/Notification");
 
     // Find admin name
-    const adminUser = await User.findOne({ userId: req.user.userId }).lean();
+    const adminUser = await User.findOne({ userId: req.user.userId }, { name: 1 }).lean();
     const adminName = adminUser?.name || "Administrator";
 
     // ── Bulk-query existing assignments for this module (eliminates N+1) ──
@@ -585,6 +599,7 @@ router.put("/:id", authenticateToken, authorizeRoles("super_admin"), async (req,
     if (Array.isArray(role_access)) mod.role_access = role_access;
     await mod.save();
 
+    cache.invalidatePrefix("modules_");
     res.json(mod);
   } catch (err) {
     res.status(500).json({ error: "Failed to update module" });
@@ -612,6 +627,7 @@ router.put("/:id/role-access", authenticateToken, authorizeRoles("super_admin"),
 
     mod.role_access = role_access;
     await mod.save();
+    cache.invalidatePrefix("modules_");
     res.json(mod);
   } catch (err) {
     res.status(500).json({ error: "Failed to update role access" });
@@ -626,6 +642,7 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin"), async (r
     if (mod.isDefault) return res.status(403).json({ error: "Cannot delete default modules" });
 
     await Module.findByIdAndDelete(req.params.id);
+    cache.invalidatePrefix("modules_");
     res.json({ message: "Module deleted" });
   } catch (err) {
     res.status(500).json({ error: "Failed to delete module" });

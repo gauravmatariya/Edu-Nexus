@@ -11,43 +11,43 @@ const path   = require("path");
 const { User }              = require("../models/User");
 const ActivityRecord        = require("../models/ActivityRecord");
 const { authenticateToken } = require("../middleware/auth");
-const NodeCache             = require("node-cache");
+const cache                 = require("../config/cache");
 
 const ACTIVITY_STORE = path.join(__dirname, "..", "activityStore.json");
-const cache = new NodeCache({ stdTTL: 120 }); // Cache dashboard stats for 2 mins
 
-/** Count total activity rows across the user's specific file in the JSON store. */
-async function countActivityRecords(username) {
+/**
+ * Read activityStore.json ONCE, parse ONCE, and return both counts.
+ * Cached for 120s (same TTL as dashboard stats).
+ */
+async function getActivityCounts(username) {
+  const cacheKey = `activityCounts_${username}`;
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
+
+  let recordCount = 0;
+  let sectionCount = 0;
+
   try {
-    if (!fs.existsSync(ACTIVITY_STORE)) return 0;
-    const raw = await fs.promises.readFile(ACTIVITY_STORE, "utf-8");
-    const data = JSON.parse(raw);
-    if (!data[username]) return 0;
-    
-    let total = 0;
-    for (const rows of Object.values(data[username])) {
-      total += Array.isArray(rows) ? rows.length : 0;
+    if (fs.existsSync(ACTIVITY_STORE)) {
+      const raw = await fs.promises.readFile(ACTIVITY_STORE, "utf-8");
+      const data = JSON.parse(raw);
+      const userData = data[username];
+
+      if (userData) {
+        const sections = Object.keys(userData);
+        sectionCount = sections.length;
+        for (const rows of Object.values(userData)) {
+          recordCount += Array.isArray(rows) ? rows.length : 0;
+        }
+      }
     }
-    return total;
   } catch {
-    return 0;
+    // File missing or corrupt — return zeros
   }
-}
 
-/** Count distinct section names in the user's file. */
-async function countSections(username) {
-  try {
-    if (!fs.existsSync(ACTIVITY_STORE)) return 0;
-    const raw = await fs.promises.readFile(ACTIVITY_STORE, "utf-8");
-    const data = JSON.parse(raw);
-    if (!data[username]) return 0;
-
-    const set = new Set();
-    for (const section of Object.keys(data[username])) set.add(section);
-    return set.size;
-  } catch {
-    return 0;
-  }
+  const result = { recordCount, sectionCount };
+  cache.set(cacheKey, result, 120);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -56,13 +56,12 @@ async function countSections(username) {
 router.get("/stats", authenticateToken, async (req, res) => {
   try {
     const { role, username, userId } = req.user;
-    
-    console.log(`[Data Isolation] GET /dashboard/stats | user=${userId} (${username}) role=${role}`);
 
     // Cache specific to the user ID
     const cacheKey = `stats_${userId}`;
-    if (cache.has(cacheKey)) {
-      return res.json(cache.get(cacheKey));
+    const cachedStats = cache.get(cacheKey);
+    if (cachedStats) {
+      return res.json(cachedStats);
     }
 
     if (role === "super_admin" || role === "admin" || role === "university_admin" || role === "institute_admin") {
@@ -72,51 +71,46 @@ router.get("/stats", authenticateToken, async (req, res) => {
         baseQuery.instituteName = req.user.instituteName;
       }
 
-      // Admin sees system-wide totals or institute-specific totals
-      const [totalUsers, facultyCount, studentCount, adminCount, totalDbRecords] =
+      // Run ALL queries in parallel — DB counts + file I/O
+      const [totalUsers, facultyCount, studentCount, adminCount, totalDbRecords, activityCounts] =
         await Promise.all([
           User.countDocuments(baseQuery),
           User.countDocuments({ role: "faculty", ...baseQuery }),
           User.countDocuments({ role: "student", ...baseQuery }),
           User.countDocuments({ role: "admin", ...baseQuery }),
-          ActivityRecord.countDocuments(),  // All records across all users
+          ActivityRecord.countDocuments(),
+          getActivityCounts(username),
         ]);
-
-      const [totalActivityRecords, totalSections] = await Promise.all([
-        countActivityRecords(username),
-        countSections(username),
-      ]);
 
       const data = {
         totalUsers,
         facultyCount,
         studentCount,
         adminCount,
-        totalActivityRecords,
-        totalDbRecords,       // MongoDB-based record count (all users)
-        totalSections,
+        totalActivityRecords: activityCounts.recordCount,
+        totalDbRecords,
+        totalSections:        activityCounts.sectionCount,
       };
       
-      cache.set(cacheKey, data);
+      cache.set(cacheKey, data, 120);
       return res.json(data);
     }
 
     // Faculty / Student — ONLY their own data counts
-    const [myDbRecords, totalActivityRecords, totalSections] = await Promise.all([
-      ActivityRecord.countDocuments({ userId }),  // Only this user's MongoDB records
-      countActivityRecords(username),
-      countSections(username),
+    const [myDbRecords, activityCounts] = await Promise.all([
+      ActivityRecord.countDocuments({ userId }),
+      getActivityCounts(username),
     ]);
 
     const data = {
-      myRecords:              totalActivityRecords + myDbRecords,
-      myDbRecords,            // Records in MongoDB for this user only
-      mySections:             totalSections,
-      myStudentRecords:       totalActivityRecords,
-      totalAvailableSections: totalSections,
+      myRecords:              activityCounts.recordCount + myDbRecords,
+      myDbRecords,
+      mySections:             activityCounts.sectionCount,
+      myStudentRecords:       activityCounts.recordCount,
+      totalAvailableSections: activityCounts.sectionCount,
     };
     
-    cache.set(cacheKey, data);
+    cache.set(cacheKey, data, 120);
     res.json(data);
   } catch (err) {
     console.error("Dashboard stats error:", err.message);

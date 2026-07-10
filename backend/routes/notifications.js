@@ -12,13 +12,18 @@ const router       = express.Router();
 const Notification = require("../models/Notification");
 const { User }     = require("../models/User");
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+const cache = require("../config/cache");
 
 // ── GET all notifications for logged-in user (institute-isolated) ──────────
 router.get("/", authenticateToken, async (req, res) => {
   try {
-    const notifications = await Notification.find({ userId: req.user.userId })
-      .sort({ createdAt: -1 })
-      .limit(50);
+    const cacheKey = `notifs_${req.user.userId}`;
+    const notifications = await cache.getOrSet(cacheKey, 15, () =>
+      Notification.find({ userId: req.user.userId })
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .lean()
+    );
     res.json({ success: true, notifications });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -31,11 +36,12 @@ router.patch("/:id/read", authenticateToken, async (req, res) => {
     const notification = await Notification.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.userId },
       { read: true },
-      { new: true }
+      { new: true, lean: true }
     );
     if (!notification) {
       return res.status(404).json({ success: false, message: "Notification not found." });
     }
+    cache.invalidatePrefix(`notifs_${req.user.userId}`);
     res.json({ success: true, notification });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -80,6 +86,10 @@ router.post(
       }));
 
       await Notification.insertMany(notifications);
+      // Invalidate notification caches for affected users
+      for (const u of users) {
+        if (u.userId) cache.invalidatePrefix(`notifs_${u.userId}`);
+      }
       res.json({ success: true, message: `Announcement sent to ${users.length} user(s).` });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
@@ -97,6 +107,7 @@ router.delete("/:id", authenticateToken, async (req, res) => {
     }
     const deleted = await Notification.findOneAndDelete(query);
     if (!deleted) return res.status(404).json({ success: false, message: "Notification not found." });
+    cache.invalidatePrefix(`notifs_${req.user.userId}`);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

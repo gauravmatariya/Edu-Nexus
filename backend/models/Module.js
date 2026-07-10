@@ -29,6 +29,11 @@ const moduleSchema = new mongoose.Schema({
 
 const Module = mongoose.model("Module", moduleSchema);
 
+// ── Indexes for common query patterns ─────────────────────────────────────
+// moduleId already has `unique: true` in the schema (auto-indexed).
+moduleSchema.index({ isDefault: 1, createdAt: 1 });
+moduleSchema.index({ instituteName: 1 });
+
 // ── 21 Default Modules ────────────────────────────────────────────────────
 // role_access key:
 //   "faculty"  — faculty-only (research, professional dev, etc.)
@@ -310,36 +315,49 @@ const DEFAULT_MODULES = [
  * that are missing the role_access field.
  */
 async function seedDefaultModules() {
-  for (const mod of DEFAULT_MODULES) {
-    const exists = await Module.findOne({ moduleId: mod.moduleId });
-    if (!exists) {
-      await Module.create({ ...mod, isDefault: true });
-    } else {
-      // Overwrite name to match exact activityType titles for frontend syncing, and ensure role_access
-      let updated = false;
-      if (exists.name !== mod.name) {
-        exists.name = mod.name;
-        updated = true;
-      }
-      if (!exists.role_access || exists.role_access.length === 0) {
-        exists.role_access = mod.role_access;
-        updated = true;
-      }
-      
-      // Update fields if they changed (e.g. type changed from text to date)
-      const existingFieldsJSON = JSON.stringify(exists.fields.map(f => ({ name: f.name, label: f.label, type: f.type, required: f.required, options: f.options })));
-      const modFieldsJSON = JSON.stringify(mod.fields);
-      if (existingFieldsJSON !== modFieldsJSON) {
-        exists.fields = mod.fields;
-        updated = true;
-      }
+  // Fetch ALL existing default modules in one query (instead of 21 sequential findOnes)
+  const existingModules = await Module.find(
+    { moduleId: { $in: DEFAULT_MODULES.map(m => m.moduleId) } }
+  ).lean();
+  const existingMap = new Map(existingModules.map(m => [m.moduleId, m]));
 
-      if (updated) {
-        await exists.save();
+  const bulkOps = [];
+
+  for (const mod of DEFAULT_MODULES) {
+    const exists = existingMap.get(mod.moduleId);
+    if (!exists) {
+      // Insert new default module
+      bulkOps.push({
+        insertOne: { document: { ...mod, isDefault: true } },
+      });
+    } else {
+      // Check if updates are needed
+      const $set = {};
+      if (exists.name !== mod.name) $set.name = mod.name;
+      if (!exists.role_access || exists.role_access.length === 0) $set.role_access = mod.role_access;
+
+      const existingFieldsJSON = JSON.stringify(
+        (exists.fields || []).map(f => ({ name: f.name, label: f.label, type: f.type, required: f.required, options: f.options }))
+      );
+      const modFieldsJSON = JSON.stringify(mod.fields);
+      if (existingFieldsJSON !== modFieldsJSON) $set.fields = mod.fields;
+
+      if (Object.keys($set).length > 0) {
+        bulkOps.push({
+          updateOne: {
+            filter: { moduleId: mod.moduleId },
+            update: { $set },
+          },
+        });
       }
     }
   }
-  console.log(`✓ Default modules seeded (${DEFAULT_MODULES.length} checked)`);
+
+  if (bulkOps.length > 0) {
+    await Module.bulkWrite(bulkOps, { ordered: false });
+  }
+
+  console.log(`✓ Default modules seeded (${DEFAULT_MODULES.length} checked, ${bulkOps.length} ops)`);
 }
 
 module.exports = { Module, seedDefaultModules };

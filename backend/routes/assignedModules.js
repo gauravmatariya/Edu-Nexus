@@ -46,6 +46,9 @@ router.get(
   async (req, res) => {
     try {
       const { moduleId } = req.query;
+      const page  = Math.max(1, parseInt(req.query.page)  || 1);
+      const limit = Math.min(200, Math.max(1, parseInt(req.query.limit) || 50));
+      const skip  = (page - 1) * limit;
       const query = {};
 
       // Institute isolation
@@ -55,11 +58,20 @@ router.get(
 
       if (moduleId) query.moduleId = moduleId;
 
-      const submissions = await AssignedModule.find(query)
-        .sort({ submittedAt: -1, createdAt: -1 })
-        .lean();
+      const [submissions, total] = await Promise.all([
+        AssignedModule.find(query)
+          .sort({ submittedAt: -1, createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        AssignedModule.countDocuments(query),
+      ]);
 
-      res.json({ success: true, submissions });
+      res.json({
+        success: true,
+        submissions,
+        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -426,8 +438,13 @@ router.get("/", authenticateToken, async (req, res) => {
   try {
     // Query only by userId — instituteName may differ between JWT and DB records
     // This prevents false "No modules assigned" due to instituteName mismatch
+    // Lightweight list: exclude formData and moduleFields (large payloads)
+    // These are loaded when fetching a single assignment by ID
     const assignments = await AssignedModule.find({
       userId: req.user.userId,
+    }, {
+      formData: 0,
+      moduleFields: 0,
     }).sort({ createdAt: -1 }).lean();
 
     res.json({ success: true, assignments });

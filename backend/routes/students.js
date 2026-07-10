@@ -28,6 +28,8 @@ const {
   deleteLocalFile,
 } = require("../services/driveService");
 
+const IS_DEV = process.env.NODE_ENV !== "production";
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -104,7 +106,7 @@ router.post("/", authenticateToken, upload.single("marksheet"), async (req, res)
 // ---------------------------------------------------------------------------
 router.get("/", authenticateToken, async (req, res) => {
   try {
-    console.log("Logged user:", req.user.userId, "| GET /student list");
+    if (IS_DEV) console.log("Logged user:", req.user.userId, "| GET /student list");
     const page  = parseInt(req.query.page, 10)  || 1;
     const limit = parseInt(req.query.limit, 10) || 50;
     const skip  = (page - 1) * limit;
@@ -132,7 +134,7 @@ router.get("/", authenticateToken, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.get("/:id", authenticateToken, async (req, res) => {
   try {
-    console.log("Logged user:", req.user.userId, "| GET /student/" + req.params.id);
+    if (IS_DEV) console.log("Logged user:", req.user.userId, "| GET /student/" + req.params.id);
     const student = await Student.findById(req.params.id).lean();
     if (!student) return res.status(404).json({ error: "Student not found" });
 
@@ -151,7 +153,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.put("/:id", authenticateToken, upload.single("marksheet"), async (req, res) => {
   try {
-    console.log("Logged user:", req.user.userId, "| PUT /student/" + req.params.id);
+    if (IS_DEV) console.log("Logged user:", req.user.userId, "| PUT /student/" + req.params.id);
     const student = await Student.findById(req.params.id);
     if (!student) return res.status(404).json({ error: "Student not found" });
 
@@ -206,7 +208,7 @@ router.delete(
   authenticateToken,
   async (req, res) => {
     try {
-      console.log("Logged user:", req.user.userId, "| DELETE /student/" + req.params.id);
+      if (IS_DEV) console.log("Logged user:", req.user.userId, "| DELETE /student/" + req.params.id);
       const student = await Student.findById(req.params.id);
       if (!student) return res.status(404).json({ error: "Student not found" });
 
@@ -251,7 +253,7 @@ router.get("/:id/marksheet", authenticateToken, async (req, res) => {
       return res.status(403).send("Access denied.");
     }
 
-    console.log("Logged user:", req.user.userId, "| Accessing marksheet for student:", req.params.id);
+    if (IS_DEV) console.log("Logged user:", req.user.userId, "| Accessing marksheet for student:", req.params.id);
 
     const isLocal =
       student.marksheet.isLocal ||

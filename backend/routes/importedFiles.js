@@ -380,27 +380,33 @@ router.get("/", authenticateToken, async (req, res) => {
  */
 router.get("/:id", authenticateToken, async (req, res) => {
   try {
-    const doc = await ImportedFile.findById(req.params.id).lean();
-    if (!doc) return res.status(404).json({ error: "File not found." });
+    // Paginate rawData at the database level using $slice
+    const dataPage  = Math.max(1, parseInt(req.query.dataPage) || 1);
+    const dataLimit = Math.min(500, Math.max(1, parseInt(req.query.dataLimit) || 50));
+    const dataStart = (dataPage - 1) * dataLimit;
 
-    const { isOwner, isAdmin } = checkOwnership(doc, req);
+    // First: fetch metadata + total record count (without loading rawData)
+    const metaDoc = await ImportedFile.findById(req.params.id, { rawData: 0 }).lean();
+    if (!metaDoc) return res.status(404).json({ error: "File not found." });
+
+    const { isOwner, isAdmin } = checkOwnership(metaDoc, req);
 
     if (!isOwner && !isAdmin) {
       console.warn(`[Security] User ${req.user.userId} attempted to access file ${req.params.id}`);
       return res.status(403).json({ error: "Access denied. You do not own this file." });
     }
 
-    // Paginate rawData for large files
-    const dataPage  = Math.max(1, parseInt(req.query.dataPage) || 1);
-    const dataLimit = Math.min(500, Math.max(1, parseInt(req.query.dataLimit) || 50));
-    const dataStart = (dataPage - 1) * dataLimit;
+    // Second: fetch only the paginated slice of rawData from MongoDB
+    const sliceDoc = await ImportedFile.findById(req.params.id, {
+      rawData: { $slice: [dataStart, dataLimit] },
+      _id: 0,
+    }).lean();
 
-    const totalDataRecords = (doc.rawData || []).length;
-    const paginatedData = (doc.rawData || []).slice(dataStart, dataStart + dataLimit);
+    const totalDataRecords = metaDoc.totalRecords || 0;
 
     res.json({
-      ...doc,
-      rawData: paginatedData,
+      ...metaDoc,
+      rawData: sliceDoc?.rawData || [],
       dataPagination: {
         page: dataPage,
         limit: dataLimit,

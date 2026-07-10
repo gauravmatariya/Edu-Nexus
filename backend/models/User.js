@@ -97,6 +97,12 @@ const userSchema = new mongoose.Schema(
 
 const User = mongoose.model("User", userSchema);
 
+// ── Indexes for common query patterns ─────────────────────────────────────
+// username and email already have `unique: true` in the schema (auto-indexed).
+// These additional indexes accelerate the most frequent lookup patterns.
+userSchema.index({ userId: 1 });
+userSchema.index({ role: 1, instituteName: 1 });
+
 /**
  * seedDefaultUsers — called on every server start.
  *

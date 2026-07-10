@@ -9,12 +9,14 @@
 const mongoose = require("mongoose");
 
 const mongoOptions = {
-  maxPoolSize: 10,
+  maxPoolSize: 20,
   minPoolSize: 5,
   socketTimeoutMS: 45000,
   serverSelectionTimeoutMS: 5000,
   retryWrites: true,
   connectTimeoutMS: 10000,
+  heartbeatFrequencyMS: 10000,
+  maxIdleTimeMS: 30000,
   family: 4,
 };
 
