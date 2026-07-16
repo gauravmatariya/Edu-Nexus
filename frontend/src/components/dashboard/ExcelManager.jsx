@@ -7,27 +7,26 @@ import { fetchRecords, fetchModules } from "../../services/api";
 import * as XLSX from "xlsx";
 
 /**
- * ExcelManager — "Data Manager" read-only module viewer.
+ * ExcelManager — "Data Manager" — three-level navigation:
  *
- * ONLY shows modules where the user has saved data via "Add New Module."
- * Clicking a module opens a full-screen read-only form view.
- * No edit/update/delete functionality — strictly read-only.
- * Export only includes visible (data-filled) modules.
+ *   Level 1  Data Manager      — premium bundle cards (one per saved bundle)
+ *   Level 2  Bundle Detail     — module grid for the open bundle + Export Bundle Data
+ *   Level 3  Module Form View  — read-only field-level form for a single module
+ *
+ * Export is ALWAYS scoped to the currently open bundle.
+ * Data from different bundles is never mixed.
  */
 
 // ── Converts a raw DB field key to a human-readable label ─────────────────
-// funding_agency         → "Funding Agency"
-// principalInvestigator  → "Principal Investigator"
-// name_of_the_scheme     → "Name Of The Scheme"
 function formatFieldLabel(key) {
-  if (!key || key.startsWith("_")) return null; // skip internal keys (_id, _createdAt)
+  if (!key || key.startsWith("_")) return null;
   return key
-    .replace(/_/g, " ")                         // snake_case → spaces
-    .replace(/([a-z])([A-Z])/g, "$1 $2")        // camelCase → spaces
-    .replace(/\b\w/g, (c) => c.toUpperCase());  // Title Case
+    .replace(/_/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-// ── Section template headers ──────────────────────────────────────────────
+// ── Static section headers (fallback) ─────────────────────────────────────
 // eslint-disable-next-line no-unused-vars
 const SECTION_HEADERS = {
   "Research Grant": ["Funding Agency","Name of the Scheme","Principal Investigator / Co-Investigator","Project Title","Duration","Project Sanction Date","Funding Agency Type","Details of Collaboration","Details of the research project","Proof Document"],
@@ -53,13 +52,23 @@ const SECTION_HEADERS = {
   "Placement Details": ["Batch Size","No of Students Applied","Name of the Company","Academic Year","Number of Students Placed","Maximum Salary Offered","Minimum Salary Offered","Median Salary Offered","Proof Document"],
 };
 
-function ExcelManager({ storedData, onRefresh, showToast }) {
-  const [expandedModule, setExpandedModule] = useState(null);
-  const [showExportPicker, setShowExportPicker] = useState(false);
-  const [dbRecords, setDbRecords] = useState([]);
-  const [allModules, setAllModules] = useState([]);
-  const [expandedBundles, setExpandedBundles] = useState(new Set());
+// ── Navigation levels ──────────────────────────────────────────────────────
+const VIEW_LIST    = "list";    // Level 1 — bundle list
+const VIEW_BUNDLE  = "bundle";  // Level 2 — bundle detail (module grid)
+const VIEW_MODULE  = "module";  // Level 3 — read-only module form
 
+function ExcelManager({ onRefresh, showToast }) {
+  // ── Navigation state ─────────────────────────────────────────────────────
+  const [view,           setView]           = useState(VIEW_LIST);
+  const [openBundle,     setOpenBundle]     = useState(null);   // { bundle, modules }
+  const [expandedModule, setExpandedModule] = useState(null);   // sectionName string
+  const [showExportPicker, setShowExportPicker] = useState(false);
+
+  // ── Data state ───────────────────────────────────────────────────────────
+  const [dbRecords,   setDbRecords]   = useState([]);
+  const [allModules,  setAllModules]  = useState([]);
+
+  // ── Data loading ─────────────────────────────────────────────────────────
   const loadDbRecords = React.useCallback(() => {
     fetchRecords()
       .then(setDbRecords)
@@ -72,123 +81,83 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
       .catch((err) => console.error("Data Manager modules fetch error:", err));
   }, []);
 
-  // Initial load
   React.useEffect(() => {
     loadDbRecords();
     loadModules();
   }, [loadDbRecords, loadModules]);
 
-  // Stable listener — registered once, survives storedData changes
+  // Sync on save / clear events from Add New Module
   React.useEffect(() => {
-    const handleRecordsChanged = () => {
-      loadDbRecords();
-      loadModules();
-    };
-    window.addEventListener("records_changed", handleRecordsChanged);
-    return () => window.removeEventListener("records_changed", handleRecordsChanged);
+    const handle = () => { loadDbRecords(); loadModules(); };
+    window.addEventListener("records_changed", handle);
+    return () => window.removeEventListener("records_changed", handle);
   }, [loadDbRecords, loadModules]);
 
-  // ── Build records grouped by module ────────────────────────────────────
-  // ONLY uses dbRecords (actual database-saved records from activityrecords collection).
-  // storedData (file-based activityStore) is intentionally excluded so that
-  // Data Manager shows ONLY modules the user has explicitly saved via
-  // "Add New Module → Save Module Data".
-
+  // ── Records grouped by module ─────────────────────────────────────────
   const recordsByModule = React.useMemo(() => {
     const map = {};
-
-    // Group dbRecords (form-saved records) — the SOLE data source
     dbRecords.forEach(r => {
       const section = r.sheetSection || r.moduleName || "Unknown Module";
       if (!map[section]) map[section] = [];
       const dataFields = r.formFields || r.fields || {};
-
-      // Skip records with no actual field data (empty formFields)
-      const fieldKeys = Object.keys(dataFields).filter(k => !k.startsWith("_"));
+      const fieldKeys  = Object.keys(dataFields).filter(k => !k.startsWith("_"));
       if (fieldKeys.length === 0) return;
-
-      // Only include if at least one field has a non-empty value
       const hasValue = fieldKeys.some(k => {
         const v = dataFields[k];
         return v !== null && v !== undefined && String(v).trim() !== "";
       });
       if (!hasValue) return;
-
       map[section].push({ ...dataFields, _id: r._id, _createdAt: r.createdAt });
     });
-
-    // Enforce strictly one (latest) record per module
+    // Keep only the latest record per module
     Object.keys(map).forEach(section => {
       if (map[section].length > 1) {
-        // Sort by createdAt ensuring we pick the most recent
         map[section].sort((a, b) => new Date(a._createdAt || 0) - new Date(b._createdAt || 0));
         map[section] = [map[section][map[section].length - 1]];
       }
     });
-
     return map;
   }, [dbRecords]);
 
-  // ── Only modules with data ──────────────────────────────────────────────
-
+  // ── Visible modules (only those with saved data) ──────────────────────
   const visibleModules = React.useMemo(() => {
     const result = [];
-    const seen = new Set();
-
-    // Go through all sections that have records
-    Object.keys(recordsByModule).forEach((sectionName) => {
+    const seen   = new Set();
+    Object.keys(recordsByModule).forEach(sectionName => {
       const records = recordsByModule[sectionName] || [];
-      if (records.length === 0) return; // Skip empty modules
-
-      if (seen.has(sectionName)) return;
+      if (records.length === 0 || seen.has(sectionName)) return;
       seen.add(sectionName);
-
       let activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
       if (!activity) {
-        // If it's a custom module or unknown, create a placeholder activity
-        const fieldCount = records[0] ? Object.keys(records[0]).filter(k => k !== '_id').length : 0;
+        const fieldCount = records[0] ? Object.keys(records[0]).filter(k => k !== "_id").length : 0;
         activity = {
-          id: sectionName,
-          sheetSection: sectionName,
-          title: sectionName,
-          name: sectionName,
-          icon: "📋",
+          id: sectionName, sheetSection: sectionName,
+          title: sectionName, name: sectionName, icon: "📋",
           fields: Array(fieldCount).fill({ name: "", label: "" }),
         };
       }
-
       result.push({ activity, records, sectionName });
     });
-
     return result;
   }, [recordsByModule]);
 
-  const totalRecords = React.useMemo(() => {
-    return visibleModules.reduce((sum, m) => sum + m.records.length, 0);
-  }, [visibleModules]);
+  const totalRecords = React.useMemo(
+    () => visibleModules.reduce((sum, m) => sum + m.records.length, 0),
+    [visibleModules]
+  );
 
-  // ── Bundle-grouped structure ────────────────────────────────────────────
-  // Reads bundle definitions + module→bundle map from localStorage,
-  // uses allModules (from fetchModules) to bridge moduleName→moduleId→bundleId,
-  // and groups visibleModules by bundle. Empty bundles are excluded.
+  // ── Bundle groups ─────────────────────────────────────────────────────
   const bundleGroups = React.useMemo(() => {
-    // 1. Read bundle definitions from localStorage
-    const savedBundles = JSON.parse(localStorage.getItem("edunexus_bundles") || "[]");
-    // 2. Read module→bundle mapping (moduleId → bundleId)
+    const savedBundles    = JSON.parse(localStorage.getItem("edunexus_bundles")           || "[]");
     const moduleBundleMap = JSON.parse(localStorage.getItem("edunexus_module_bundle_map") || "{}");
 
-    // 3. Build moduleName → moduleId lookup from fetched modules
+    // Build moduleName → moduleId from API data
     const nameToModuleId = {};
-    allModules.forEach(m => {
-      if (m.moduleId && m.name) {
-        nameToModuleId[m.name] = m.moduleId;
-      }
-    });
+    allModules.forEach(m => { if (m.moduleId && m.name) nameToModuleId[m.name] = m.moduleId; });
 
-    // 4. Group visibleModules by bundleId
-    const grouped = {};   // bundleId → [visibleModule, ...]
-    const ungrouped = []; // modules not in any bundle
-
+    // Group visibleModules by bundleId
+    const grouped    = {};
+    const ungrouped  = [];
     visibleModules.forEach(vm => {
       const moduleId = nameToModuleId[vm.sectionName];
       const bundleId = moduleId ? moduleBundleMap[moduleId] : null;
@@ -200,300 +169,202 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
       }
     });
 
-    // 5. Build ordered result — only bundles that contain saved data
+    // Build ordered result — only non-empty bundles
     const result = [];
     savedBundles.forEach(bundle => {
       const items = grouped[bundle.id];
-      if (items && items.length > 0) {
-        result.push({ bundle, modules: items });
-      }
+      if (items && items.length > 0) result.push({ bundle, modules: items });
     });
 
-    // 6. Append ungrouped modules as "Other Modules" if any exist
     if (ungrouped.length > 0) {
       result.push({
         bundle: {
           id: "__ungrouped__",
           name: "Other Modules",
           icon: "📋",
-          subtitle: "Modules not in a collection",
+          subtitle: "Modules not assigned to a collection",
           accentGrad: "linear-gradient(135deg, #94a3b8, #64748b)",
           accentColor: "#94a3b8",
         },
         modules: ungrouped,
       });
     }
-
     return result;
   }, [visibleModules, allModules]);
 
-  // ── Auto-expand all bundles that have data ──────────────────────────────
+  // Keep openBundle in sync when records refresh while viewing a bundle
   React.useEffect(() => {
-    if (bundleGroups.length > 0 && expandedBundles.size === 0) {
-      setExpandedBundles(new Set(bundleGroups.map(bg => bg.bundle.id)));
+    if (openBundle && view === VIEW_BUNDLE) {
+      const refreshed = bundleGroups.find(g => g.bundle.id === openBundle.bundle.id);
+      if (refreshed) {
+        setOpenBundle(refreshed);
+      } else {
+        // Bundle no longer has data — go back to list
+        setView(VIEW_LIST);
+        setOpenBundle(null);
+      }
     }
-  }, [bundleGroups, expandedBundles.size]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bundleGroups]);
 
-  const toggleBundle = React.useCallback((bundleId) => {
-    setExpandedBundles(prev => {
-      const next = new Set(prev);
-      if (next.has(bundleId)) next.delete(bundleId);
-      else next.add(bundleId);
-      return next;
-    });
-  }, []);
-
+  // ── getHeaders helper ─────────────────────────────────────────────────
   const getHeaders = React.useCallback((sectionName) => {
-    const records = recordsByModule[sectionName] || [];
+    const records    = recordsByModule[sectionName] || [];
     const firstRecord = records[0];
-
-    // 1. If we have an actual saved record, derive keys from it.
-    //    Then try to match each key to a FORM_ACTIVITY_TYPES field for a nice label,
-    //    otherwise format the key itself.
     if (firstRecord && typeof firstRecord === "object") {
       const actualKeys = Object.keys(firstRecord).filter(k => !k.startsWith("_"));
       if (actualKeys.length > 0) {
-        // Build a key→label map from FORM_ACTIVITY_TYPES for this section
-        const activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
-        const labelMap = {};
-        if (activity && activity.fields) {
-          activity.fields.forEach(f => { labelMap[f.name] = f.label; });
-        }
-        return actualKeys.map(k => ({
-          key: k,
-          label: labelMap[k] || formatFieldLabel(k) || k,
-        }));
+        const activity  = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
+        const labelMap  = {};
+        if (activity && activity.fields) activity.fields.forEach(f => { labelMap[f.name] = f.label; });
+        return actualKeys.map(k => ({ key: k, label: labelMap[k] || formatFieldLabel(k) || k }));
       }
     }
-
-    // 2. Fallback: use static FORM_ACTIVITY_TYPES schema
     const activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
     if (activity && activity.fields && activity.fields.length > 0) {
       return activity.fields.map(f => ({ key: f.name, label: f.label }));
     }
-
     return [];
   }, [recordsByModule]);
 
-  // ── Export (only visible modules with data) ────────────────────────────
+  // ── Export helpers ────────────────────────────────────────────────────
+  // Exports ONLY the modules belonging to the currently open bundle
+  const exportBundle = React.useCallback((format = "xlsx") => {
+    if (!openBundle) return;
+    const bundleModules = openBundle.modules;
 
-  const generateFullExport = (format = "xlsx") => {
     if (format === "json") {
-      const exportData = [];
-      visibleModules.forEach(({ sectionName, records }) => {
-        if (records.length > 0) {
-          exportData.push({ moduleName: sectionName, data: records.map(r => { const { _id, ...rest } = r; return rest; }) });
-        }
-      });
+      const exportData = bundleModules.map(({ sectionName, records }) => ({
+        moduleName: sectionName,
+        data: records.map(r => { const { _id, _createdAt, ...rest } = r; return rest; }),
+      }));
       const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `Data_Manager_Export.json`;
-      link.click();
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement("a");
+      a.href = url;
+      a.download = `${openBundle.bundle.name.replace(/\s+/g, "_")}_Export.json`;
+      a.click();
       URL.revokeObjectURL(url);
-      showToast("✅ Exported all data as JSON");
+      showToast(`✅ Exported "${openBundle.bundle.name}" as JSON`);
       return;
     }
 
-    const wb = XLSX.utils.book_new();
+    const wb   = XLSX.utils.book_new();
     const rows = [];
-
-    visibleModules.forEach(({ sectionName, records }) => {
+    bundleModules.forEach(({ sectionName, records }) => {
       if (records.length === 0) return;
-
       if (rows.length > 0) rows.push([]);
       rows.push([sectionName]);
-      const actualHeaders = getHeaders(sectionName);
-      rows.push(["Sr. No.", ...actualHeaders.map(h => h.label)]);
-
+      const headers = getHeaders(sectionName);
+      rows.push(["Sr. No.", ...headers.map(h => h.label)]);
       records.forEach((record, idx) => {
-        const rowVals = actualHeaders.map(h => record[h.key] !== undefined ? record[h.key] : "");
-        rows.push([idx + 1, ...rowVals]);
+        rows.push([idx + 1, ...headers.map(h => record[h.key] !== undefined ? record[h.key] : "")]);
       });
     });
 
     const ws = XLSX.utils.aoa_to_sheet(rows);
-
     const colWidths = [];
-    rows.forEach((row) => {
+    rows.forEach(row => {
       (row || []).forEach((cell, ci) => {
         const len = cell ? cell.toString().length : 10;
         colWidths[ci] = Math.max(colWidths[ci] || 10, len + 4);
       });
     });
-    ws["!cols"] = colWidths.map((w) => ({ wch: Math.min(w, 60) }));
+    ws["!cols"] = colWidths.map(w => ({ wch: Math.min(w, 60) }));
+    XLSX.utils.book_append_sheet(wb, ws, openBundle.bundle.name.substring(0, 31));
 
-    XLSX.utils.book_append_sheet(wb, ws, "All Data");
-
-    const safeFileName = "Data_Manager_Export";
+    const safeFileName = `${openBundle.bundle.name.replace(/\s+/g, "_")}_Export`;
     if (format === "csv") {
       XLSX.writeFile(wb, `${safeFileName}.csv`, { bookType: "csv" });
-      showToast("✅ Exported all data as CSV");
+      showToast(`✅ Exported "${openBundle.bundle.name}" as CSV`);
     } else {
       XLSX.writeFile(wb, `${safeFileName}.xlsx`);
-      showToast("✅ Exported all data as XLSX");
+      showToast(`✅ Exported "${openBundle.bundle.name}" as XLSX`);
     }
+  }, [openBundle, getHeaders, showToast]);
+
+  // ── Navigation helpers ────────────────────────────────────────────────
+  const openBundleView = (group) => {
+    setOpenBundle(group);
+    setView(VIEW_BUNDLE);
+    setExpandedModule(null);
   };
 
-  const handleExportClick = () => {
-    if (totalRecords === 0) {
-      showToast("No data to export", "error");
-      return;
-    }
-    setShowExportPicker(true);
+  const openModuleView = (sectionName) => {
+    setExpandedModule(sectionName);
+    setView(VIEW_MODULE);
   };
 
-  const exportSingleModule = (format = "xlsx") => {
-    if (!expandedModule) return;
+  const backToList = () => {
+    setView(VIEW_LIST);
+    setOpenBundle(null);
+    setExpandedModule(null);
+  };
+
+  const backToBundle = () => {
+    setView(VIEW_BUNDLE);
+    setExpandedModule(null);
+  };
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // LEVEL 3 — Module Form View (read-only)
+  // ─────────────────────────────────────────────────────────────────────────
+  if (view === VIEW_MODULE && expandedModule) {
     const moduleData = visibleModules.find(m => m.sectionName === expandedModule);
-    if (!moduleData || moduleData.records.length === 0) {
-      showToast("No data to export", "error");
-      return;
-    }
-
-    const { records, sectionName } = moduleData;
-    
-    if (format === "json") {
-      const exportData = [{
-        moduleName: sectionName,
-        data: records.map(r => { const { _id, _createdAt, ...rest } = r; return rest; })
-      }];
-      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${sectionName.replace(/\s+/g, "_")}_Export.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-      showToast("✅ Exported module as JSON");
-      return;
-    }
-
-    const actualHeaders = getHeaders(sectionName);
-    const rows = [
-      [sectionName],
-      ["Sr. No.", ...actualHeaders.map(h => h.label)]
-    ];
-    
-    records.forEach((record, idx) => {
-      const rowVals = actualHeaders.map(h => record[h.key] !== undefined ? record[h.key] : "");
-      rows.push([idx + 1, ...rowVals]);
-    });
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-
-    const colWidths = [];
-    rows.forEach((row) => {
-      (row || []).forEach((cell, ci) => {
-        const len = cell ? cell.toString().length : 10;
-        colWidths[ci] = Math.max(colWidths[ci] || 10, len + 4);
-      });
-    });
-    ws["!cols"] = colWidths.map((w) => ({ wch: Math.min(w, 60) }));
-
-    XLSX.utils.book_append_sheet(wb, ws, "Module Data");
-
-    const safeFileName = `${sectionName.replace(/\s+/g, "_")}_Export`;
-    if (format === "csv") {
-      XLSX.writeFile(wb, `${safeFileName}.csv`, { bookType: "csv" });
-      showToast(`✅ Exported ${sectionName} as CSV`);
-    } else {
-      XLSX.writeFile(wb, `${safeFileName}.xlsx`);
-      showToast(`✅ Exported ${sectionName} as XLSX`);
-    }
-  };
-
-  // ── Expanded module: full-screen read-only form view ───────────────────
-
-  if (expandedModule) {
-    const moduleData = visibleModules.find(m => m.sectionName === expandedModule);
-    if (!moduleData) {
-      setExpandedModule(null);
-      return null;
-    }
+    if (!moduleData) { backToBundle(); return null; }
     const { activity, records, sectionName } = moduleData;
     const headers = getHeaders(sectionName);
 
     return (
       <div className="dm-fullscreen-view animate-fade-in">
-        {/* Header */}
+        {/* Breadcrumb + header */}
         <div className="form-header-bar" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center" }}>
-          <div style={{ justifySelf: "start" }}>
+          <div style={{ justifySelf: "start", display: "flex", alignItems: "center", gap: "8px" }}>
             <button
               type="button"
               className="btn small-btn"
-              onClick={() => setExpandedModule(null)}
-              style={{
-                background: "var(--bg-secondary)",
-                border: "1px solid var(--surface-border)",
-                color: "var(--text-secondary)",
-                padding: "8px 16px",
-                borderRadius: "var(--radius-sm)",
-                fontSize: "0.88rem",
-              }}
+              onClick={backToBundle}
+              style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}
             >
-              ← Back to Modules
+              ← Back
             </button>
+            <span style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>
+              {openBundle?.bundle?.icon} {openBundle?.bundle?.name}
+              <span style={{ margin: "0 6px" }}>›</span>
+              {activity.icon} {activity.title}
+            </span>
           </div>
           <h2 style={{ justifySelf: "center", margin: 0, display: "flex", alignItems: "center", gap: "10px" }}>
             {activity.icon} {activity.title}
           </h2>
-          <div style={{ justifySelf: "end", display: "flex", gap: "12px", alignItems: "center" }}>
-            <span className="module-record-badge" style={{ padding: "4px 10px", background: "rgba(99,102,241,0.1)", color: "var(--primary-color)", borderRadius: "12px", fontSize: "0.85rem", fontWeight: 600 }}>
-              {headers.length} fields
-            </span>
-            <button 
-              className="btn primary-btn small-btn" 
-              onClick={() => exportSingleModule("xlsx")}
-              style={{ display: "flex", alignItems: "center", gap: "6px", boxShadow: "0 2px 8px rgba(99,102,241,0.2)" }}
-            >
-              📤 Export Data
-            </button>
+          <div style={{ justifySelf: "end" }}>
+            <span className="module-record-badge">{headers.length} fields</span>
           </div>
         </div>
 
-        {/* Read-only form container */}
+        {/* Read-only records */}
         {records.map((record, ri) => (
-          <div key={ri} className="glass-form module-form animate-slide-up" style={{ marginTop: "16px", position: "relative" }}>
+          <div key={ri} className="glass-form module-form animate-slide-up" style={{ marginTop: "16px" }}>
             <div className="module-form-header">
               <h3 className="section-title">
                 <span className="module-form-icon">{activity.icon}</span> {activity.title}
               </h3>
-              <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
-                <span className="module-record-badge">{headers.length} fields</span>
-              </div>
+              <span className="module-record-badge">{headers.length} fields</span>
             </div>
-
-                    {/* Read-only fields grid */}
             <div className="input-grid">
               {headers.map((hdr, fi) => {
-                // Exact key lookup ensures ALL fields present in DB map dynamically to the UI.
-                const rawRecord = records[ri] || {};
-                let value = rawRecord[hdr.key];
-
+                const rawRecord   = records[ri] || {};
+                const value       = rawRecord[hdr.key];
                 const displayValue = value !== undefined && value !== null ? String(value) : "";
-                const isLongText = displayValue.length > 100;
-
+                const isLongText  = displayValue.length > 100;
                 return (
                   <div className="input-field" key={fi}>
                     <label>{hdr.label}</label>
                     {isLongText ? (
-                      <textarea
-                        readOnly
-                        value={displayValue}
-                        rows={3}
-                        className="mm-textarea"
-                        style={{ cursor: "default", opacity: 0.95, resize: "none" }}
-                      />
+                      <textarea readOnly value={displayValue} rows={3} className="mm-textarea"
+                        style={{ cursor: "default", opacity: 0.95, resize: "none" }} />
                     ) : (
-                      <input
-                        readOnly
-                        type="text"
-                        value={displayValue}
-                        style={{ cursor: "default", opacity: 0.95 }}
-                      />
+                      <input readOnly type="text" value={displayValue} style={{ cursor: "default", opacity: 0.95 }} />
                     )}
                   </div>
                 );
@@ -512,142 +383,236 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
     );
   }
 
-  // ── Main module grid view ──────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
+  // LEVEL 2 — Bundle Detail View
+  // ─────────────────────────────────────────────────────────────────────────
+  if (view === VIEW_BUNDLE && openBundle) {
+    const { bundle, modules: bundleModules } = openBundle;
+    const bundleRecordCount = bundleModules.reduce((sum, m) => sum + m.records.length, 0);
 
+    return (
+      <div className="animate-fade-in">
+        {/* Header */}
+        <div className="form-header-bar" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", marginBottom: "24px" }}>
+          <div style={{ justifySelf: "start", display: "flex", alignItems: "center", gap: "10px" }}>
+            <button
+              type="button"
+              className="btn small-btn"
+              onClick={backToList}
+              style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}
+            >
+              ← Data Manager
+            </button>
+          </div>
+          <h2 style={{ justifySelf: "center", margin: 0, display: "flex", alignItems: "center", gap: "10px" }}>
+            <span>{bundle.icon}</span> {bundle.name}
+          </h2>
+          <div style={{ justifySelf: "end", display: "flex", gap: "10px", alignItems: "center" }}>
+            <button
+              className="btn small-btn"
+              onClick={() => { onRefresh(); loadDbRecords(); }}
+              style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}
+            >
+              ↻ Refresh
+            </button>
+            <button
+              className="btn primary-btn small-btn"
+              onClick={() => {
+                if (bundleRecordCount === 0) { showToast("No data to export", "error"); return; }
+                setShowExportPicker(true);
+              }}
+              style={{ display: "flex", alignItems: "center", gap: "6px" }}
+            >
+              📤 Export Bundle Data
+            </button>
+          </div>
+        </div>
+
+        {/* Bundle info strip */}
+        <div style={{
+          display: "flex", alignItems: "center", gap: "16px",
+          padding: "14px 20px", marginBottom: "20px",
+          background: "var(--surface)", border: "1px solid var(--surface-border)",
+          borderRadius: "var(--radius-lg)",
+          borderLeft: `4px solid ${bundle.accentColor || "#6366f1"}`,
+        }}>
+          <div style={{ fontSize: "2rem" }}>{bundle.icon}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: "1rem", color: "var(--text-primary)" }}>{bundle.name}</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "2px" }}>
+              {bundle.subtitle || "Custom Collection"}
+            </div>
+          </div>
+          <span style={{
+            background: `${bundle.accentColor || "#6366f1"}15`,
+            borderColor: `${bundle.accentColor || "#6366f1"}30`,
+            color: bundle.accentColor || "#6366f1",
+            border: "1px solid",
+            borderRadius: "50px",
+            padding: "4px 14px",
+            fontSize: "0.78rem",
+            fontWeight: 700,
+            whiteSpace: "nowrap",
+          }}>
+            {bundleModules.length} {bundleModules.length === 1 ? "Module" : "Modules"}
+          </span>
+          <span style={{
+            background: "rgba(16,185,129,0.1)",
+            border: "1px solid rgba(16,185,129,0.2)",
+            color: "#10b981",
+            borderRadius: "50px",
+            padding: "4px 14px",
+            fontSize: "0.78rem",
+            fontWeight: 700,
+            whiteSpace: "nowrap",
+          }}>
+            ✓ {bundleRecordCount} record{bundleRecordCount !== 1 ? "s" : ""}
+          </span>
+        </div>
+
+        {/* Module grid */}
+        <div className="module-grid">
+          {bundleModules.map(({ activity, records, sectionName }) => {
+            const count      = records.length;
+            const fieldCount = activity.fields ? activity.fields.length : getHeaders(sectionName).length;
+            return (
+              <div
+                key={activity.id}
+                className="module-card"
+                onClick={() => openModuleView(sectionName)}
+                style={{ cursor: "pointer" }}
+              >
+                <div className="module-card-icon">{activity.icon}</div>
+                <div className="module-card-body">
+                  <div className="module-card-title">{activity.title}</div>
+                  <div className="module-card-meta">
+                    {count} record{count !== 1 ? "s" : ""} · {fieldCount} fields
+                  </div>
+                </div>
+                {count > 0 && <div className="module-card-badge">{count}</div>}
+                <div className="module-card-arrow" style={{ fontSize: "1.1rem", color: "var(--text-muted)", opacity: 0.5 }}>›</div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Export Bundle Picker Modal */}
+        {showExportPicker && (
+          <Modal onClose={() => setShowExportPicker(false)}>
+            <h3>Export Bundle Data</h3>
+            <p style={{ color: "var(--text-secondary)", marginBottom: "6px" }}>
+              Exporting: <strong>{bundle.icon} {bundle.name}</strong>
+            </p>
+            <p style={{ color: "var(--text-secondary)", marginBottom: "1.5rem", fontSize: "0.85rem" }}>
+              {bundleRecordCount} record{bundleRecordCount !== 1 ? "s" : ""} across {bundleModules.length} module{bundleModules.length !== 1 ? "s" : ""}.
+              Only this bundle's data will be exported.
+            </p>
+            <div style={{ display: "flex", gap: "12px", justifyContent: "center" }}>
+              <button
+                className="btn primary-btn"
+                style={{ padding: "12px 24px", fontSize: "0.95rem" }}
+                onClick={() => { setShowExportPicker(false); exportBundle("xlsx"); }}
+              >
+                📥 Download .xlsx
+              </button>
+              <button
+                className="btn primary-btn"
+                style={{ padding: "12px 24px", fontSize: "0.95rem", background: "#f59e0b", borderColor: "#f59e0b" }}
+                onClick={() => { setShowExportPicker(false); exportBundle("csv"); }}
+              >
+                📥 Download .csv
+              </button>
+              <button
+                className="btn primary-btn"
+                style={{ padding: "12px 24px", fontSize: "0.95rem", background: "#10b981", borderColor: "#10b981" }}
+                onClick={() => { setShowExportPicker(false); exportBundle("json"); }}
+              >
+                📥 Download .json
+              </button>
+            </div>
+            <div className="modal-actions" style={{ marginTop: "1.5rem" }}>
+              <button className="btn small-btn cancel-btn" onClick={() => setShowExportPicker(false)}>Cancel</button>
+            </div>
+          </Modal>
+        )}
+      </div>
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // LEVEL 1 — Data Manager (bundle list)
+  // ─────────────────────────────────────────────────────────────────────────
   return (
     <div className="animate-fade-in">
       {/* Header */}
       <PageHeader
         icon="📊"
         title="Data Manager"
-        subtitle="View stored records across all modules. Data reflects the latest admin changes."
+        subtitle="Select a bundle to view its saved modules and export data."
         accentColor="rgba(139,92,246,0.7)"
         accentGradient="linear-gradient(135deg, #8b5cf6, #a78bfa, #6366f1)"
       >
-        <span
-          style={{
-            color: "var(--text-primary)",
-            fontSize: "0.85rem",
-            background: "rgba(99,102,241,0.08)",
-            padding: "6px 14px",
-            borderRadius: "20px",
-            border: "1px solid rgba(99,102,241,0.15)",
-            fontWeight: 600,
-          }}
-        >
+        <span style={{
+          color: "var(--text-primary)", fontSize: "0.85rem",
+          background: "rgba(99,102,241,0.08)", padding: "6px 14px",
+          borderRadius: "20px", border: "1px solid rgba(99,102,241,0.15)", fontWeight: 600,
+        }}>
           {totalRecords} total records
         </span>
         <button
           className="btn small-btn"
-          onClick={() => { onRefresh(); loadDbRecords(); }}
+          onClick={() => { onRefresh(); loadDbRecords(); loadModules(); }}
           style={{
-            background: "var(--bg-secondary)",
-            border: "1px solid var(--surface-border)",
-            color: "var(--text-secondary)",
-            padding: "6px 14px",
-            borderRadius: "var(--radius-sm)",
-            fontSize: "0.85rem",
+            background: "var(--bg-secondary)", border: "1px solid var(--surface-border)",
+            color: "var(--text-secondary)", padding: "6px 14px",
+            borderRadius: "var(--radius-sm)", fontSize: "0.85rem",
           }}
         >
           ↻ Refresh
         </button>
-        <button className="btn primary-btn small-btn" onClick={handleExportClick}>
-          📤 Export Full Data
-        </button>
       </PageHeader>
 
-      {/* Module Cards — Bundle-Grouped View */}
+      {/* Empty state */}
       {visibleModules.length === 0 && (
-        <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-secondary)", background: "var(--bg-secondary)", borderRadius: "var(--radius-lg)", border: "1px dashed var(--surface-border)" }}>
-          <div style={{ fontSize: "2rem", marginBottom: "1rem" }}>📭</div>
-          <h3 style={{ marginBottom: "0.5rem" }}>No Data Yet</h3>
-          <p>You haven't submitted any records. Use "Add New Module" to fill and save data first.</p>
+        <div style={{
+          padding: "4rem 2rem", textAlign: "center",
+          color: "var(--text-secondary)", background: "var(--bg-secondary)",
+          borderRadius: "var(--radius-lg)", border: "1px dashed var(--surface-border)",
+        }}>
+          <div style={{ fontSize: "2.5rem", marginBottom: "1rem" }}>📭</div>
+          <h3 style={{ marginBottom: "0.5rem", color: "var(--text-primary)" }}>No Data Yet</h3>
+          <p style={{ fontSize: "0.9rem", maxWidth: "380px", margin: "0 auto" }}>
+            You haven't submitted any records yet. Use <strong>Add New Module</strong> to fill and save data first.
+          </p>
         </div>
       )}
 
+      {/* Bundle cards */}
       {bundleGroups.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
           {bundleGroups.map((group) => {
             const { bundle, modules: bundleModules } = group;
-            const isExpanded = expandedBundles.has(bundle.id);
+            const bundleRecordCount = bundleModules.reduce((sum, m) => sum + m.records.length, 0);
 
             return (
               <BundleCard
                 key={bundle.id}
                 icon={bundle.icon}
                 title={bundle.name}
-                subtitle={bundle.subtitle || (bundle.isDefault ? "Default Modules" : "Custom Collection")}
+                subtitle={
+                  bundle.subtitle ||
+                  (bundle.isDefault ? "Default Modules" : "Custom Collection")
+                }
                 moduleCount={bundleModules.length}
-                expanded={isExpanded}
-                onToggle={() => toggleBundle(bundle.id)}
-                accentGrad={bundle.accentGrad || "linear-gradient(135deg, #6366f1, #8b5cf6)"}
+                filledCount={bundleRecordCount}
+                expanded={false}
+                onClick={() => openBundleView(group)}
+                accentGrad={bundle.accentGrad  || "linear-gradient(135deg, #6366f1, #8b5cf6)"}
                 accentColor={bundle.accentColor || "#6366f1"}
-              >
-                <div className="module-grid">
-                  {bundleModules.map(({ activity, records, sectionName }) => {
-                    const count = records.length;
-                    const fieldCount = activity.fields ? activity.fields.length : getHeaders(sectionName).length;
-
-                    return (
-                      <div
-                        key={activity.id}
-                        className="module-card"
-                        onClick={() => setExpandedModule(sectionName)}
-                        style={{ cursor: "pointer" }}
-                      >
-                        <div className="module-card-icon">{activity.icon}</div>
-                        <div className="module-card-body">
-                          <div className="module-card-title">{activity.title}</div>
-                          <div className="module-card-meta">
-                            {count} record{count !== 1 ? "s" : ""} · {fieldCount} fields
-                          </div>
-                        </div>
-                        {count > 0 && <div className="module-card-badge">{count}</div>}
-                        <div className="module-card-arrow">—</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </BundleCard>
+              />
             );
           })}
         </div>
-      )}
-
-      {/* ── Export Format Picker Modal ───────────────────────────────────── */}
-      {showExportPicker && (
-        <Modal onClose={() => setShowExportPicker(false)}>
-          <h3>Export All Data</h3>
-          <p style={{ color: "var(--text-secondary)", marginBottom: "1.5rem" }}>
-            This will export the complete dataset ({totalRecords} records) across {visibleModules.length} module{visibleModules.length !== 1 ? "s" : ""} into a single file.
-          </p>
-          <div style={{ display: "flex", gap: "12px", justifyContent: "center" }}>
-            <button
-              className="btn primary-btn"
-              style={{ padding: "12px 28px", fontSize: "1rem" }}
-              onClick={() => { setShowExportPicker(false); generateFullExport("xlsx"); }}
-            >
-              📥 Download .xlsx
-            </button>
-            <button
-              className="btn primary-btn"
-              style={{ padding: "12px 28px", fontSize: "1rem", background: "#f59e0b", borderColor: "#f59e0b" }}
-              onClick={() => { setShowExportPicker(false); generateFullExport("csv"); }}
-            >
-              📥 Download .csv
-            </button>
-            <button
-              className="btn primary-btn"
-              style={{ padding: "12px 28px", fontSize: "1rem", background: "#10b981", borderColor: "#10b981" }}
-              onClick={() => { setShowExportPicker(false); generateFullExport("json"); }}
-            >
-              📥 Download .json
-            </button>
-          </div>
-          <div className="modal-actions" style={{ marginTop: "1.5rem" }}>
-            <button className="btn small-btn cancel-btn" onClick={() => setShowExportPicker(false)}>Cancel</button>
-          </div>
-        </Modal>
       )}
     </div>
   );
