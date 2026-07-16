@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
 import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment } from "../../services/api";
+import BundleCard from "../common/BundleCard";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
@@ -19,23 +20,109 @@ const ICONS = ["📋","📊","📈","🔬","🏗️","📝","🎯","⚡","🔧",
 const ROLE_LABELS = { faculty: "Faculty", student: "Student" };
 const ROLE_COLORS = { faculty: "#6366f1", student: "#10b981" };
 
+// ── Bundle Registry (Frontend-Only localStorage) ──
+function useBundleRegistry(modules) {
+  const [bundles, setBundles] = useState([]);
+  const [moduleBundleMap, setModuleBundleMap] = useState({});
+
+  useEffect(() => {
+    // 1. Load bundles from localStorage
+    const savedBundles = JSON.parse(localStorage.getItem("edunexus_bundles") || "[]");
+    let currentBundles = savedBundles;
+
+    // 2. Ensure "2026 Data" default bundle exists
+    if (!currentBundles.find(b => b.id === "bundle_2026_data")) {
+      const defaultBundle = {
+        id: "bundle_2026_data",
+        name: "2026 Data",
+        icon: "🗂️",
+        subtitle: "Default Modules",
+        accentGrad: "linear-gradient(135deg, #6366f1, #8b5cf6)",
+        accentColor: "#6366f1",
+        isDefault: true,
+      };
+      currentBundles = [defaultBundle, ...currentBundles];
+      localStorage.setItem("edunexus_bundles", JSON.stringify(currentBundles));
+    }
+    setBundles(currentBundles);
+
+    // 3. Load module->bundle mapping
+    const savedMap = JSON.parse(localStorage.getItem("edunexus_module_bundle_map") || "{}");
+    const currentMap = { ...savedMap };
+
+    // 4. Auto-map all backend 'isDefault' modules to the "2026 Data" bundle if not mapped
+    let mapUpdated = false;
+    modules.forEach(m => {
+      if (m.isDefault && currentMap[m.moduleId] !== "bundle_2026_data") {
+        currentMap[m.moduleId] = "bundle_2026_data";
+        mapUpdated = true;
+      }
+    });
+    
+    if (mapUpdated) {
+      localStorage.setItem("edunexus_module_bundle_map", JSON.stringify(currentMap));
+    }
+    setModuleBundleMap(currentMap);
+
+  }, [modules]);
+
+  const createBundle = (bundleDef) => {
+    const newBundle = {
+      id: "bundle_" + Date.now(),
+      ...bundleDef,
+      isDefault: false
+    };
+    const newBundles = [...bundles, newBundle];
+    setBundles(newBundles);
+    localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
+    return newBundle;
+  };
+
+  const deleteBundle = (bundleId) => {
+    const newBundles = bundles.filter(b => b.id !== bundleId);
+    setBundles(newBundles);
+    localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
+    
+    const newMap = { ...moduleBundleMap };
+    Object.keys(newMap).forEach(mId => {
+      if (newMap[mId] === bundleId) delete newMap[mId];
+    });
+    setModuleBundleMap(newMap);
+    localStorage.setItem("edunexus_module_bundle_map", JSON.stringify(newMap));
+  };
+
+  const assignModuleToBundle = (moduleId, bundleId) => {
+    const newMap = { ...moduleBundleMap, [moduleId]: bundleId };
+    setModuleBundleMap(newMap);
+    localStorage.setItem("edunexus_module_bundle_map", JSON.stringify(newMap));
+  };
+
+  const getModulesForBundle = (bundleId, allModules) => {
+    return allModules.filter(m => moduleBundleMap[m.moduleId] === bundleId);
+  };
+
+  return { bundles, moduleBundleMap, createBundle, deleteBundle, assignModuleToBundle, getModulesForBundle };
+}
+
 function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [modules, setModules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeModule, setActiveModule] = useState(null);
   const [filledModules, setFilledModules] = useState({});
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateBundleModal, setShowCreateBundleModal] = useState(false);
   const [editingModule, setEditingModule] = useState(null);
   const [showSummary, setShowSummary] = useState(false);
-  // const [sendingModule,       setSendingModule]       = useState(null); // module being sent (legacy per-card)
-  const [showSendBatchModal, setShowSendBatchModal] = useState(false);  // new batch modal
-  const [batchPreselect,     setBatchPreselect]     = useState(null);   // pre-selected module for per-card send
+  const [showSendBatchModal, setShowSendBatchModal] = useState(false);
+  const [batchPreselect, setBatchPreselect] = useState(null);
 
   const [submitting, setSubmitting] = useState(false);
-  const [roleAccessEditing, setRoleAccessEditing] = useState(null); // module being edited for role_access
+  const [roleAccessEditing, setRoleAccessEditing] = useState(null);
   const [customizeMode, setCustomizeMode] = useState(false);
-  // ── Bundle expand/collapse state (default expanded = true) ──
-  const [bundleExpanded, setBundleExpanded] = useState(true);
+  
+  // ── New Bundle State ──
+  const [activeBundleId, setActiveBundleId] = useState(null); // null = bundle list view
+  const { bundles, moduleBundleMap, createBundle, deleteBundle, assignModuleToBundle, getModulesForBundle } = useBundleRegistry(modules);
 
   const role = localStorage.getItem("auth_role");
   const isStudent = role === "student";
@@ -97,7 +184,14 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   // ── Create Module ──
   const handleCreateModule = async (moduleData) => {
     try {
-      await createModule(moduleData);
+      const createdMod = await createModule(moduleData);
+      // Backend returns the newly created module (or at least success). 
+      // Assuming it returns { module: {...} } or the module object directly.
+      const newModuleId = createdMod.module ? createdMod.module.moduleId : (createdMod.moduleId || moduleData.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"));
+      
+      if (activeBundleId) {
+        assignModuleToBundle(newModuleId, activeBundleId);
+      }
       showToast?.("✅ Module created successfully");
       setShowCreateModal(false);
       loadModules();
@@ -223,184 +317,123 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     );
   }
 
-  // ── Module Grid ──
+  // ── Bundle / Module Views ──
   if (loading) return <div className="dashboard-loading"><span className="spinner"/><p>Loading Modules...</p></div>;
 
+  const activeBundle = activeBundleId ? bundles.find(b => b.id === activeBundleId) : null;
+  
   return (
     <div className={`dashboard-view animate-fade-in ${isStudent ? "student-module-view" : ""}`}>
-      {/* Toolbar */}
-      <div className="mm-toolbar">
-        <div>
-          <h2 style={{fontSize:"1.4rem",fontWeight:800,color:"var(--text-primary)"}}>
-            {isStudent ? "📚 My Academic Modules" : "📝 Add New Module"}
-          </h2>
-          <p style={{color:"var(--text-secondary)",fontSize:"0.88rem",marginTop:"2px"}}>
-            {isStudent
-              ? "Select a module to add your academic records"
-              : "Select modules to fill academic data"}
-          </p>
-        </div>
-        <div style={{display:"flex",gap:"10px",alignItems:"center"}}>
-          {filledCount > 0 && (
-            <button className="btn primary-btn small-btn" onClick={() => setShowSummary(true)}>
-              📦 Review &amp; Submit ({filledCount})
-            </button>
-          )}
+      {/* ── BUNDLE LIST VIEW ── */}
+      {!activeBundleId && (
+        <>
+          {/* Toolbar */}
+          <div className="mm-toolbar">
+            <div>
+              <h2 style={{fontSize:"1.4rem",fontWeight:800,color:"var(--text-primary)"}}>
+                {isStudent ? "📚 My Academic Modules" : "📝 Add New Module"}
+              </h2>
+              <p style={{color:"var(--text-secondary)",fontSize:"0.88rem",marginTop:"2px"}}>
+                {isStudent
+                  ? "Select a collection to add your academic records"
+                  : "Manage your module collections"}
+              </p>
+            </div>
+            <div style={{display:"flex",gap:"10px",alignItems:"center"}}>
+              {filledCount > 0 && (
+                <button className="btn primary-btn small-btn" onClick={() => setShowSummary(true)}>
+                  📦 Review &amp; Submit ({filledCount})
+                </button>
+              )}
 
-          <button className={`btn small-btn mm-customize-toggle ${customizeMode ? "mm-customize-active" : ""}`}
-            onClick={() => setCustomizeMode(!customizeMode)}>
-            {customizeMode ? <><span className="mm-customize-dot active"></span> Done</> : <><SettingsIcon/> Customize</>}
-          </button>
-
-          <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateModal(true)}>
-            <PlusIcon/> Create Form
-          </button>
-          {!isStudent && onNavigate && (
-            <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#8b5cf6,#6d28d9)"}} onClick={() => onNavigate("aiExcelManager")}>
-              🧠 AI Data Manager
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Filled Modules Banner */}
-      {filledCount > 0 && (
-        <div className="mm-filled-banner">
-          <CheckIcon/> <strong>{filledCount}</strong> module(s) filled — click "Review &amp; Submit" to generate your combined data file.
-        </div>
+              {!isStudent && (
+                <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateBundleModal(true)}>
+                  <PlusIcon/> Create Module
+                </button>
+              )}
+              {!isStudent && onNavigate && (
+                <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#8b5cf6,#6d28d9)"}} onClick={() => onNavigate("aiExcelManager")}>
+                  🧠 AI Data Manager
+                </button>
+              )}
+            </div>
+          </div>
+          
+          {/* Bundle Grid */}
+          <div className="mm-bundle-list" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '20px', marginTop: '20px' }}>
+            {bundles.map(bundle => {
+              const bundleModules = getModulesForBundle(bundle.id, modules);
+              const bundleFilledCount = Object.values(filledModules).filter(e => bundleModules.some(m => m.moduleId === e.module.moduleId)).length;
+              return (
+                <BundleCard
+                  key={bundle.id}
+                  icon={bundle.icon}
+                  title={bundle.name}
+                  subtitle={bundle.subtitle || (bundle.isDefault && isStudent ? "Available Modules" : (bundle.isDefault ? "Default Modules" : "Custom Modules"))}
+                  moduleCount={bundleModules.length}
+                  filledCount={bundleFilledCount}
+                  accentGrad={bundle.accentGrad}
+                  accentColor={bundle.accentColor}
+                  onClick={() => setActiveBundleId(bundle.id)}
+                />
+              );
+            })}
+          </div>
+        </>
       )}
 
-      {/* ── 2026 Data Bundle (collapsible container for default modules) ── */}
-      <div style={{
-        marginBottom: "8px",
-        border: "1px solid var(--surface-border)",
-        borderRadius: "var(--radius-lg)",
-        overflow: "hidden",
-        background: "var(--surface)",
-        backdropFilter: "blur(8px)",
-        boxShadow: bundleExpanded ? "var(--shadow-sm)" : "none",
-        transition: "box-shadow 0.25s ease",
-      }}>
-        {/* Bundle header — click to expand/collapse */}
-        <button
-          type="button"
-          onClick={() => setBundleExpanded(prev => !prev)}
-          style={{
-            width: "100%",
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            padding: "14px 20px",
-            background: "transparent",
-            border: "none",
-            cursor: "pointer",
-            textAlign: "left",
-            borderBottom: bundleExpanded ? "1px solid var(--surface-border)" : "none",
-            transition: "border-bottom 0.18s ease, background 0.18s ease",
-            fontFamily: "inherit",
-          }}
-          onMouseEnter={e => e.currentTarget.style.background = "var(--bg-hover)"}
-          onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-        >
-          {/* Accent bar on the left */}
-          <span style={{
-            display: "inline-block",
-            width: "4px",
-            height: "32px",
-            borderRadius: "4px",
-            background: "linear-gradient(180deg, #6366f1, #8b5cf6)",
-            flexShrink: 0,
-          }} />
-
-          {/* Bundle icon + name */}
-          <span style={{ fontSize: "1.25rem", lineHeight: 1 }}>🗂️</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{
-              fontWeight: 800,
-              fontSize: "1rem",
-              color: "var(--text-primary)",
-              letterSpacing: "-0.01em",
-              lineHeight: 1.2,
-            }}>
-              2026 Data
-            </div>
-            <div style={{
-              fontSize: "0.77rem",
-              color: "var(--text-muted)",
-              marginTop: "2px",
-              fontWeight: 500,
-            }}>
-              {isStudent ? "Available Modules" : "Default Modules"}
+      {/* ── BUNDLE DETAIL VIEW ── */}
+      {activeBundleId && activeBundle && (
+        <>
+          {/* Breadcrumb Bar */}
+          <div className="mm-breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', padding: '12px 16px', background: 'var(--surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--surface-border)' }}>
+            <button onClick={() => setActiveBundleId(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.9rem', fontWeight: 600 }}>
+              ← Add New Module
+            </button>
+            <span style={{ color: 'var(--text-muted)' }}>›</span>
+            <span style={{ fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '1.2rem' }}>{activeBundle.icon}</span> {activeBundle.name}
+            </span>
+            {activeBundle.isDefault && <span style={{ marginLeft: '10px', fontSize: '0.7rem', padding: '2px 8px', background: 'rgba(99,102,241,0.1)', color: '#6366f1', borderRadius: '50px', fontWeight: 700 }}>DEFAULT</span>}
+            
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: '10px' }}>
+              {filledCount > 0 && (
+                <button className="btn primary-btn small-btn" onClick={() => setShowSummary(true)}>
+                  📦 Review &amp; Submit ({filledCount})
+                </button>
+              )}
+              <button className={`btn small-btn mm-customize-toggle ${customizeMode ? "mm-customize-active" : ""}`}
+                onClick={() => setCustomizeMode(!customizeMode)}>
+                {customizeMode ? <><span className="mm-customize-dot active"></span> Done</> : <><SettingsIcon/> Customize</>}
+              </button>
+              <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateModal(true)}>
+                <PlusIcon/> Create Form
+              </button>
             </div>
           </div>
 
-          {/* Module count badge */}
-          <span style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "5px",
-            padding: "3px 10px",
-            borderRadius: "50px",
-            background: "rgba(99,102,241,0.1)",
-            border: "1px solid rgba(99,102,241,0.2)",
-            color: "#818cf8",
-            fontSize: "0.74rem",
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-          }}>
-            {defaultModules.length} modules
-          </span>
-
-          {/* Filled count badge — shown only when > 0 */}
-          {Object.values(filledModules).filter(e => defaultModules.some(m => m.moduleId === e.module.moduleId)).length > 0 && (
-            <span style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "5px",
-              padding: "3px 10px",
-              borderRadius: "50px",
-              background: "rgba(16,185,129,0.1)",
-              border: "1px solid rgba(16,185,129,0.2)",
-              color: "#10b981",
-              fontSize: "0.74rem",
-              fontWeight: 700,
-              whiteSpace: "nowrap",
-            }}>
-              ✓ {Object.values(filledModules).filter(e => defaultModules.some(m => m.moduleId === e.module.moduleId)).length} filled
-            </span>
+          {/* Filled Modules Banner */}
+          {filledCount > 0 && (
+            <div className="mm-filled-banner" style={{ marginBottom: '20px' }}>
+              <CheckIcon/> <strong>{filledCount}</strong> module(s) filled across all bundles — click "Review &amp; Submit" to generate your combined data file.
+            </div>
           )}
-
-          {/* Chevron */}
-          <span style={{
-            color: "var(--text-muted)",
-            fontSize: "1rem",
-            transition: "transform 0.25s cubic-bezier(0.4,0,0.2,1)",
-            transform: bundleExpanded ? "rotate(0deg)" : "rotate(-90deg)",
-            lineHeight: 1,
-            flexShrink: 0,
-          }}>
-            ▾
-          </span>
-        </button>
-
-        {/* Collapsible content — the existing mm-grid unchanged */}
-        <div style={{
-          overflow: "hidden",
-          maxHeight: bundleExpanded ? "9999px" : "0px",
-          opacity: bundleExpanded ? 1 : 0,
-          transition: bundleExpanded
-            ? "max-height 0.4s cubic-bezier(0.4,0,0.2,1), opacity 0.25s ease"
-            : "max-height 0.3s cubic-bezier(0.4,0,0.2,1), opacity 0.15s ease",
-        }}>
-          <div style={{ padding: "20px" }}>
-            <div className={`mm-grid ${isStudent ? "mm-grid-student" : ""}`}>
-              {defaultModules.map((mod, idx) => {
+          
+          {/* Module Grid for this Bundle */}
+          <div className={`mm-grid ${isStudent ? "mm-grid-student" : ""}`}>
+            {getModulesForBundle(activeBundleId, modules).length === 0 ? (
+              <div className="mm-empty-custom" style={{ gridColumn: '1 / -1' }}>
+                <p>No modules in this bundle yet.</p>
+                <p style={{fontSize:"0.8rem",color:"var(--text-muted)"}}>Click "Create Form" above to add one.</p>
+              </div>
+            ) : (
+              getModulesForBundle(activeBundleId, modules).map((mod, idx) => {
                 const isFilled = !!filledModules[mod.moduleId];
                 return (
                   <div
                     key={mod._id}
                     className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} ${customizeMode ? "mm-card-editable" : ""}`}
-                    onClick={() => setActiveModule(mod)} style={{ cursor: "pointer" }}
+                    onClick={() => setActiveModule(mod)} style={{ cursor: "pointer", animationDelay: `${(idx % 10) * 0.04}s` }}
                   >
                     {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
                     <div className="mm-card-controls">
@@ -416,67 +449,30 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                           onClick={e => { e.stopPropagation(); handleSendSpecificModule(mod); }}><PaperSendIcon/></button>
                       )}
                     </div>
-
+  
                     <div className="mm-card-icon">{mod.icon}</div>
                     <div className="mm-card-body">
                       <div className="mm-card-title">{mod.name}</div>
-                      <div className="mm-card-meta">{mod.fields.length} fields</div>
+                      <div className="mm-card-meta">{mod.fields.length} fields {(!mod.isDefault) && <span className="mm-card-custom-tag">Custom</span>}</div>
                     </div>
                     <div className="mm-card-arrow">→</div>
                   </div>
                 );
-              })}
-            </div>
+              })
+            )}
           </div>
-        </div>
-      </div>
-
-      {/* ── Custom Modules Section ── */}
-      <>
-        <div className="mm-section-label" style={{marginTop:"28px"}}>
-          <span className="mm-section-dot custom"></span>
-          Custom Modules <span className="mm-section-count">{customModules.length}</span>
-          <span style={{fontSize:"0.72rem",color:"var(--text-muted)",marginLeft:"auto"}}>Full Control</span>
-        </div>
-        {customModules.length === 0 ? (
-          <div className="mm-empty-custom">
-            <p>No custom modules yet.</p>
-            <p style={{fontSize:"0.8rem",color:"var(--text-muted)"}}>Click "Create Form" above to add one.</p>
-          </div>
-        ) : (
-          <div className={`mm-grid ${isStudent ? "mm-grid-student" : ""}`}>
-            {customModules.map((mod, idx) => {
-              const isFilled = !!filledModules[mod.moduleId];
-              return (
-                <div key={mod._id} className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} ${customizeMode ? "mm-card-editable" : ""}`} onClick={() => setActiveModule(mod)} style={{ animationDelay: `${idx * 0.04}s`, cursor: "pointer" }}>
-                  {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
-                  <div className="mm-card-controls">
-                    <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
-                      onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
-                    <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
-                      onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
-                    <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
-                      onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
-                    {isAdmin && (
-                      <button className="mm-ctrl-btn" title="Send Module to Institute Users"
-                        style={{ background: "rgba(59,130,246,0.15)", color: "#3b82f6" }}
-                        onClick={e => { e.stopPropagation(); handleSendSpecificModule(mod); }}><PaperSendIcon/></button>
-                    )}
-                  </div>
-                  <div className="mm-card-icon">{mod.icon}</div>
-                  <div className="mm-card-body">
-                    <div className="mm-card-title">{mod.name}</div>
-                    <div className="mm-card-meta">{mod.fields.length} fields <span className="mm-card-custom-tag">Custom</span></div>
-                  </div>
-                  <div className="mm-card-arrow">→</div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </>
-
-      {isAdmin && (
+        </>
+      )}
+      {/* ── Modals and Overlays ── */}
+      {showCreateBundleModal && (
+        <CreateBundleModal
+          onClose={() => setShowCreateBundleModal(false)}
+          onSubmit={(bundleData) => {
+            createBundle(bundleData);
+            setShowCreateBundleModal(false);
+          }}
+        />
+      )}      {isAdmin && (
         <div style={{ marginTop: "32px", display: "flex", justifyContent: "flex-end", gap: "12px" }}>
           <button className="btn outline" style={{ border: "1px solid var(--surface-border)", color: "var(--text-secondary)", padding: "12px 24px", fontSize: "1.05rem" }} onClick={handleResetModules}>
             <TrashIcon /> Reset
@@ -1375,6 +1371,80 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
     </div>
   );
 }
+// ── Create Bundle Modal ──
+function CreateBundleModal({ onClose, onSubmit }) {
+  const [name, setName] = useState("");
+  const [subtitle, setSubtitle] = useState("");
+  const [icon, setIcon] = useState("🗂️");
+
+  return (
+    <div className="modal-overlay animate-fade-in" onClick={onClose}>
+      <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: "450px" }}>
+        <div className="modal-header">
+          <h3>Create New Module Collection</h3>
+          <button className="btn icon-btn" onClick={onClose}>✕</button>
+        </div>
+        <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: "16px", padding: "20px" }}>
+          
+          <div className="form-group">
+            <label>Collection Name <span className="required">*</span></label>
+            <input 
+              type="text" 
+              className="form-control" 
+              placeholder="e.g. 2026 Data, NAAC Cycle 2"
+              value={name} 
+              onChange={e => setName(e.target.value)} 
+              autoFocus 
+            />
+          </div>
+
+          <div className="form-group">
+            <label>Subtitle (Optional)</label>
+            <input 
+              type="text" 
+              className="form-control" 
+              placeholder="e.g. For academic year 2026-27"
+              value={subtitle} 
+              onChange={e => setSubtitle(e.target.value)} 
+            />
+          </div>
+
+          <div className="form-group">
+            <label>Icon</label>
+            <div className="icon-selector" style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {ICONS.map(i => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`icon-option ${icon === i ? "selected" : ""}`}
+                  style={{
+                    fontSize: "1.4rem", padding: "8px", border: "1px solid",
+                    borderColor: icon === i ? "var(--primary-hover)" : "var(--surface-border)",
+                    background: icon === i ? "var(--bg-hover)" : "transparent",
+                    borderRadius: "8px", cursor: "pointer", transition: "all 0.2s"
+                  }}
+                  onClick={() => setIcon(i)}
+                >
+                  {i}
+                </button>
+              ))}
+            </div>
+          </div>
+
+        </div>
+        <div className="modal-actions" style={{ padding: "16px 20px", borderTop: "1px solid var(--surface-border)", display: "flex", justifyContent: "flex-end", gap: "12px" }}>
+          <button className="btn outline" onClick={onClose}>Cancel</button>
+          <button 
+            className="btn primary-btn" 
+            onClick={() => onSubmit({ name, subtitle, icon, accentGrad: "linear-gradient(135deg, #10b981, #059669)", accentColor: "#10b981" })}
+            disabled={!name.trim()}
+          >
+            Create Collection
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default ModuleManager;
-
