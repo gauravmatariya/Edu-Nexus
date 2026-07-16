@@ -348,11 +348,6 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                   <PlusIcon/> Create Module
                 </button>
               )}
-              {!isStudent && onNavigate && (
-                <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#8b5cf6,#6d28d9)"}} onClick={() => onNavigate("aiExcelManager")}>
-                  🧠 AI Data Manager
-                </button>
-              )}
             </div>
           </div>
           
@@ -436,6 +431,21 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
               <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateModal(true)}>
                 <PlusIcon/> Create Form
               </button>
+              {!isStudent && onNavigate && (
+                <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#8b5cf6,#6d28d9)"}} onClick={() => onNavigate("aiExcelManager")}>
+                  🧠 AI Data Manager
+                </button>
+              )}
+              {isAdmin && (
+                <button className="btn outline" style={{ border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }} onClick={handleResetModules}>
+                  <TrashIcon /> Reset
+                </button>
+              )}
+              {isAdmin && (
+                <button className="btn primary-btn small-btn" style={{ background: "linear-gradient(135deg,#3b82f6,#2563eb)" }} onClick={handleSendModule}>
+                  <SendIcon/> Send Module
+                </button>
+              )}
             </div>
           </div>
 
@@ -499,15 +509,6 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
             setShowCreateBundleModal(false);
           }}
         />
-      )}      {isAdmin && (
-        <div style={{ marginTop: "32px", display: "flex", justifyContent: "flex-end", gap: "12px" }}>
-          <button className="btn outline" style={{ border: "1px solid var(--surface-border)", color: "var(--text-secondary)", padding: "12px 24px", fontSize: "1.05rem" }} onClick={handleResetModules}>
-            <TrashIcon /> Reset
-          </button>
-          <button className="btn primary-btn" style={{ background: "linear-gradient(135deg,#3b82f6,#2563eb)", padding: "12px 24px", fontSize: "1.05rem" }} onClick={handleSendModule}>
-            <SendIcon/> Send Modules
-          </button>
-        </div>
       )}
 
       {/* Create Module Modal */}
@@ -532,7 +533,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       {/* Send Batch Modal — triggered by both the bulk "Send Modules" button and per-card send icon */}
       {showSendBatchModal && (
         <SendBatchModal
-          modules={modules}
+          modules={activeBundleId ? getModulesForBundle(activeBundleId, modules) : modules}
           preselectedModule={batchPreselect}
           onClose={() => { setShowSendBatchModal(false); setBatchPreselect(null); }}
           onSend={handleBatchSend}
