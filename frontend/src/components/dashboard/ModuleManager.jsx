@@ -34,6 +34,8 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [submitting, setSubmitting] = useState(false);
   const [roleAccessEditing, setRoleAccessEditing] = useState(null); // module being edited for role_access
   const [customizeMode, setCustomizeMode] = useState(false);
+  // ── Bundle expand/collapse state (default expanded = true) ──
+  const [bundleExpanded, setBundleExpanded] = useState(true);
 
   const role = localStorage.getItem("auth_role");
   const isStudent = role === "student";
@@ -268,46 +270,165 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
         </div>
       )}
 
-      {/* ── Default Modules Section ── */}
-      <div className="mm-section-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <span className="mm-section-dot default"></span>
-          {isStudent ? "Available Modules" : "Default Modules"} <span className="mm-section-count">{defaultModules.length}</span>
-        </div>
-      </div>
-      <div className={`mm-grid ${isStudent ? "mm-grid-student" : ""}`}>
-        {defaultModules.map((mod, idx) => {
-          const isFilled = !!filledModules[mod.moduleId];
-          return (
-            <div
-              key={mod._id}
-              className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} ${customizeMode ? "mm-card-editable" : ""}`}
-              onClick={() => setActiveModule(mod)} style={{ cursor: "pointer" }}
-            >
-              {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
-              <div className="mm-card-controls">
-                <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
-                  onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
-                <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
-                  onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
-                <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
-                  onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
-                {isAdmin && (
-                  <button className="mm-ctrl-btn" title="Send Module to Institute Users"
-                    style={{ background: "rgba(59,130,246,0.15)", color: "#3b82f6" }}
-                    onClick={e => { e.stopPropagation(); handleSendSpecificModule(mod); }}><PaperSendIcon/></button>
-                )}
-              </div>
+      {/* ── 2026 Data Bundle (collapsible container for default modules) ── */}
+      <div style={{
+        marginBottom: "8px",
+        border: "1px solid var(--surface-border)",
+        borderRadius: "var(--radius-lg)",
+        overflow: "hidden",
+        background: "var(--surface)",
+        backdropFilter: "blur(8px)",
+        boxShadow: bundleExpanded ? "var(--shadow-sm)" : "none",
+        transition: "box-shadow 0.25s ease",
+      }}>
+        {/* Bundle header — click to expand/collapse */}
+        <button
+          type="button"
+          onClick={() => setBundleExpanded(prev => !prev)}
+          style={{
+            width: "100%",
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            padding: "14px 20px",
+            background: "transparent",
+            border: "none",
+            cursor: "pointer",
+            textAlign: "left",
+            borderBottom: bundleExpanded ? "1px solid var(--surface-border)" : "none",
+            transition: "border-bottom 0.18s ease, background 0.18s ease",
+            fontFamily: "inherit",
+          }}
+          onMouseEnter={e => e.currentTarget.style.background = "var(--bg-hover)"}
+          onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+        >
+          {/* Accent bar on the left */}
+          <span style={{
+            display: "inline-block",
+            width: "4px",
+            height: "32px",
+            borderRadius: "4px",
+            background: "linear-gradient(180deg, #6366f1, #8b5cf6)",
+            flexShrink: 0,
+          }} />
 
-              <div className="mm-card-icon">{mod.icon}</div>
-              <div className="mm-card-body">
-                <div className="mm-card-title">{mod.name}</div>
-                <div className="mm-card-meta">{mod.fields.length} fields</div>
-              </div>
-              <div className="mm-card-arrow">→</div>
+          {/* Bundle icon + name */}
+          <span style={{ fontSize: "1.25rem", lineHeight: 1 }}>🗂️</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{
+              fontWeight: 800,
+              fontSize: "1rem",
+              color: "var(--text-primary)",
+              letterSpacing: "-0.01em",
+              lineHeight: 1.2,
+            }}>
+              2026 Data
             </div>
-          );
-        })}
+            <div style={{
+              fontSize: "0.77rem",
+              color: "var(--text-muted)",
+              marginTop: "2px",
+              fontWeight: 500,
+            }}>
+              {isStudent ? "Available Modules" : "Default Modules"}
+            </div>
+          </div>
+
+          {/* Module count badge */}
+          <span style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "5px",
+            padding: "3px 10px",
+            borderRadius: "50px",
+            background: "rgba(99,102,241,0.1)",
+            border: "1px solid rgba(99,102,241,0.2)",
+            color: "#818cf8",
+            fontSize: "0.74rem",
+            fontWeight: 700,
+            whiteSpace: "nowrap",
+          }}>
+            {defaultModules.length} modules
+          </span>
+
+          {/* Filled count badge — shown only when > 0 */}
+          {Object.values(filledModules).filter(e => defaultModules.some(m => m.moduleId === e.module.moduleId)).length > 0 && (
+            <span style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "3px 10px",
+              borderRadius: "50px",
+              background: "rgba(16,185,129,0.1)",
+              border: "1px solid rgba(16,185,129,0.2)",
+              color: "#10b981",
+              fontSize: "0.74rem",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+            }}>
+              ✓ {Object.values(filledModules).filter(e => defaultModules.some(m => m.moduleId === e.module.moduleId)).length} filled
+            </span>
+          )}
+
+          {/* Chevron */}
+          <span style={{
+            color: "var(--text-muted)",
+            fontSize: "1rem",
+            transition: "transform 0.25s cubic-bezier(0.4,0,0.2,1)",
+            transform: bundleExpanded ? "rotate(0deg)" : "rotate(-90deg)",
+            lineHeight: 1,
+            flexShrink: 0,
+          }}>
+            ▾
+          </span>
+        </button>
+
+        {/* Collapsible content — the existing mm-grid unchanged */}
+        <div style={{
+          overflow: "hidden",
+          maxHeight: bundleExpanded ? "9999px" : "0px",
+          opacity: bundleExpanded ? 1 : 0,
+          transition: bundleExpanded
+            ? "max-height 0.4s cubic-bezier(0.4,0,0.2,1), opacity 0.25s ease"
+            : "max-height 0.3s cubic-bezier(0.4,0,0.2,1), opacity 0.15s ease",
+        }}>
+          <div style={{ padding: "20px" }}>
+            <div className={`mm-grid ${isStudent ? "mm-grid-student" : ""}`}>
+              {defaultModules.map((mod, idx) => {
+                const isFilled = !!filledModules[mod.moduleId];
+                return (
+                  <div
+                    key={mod._id}
+                    className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} ${customizeMode ? "mm-card-editable" : ""}`}
+                    onClick={() => setActiveModule(mod)} style={{ cursor: "pointer" }}
+                  >
+                    {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
+                    <div className="mm-card-controls">
+                      <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
+                        onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
+                      <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
+                        onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
+                      <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
+                        onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
+                      {isAdmin && (
+                        <button className="mm-ctrl-btn" title="Send Module to Institute Users"
+                          style={{ background: "rgba(59,130,246,0.15)", color: "#3b82f6" }}
+                          onClick={e => { e.stopPropagation(); handleSendSpecificModule(mod); }}><PaperSendIcon/></button>
+                      )}
+                    </div>
+
+                    <div className="mm-card-icon">{mod.icon}</div>
+                    <div className="mm-card-body">
+                      <div className="mm-card-title">{mod.name}</div>
+                      <div className="mm-card-meta">{mod.fields.length} fields</div>
+                    </div>
+                    <div className="mm-card-arrow">→</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* ── Custom Modules Section ── */}
