@@ -23,15 +23,20 @@ const studentSchema = new mongoose.Schema(
 
     // Tracks which user uploaded this record (UUID string matching req.user.userId)
     createdBy: { type: String },
+
+    // Institute the student record belongs to — set at creation time for
+    // institute-level data isolation (institute_admin sees all institute students).
+    instituteName: { type: String, default: "", trim: true },
   },
   { timestamps: true }
 );
 
 // Indexes for common sort and search operations
-studentSchema.index({ firstName:  1 });
-studentSchema.index({ lastName:   1 });
-studentSchema.index({ createdAt: -1 });
-studentSchema.index({ createdBy:  1 });
+studentSchema.index({ firstName:     1 });
+studentSchema.index({ lastName:      1 });
+studentSchema.index({ createdAt:    -1 });
+studentSchema.index({ createdBy:     1 });
+studentSchema.index({ instituteName: 1 });
 
 const Student = mongoose.model("Student", studentSchema);
 

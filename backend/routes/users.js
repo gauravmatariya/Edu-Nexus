@@ -21,7 +21,7 @@ const router  = require("express").Router();
 const bcrypt  = require("bcryptjs");
 const mongoose = require("mongoose");
 const { User }                              = require("../models/User");
-const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+const { authenticateToken, authorizeRoles, isInstituteAllowed } = require("../middleware/auth");
 const cache = require("../config/cache");
 
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -371,14 +371,14 @@ router.get(
 );
 
 /**
- * PUT /api/users/:id — update any user's data (super_admin only)
+ * PUT /api/users/:id — update any user's data (super_admin / institute_admin)
  * Can update: name, email, mobile, dob, enrollment_no, role
  * Cannot:   change password here (use dedicated endpoint), elevate to super_admin
  */
 router.put(
   "/:id",
   authenticateToken,
-  authorizeRoles("super_admin"),
+  authorizeRoles("super_admin", "institute_admin"),
   async (req, res) => {
     try {
       const target = await User.findById(req.params.id);
@@ -386,6 +386,11 @@ router.put(
 
       if (target.role === "super_admin") {
         return res.status(403).json({ error: "Cannot modify the Super Admin account." });
+      }
+
+      // institute_admin can only manage users from their own institute
+      if (req.user.role === "institute_admin" && !isInstituteAllowed(req, target.instituteName)) {
+        return res.status(403).json({ error: "You can only manage users from your own institute." });
       }
 
       // Allowed update fields
@@ -417,12 +422,12 @@ router.put(
 );
 
 /**
- * PATCH /api/users/:id/role — change role only (super_admin only)
+ * PATCH /api/users/:id/role — change role only (super_admin / institute_admin)
  */
 router.patch(
   "/:id/role",
   authenticateToken,
-  authorizeRoles("super_admin"),
+  authorizeRoles("super_admin", "institute_admin"),
   async (req, res) => {
     try {
       const { role } = req.body;
@@ -435,6 +440,11 @@ router.patch(
       if (!target)                       return res.status(404).json({ error: "User not found." });
       if (target.role === "super_admin") return res.status(403).json({ error: "Cannot change Super Admin role." });
 
+      // institute_admin can only manage users from their own institute
+      if (req.user.role === "institute_admin" && !isInstituteAllowed(req, target.instituteName)) {
+        return res.status(403).json({ error: "You can only manage users from your own institute." });
+      }
+
       target.role = role;
       await target.save();
 
@@ -446,13 +456,13 @@ router.patch(
 );
 
 /**
- * DELETE /api/users/:id — delete a user (super_admin only)
+ * DELETE /api/users/:id — delete a user (super_admin / institute_admin for own institute)
  * Cannot delete themselves or another super_admin.
  */
 router.delete(
   "/:id",
   authenticateToken,
-  authorizeRoles("super_admin"),
+  authorizeRoles("super_admin", "institute_admin"),
   async (req, res) => {
     try {
       const target = await User.findById(req.params.id);
@@ -460,6 +470,11 @@ router.delete(
 
       if (target.role === "super_admin") {
         return res.status(403).json({ error: "The Super Admin account cannot be deleted." });
+      }
+
+      // institute_admin can only delete users from their own institute
+      if (req.user.role === "institute_admin" && !isInstituteAllowed(req, target.instituteName)) {
+        return res.status(403).json({ error: "You can only delete users from your own institute." });
       }
 
       await User.findByIdAndDelete(req.params.id);

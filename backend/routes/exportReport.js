@@ -66,14 +66,23 @@ router.get(
   authenticateToken,
   async (req, res) => {
     try {
-      // 1. Fetch all modules from DB
-      const allModules = await Module.find().sort({ createdAt: 1 }).lean();
+      // 1. Fetch modules from DB — scoped to caller's institute for institute_admin
+      const userRole = req.user.role;
+      let moduleQuery = {};
+      if (userRole === "institute_admin" && req.user.instituteName) {
+        moduleQuery = {
+          $or: [
+            { isDefault: true },
+            { instituteName: req.user.instituteName },
+          ],
+        };
+      }
+      const allModules = await Module.find(moduleQuery).sort({ createdAt: 1 }).lean();
 
       // 2. Role-based filtering: faculty only sees faculty modules, students only sees student modules
       //    Admin / Super Admin see everything.
-      const userRole = req.user.role;
       const modules = allModules.filter((m) => {
-        if (["admin", "super_admin"].includes(userRole)) return true;
+        if (["admin", "super_admin", "institute_admin", "university_admin"].includes(userRole)) return true;
         return m.role_access && m.role_access.includes(userRole);
       });
 

@@ -31,6 +31,9 @@ const importedFileSchema = new mongoose.Schema(
     columnHeaders:   [String],
     rawData:         { type: mongoose.Schema.Types.Mixed, required: true }, // Full parsed JSON
     fileSize:        { type: Number, default: 0 }, // bytes
+    // Institute isolation — saved at upload time so institute_admin can list all
+    // files uploaded by any user in their institute.
+    instituteName:   { type: String, default: "", index: true },
   },
   {
     timestamps: true,
@@ -41,6 +44,7 @@ const importedFileSchema = new mongoose.Schema(
 // Indexes for efficient queries
 importedFileSchema.index({ uploadedBy: 1, uploadedAt: -1 });
 importedFileSchema.index({ uploadedByUserId: 1, uploadedAt: -1 });
+importedFileSchema.index({ instituteName: 1, uploadedAt: -1 });
 importedFileSchema.index({ uploadedAt: -1 });
 
 module.exports = mongoose.model("ImportedFile", importedFileSchema);

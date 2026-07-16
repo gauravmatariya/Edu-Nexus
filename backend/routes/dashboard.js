@@ -78,7 +78,12 @@ router.get("/stats", authenticateToken, async (req, res) => {
           User.countDocuments({ role: "faculty", ...baseQuery }),
           User.countDocuments({ role: "student", ...baseQuery }),
           User.countDocuments({ role: "admin", ...baseQuery }),
-          ActivityRecord.countDocuments(),
+          // Scope ActivityRecord count to institute for institute_admin
+          ActivityRecord.countDocuments(
+            role === "institute_admin" && req.user.instituteName
+              ? { instituteId: req.user.instituteName }
+              : {}
+          ),
           getActivityCounts(username),
         ]);
 

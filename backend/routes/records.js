@@ -3,7 +3,7 @@ const router         = express.Router();
 const mongoose       = require("mongoose");
 const { User }       = require("../models/User");
 const ActivityRecord = require("../models/ActivityRecord");
-const { authenticateToken } = require("../middleware/auth");
+const { authenticateToken, isInstituteAllowed } = require("../middleware/auth");
 const cache = require("../config/cache");
 
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -135,20 +135,46 @@ router.post("/save-data", authenticateToken, async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
+// ───────────────────────────────────────────────────────────────────────────────
 // GET /data/:userId
 // Fetches form data specifically for pre-filling Add New Module.
-// ─────────────────────────────────────────────────────────────────────────────
+// institute_admin may only access data for users within their own institute.
+// ───────────────────────────────────────────────────────────────────────────────
 router.get("/data/:userId", authenticateToken, async (req, res) => {
   try {
     const { userId } = req.params;
-    if (req.user.userId !== userId && req.user.role !== "super_admin") {
-      return res.status(403).json({ success: false, message: "Unauthorized." });
+    const callerRole = req.user.role;
+
+    // Owner access
+    if (req.user.userId === userId) {
+      const records = await ActivityRecord.find({ userUUID: userId }).lean();
+      const modules = {};
+      for (const r of records) modules[r.moduleName] = r.formFields;
+      return res.json({ success: true, modules });
     }
-    const records = await ActivityRecord.find({ userUUID: userId }).lean();
-    const modules = {};
-    for (const r of records) modules[r.moduleName] = r.formFields;
-    res.json({ success: true, modules });
+
+    // super_admin: unrestricted
+    if (callerRole === "super_admin") {
+      const records = await ActivityRecord.find({ userUUID: userId }).lean();
+      const modules = {};
+      for (const r of records) modules[r.moduleName] = r.formFields;
+      return res.json({ success: true, modules });
+    }
+
+    // institute_admin: only if target user belongs to same institute
+    if (callerRole === "institute_admin") {
+      const targetUser = await User.findOne({ userId }, { instituteName: 1 }).lean();
+      if (!targetUser) return res.status(404).json({ success: false, message: "User not found." });
+      if (!isInstituteAllowed(req, targetUser.instituteName)) {
+        return res.status(403).json({ success: false, message: "You can only access records for users in your own institute." });
+      }
+      const records = await ActivityRecord.find({ userUUID: userId }).lean();
+      const modules = {};
+      for (const r of records) modules[r.moduleName] = r.formFields;
+      return res.json({ success: true, modules });
+    }
+
+    return res.status(403).json({ success: false, message: "Unauthorized." });
   } catch (err) {
     res.status(500).json({ success: false, message: "Server error." });
   }

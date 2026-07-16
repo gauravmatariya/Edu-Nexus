@@ -172,10 +172,10 @@ function getFileType(originalName) {
   return path.extname(originalName).toLowerCase().replace(".", "") || "unknown";
 }
 
-// ── Helper: check ownership ────────────────────────────────────────────────
+// ── Helper: check ownership ──────────────────────────────────────────────────────
 
 function checkOwnership(doc, req) {
-  const { role, userId, username, _id } = req.user;
+  const { role, userId, username, _id, instituteName } = req.user;
   const isAdmin = (role === "super_admin" || role === "admin");
 
   // Check by userId first (most reliable), then by username (legacy)
@@ -185,7 +185,11 @@ function checkOwnership(doc, req) {
   const isOwner = (docUserId && docUserId === currentUserId) ||
                   (username && doc.uploadedBy === username);
 
-  return { isOwner, isAdmin };
+  // institute_admin can access any file uploaded within their institute
+  const isInstituteAdmin = role === "institute_admin" &&
+    instituteName && doc.instituteName === instituteName;
+
+  return { isOwner, isAdmin: isAdmin || isInstituteAdmin };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -292,6 +296,8 @@ router.post("/upload", authenticateToken, (req, res, next) => {
       columnHeaders:    cleanedHeaders,
       rawData:          rawData,
       fileSize:         req.file.size,
+      // Save instituteName so institute_admin can list all files for their institute
+      instituteName:    req.user.instituteName || "",
     });
 
     await doc.save();
@@ -336,10 +342,16 @@ router.get("/", authenticateToken, async (req, res) => {
     const currentUserId = (userId || _id || "").toString();
     console.log(`[Data Isolation] GET /imported-files | user=${currentUserId} (${username || "unknown"}) role=${role}`);
 
-    // Admin/super_admin can see all files; everyone else only their own
+    // Scope queries by role:
+    //   super_admin / admin         → all files
+    //   institute_admin             → all files from their institute
+    //   everyone else (faculty etc) → only their own files
     let query;
     if (role === "super_admin" || role === "admin") {
       query = {};
+    } else if (role === "institute_admin") {
+      // All files uploaded by anyone in this institute
+      query = { instituteName: req.user.instituteName || "" };
     } else {
       // Match by userId OR by username (for backward compatibility)
       query = {

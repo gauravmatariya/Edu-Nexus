@@ -11,7 +11,7 @@
 const router = require("express").Router();
 const { Module } = require("../models/Module");
 const { User } = require("../models/User");
-const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+const { authenticateToken, authorizeRoles, isInstituteAllowed } = require("../middleware/auth");
 const cache = require("../config/cache");
 
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -643,12 +643,17 @@ router.post("/reset-all", authenticateToken, authorizeRoles("super_admin", "inst
 
 
 
-// ── PUT update custom module (super_admin only) ────────────────────────────
-router.put("/:id", authenticateToken, authorizeRoles("super_admin"), async (req, res) => {
+// ── PUT update custom module (super_admin or institute_admin for own modules) ──
+router.put("/:id", authenticateToken, authorizeRoles("super_admin", "institute_admin"), async (req, res) => {
   try {
     const mod = await Module.findById(req.params.id);
     if (!mod) return res.status(404).json({ error: "Module not found" });
     if (mod.isDefault) return res.status(403).json({ error: "Cannot edit default modules" });
+
+    // institute_admin can only edit modules that belong to their own institute
+    if (req.user.role === "institute_admin" && mod.instituteName !== req.user.instituteName) {
+      return res.status(403).json({ error: "You can only edit modules belonging to your institute." });
+    }
 
     const { name, icon, fields, role_access } = req.body;
     if (name) { mod.name = name; mod.sheetSection = name; }
@@ -692,12 +697,17 @@ router.put("/:id/role-access", authenticateToken, authorizeRoles("super_admin"),
   }
 });
 
-// ── DELETE custom module (super_admin only) ────────────────────────────────
-router.delete("/:id", authenticateToken, authorizeRoles("super_admin"), async (req, res) => {
+// ── DELETE custom module (super_admin or institute_admin for own modules) ────
+router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institute_admin"), async (req, res) => {
   try {
     const mod = await Module.findById(req.params.id);
     if (!mod) return res.status(404).json({ error: "Module not found" });
     if (mod.isDefault) return res.status(403).json({ error: "Cannot delete default modules" });
+
+    // institute_admin can only delete modules that belong to their own institute
+    if (req.user.role === "institute_admin" && mod.instituteName !== req.user.instituteName) {
+      return res.status(403).json({ error: "You can only delete modules belonging to your institute." });
+    }
 
     await Module.findByIdAndDelete(req.params.id);
     cache.invalidatePrefix("modules_");

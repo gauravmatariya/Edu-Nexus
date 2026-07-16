@@ -69,4 +69,23 @@ const authenticateDownload = (req, res, next) => {
   });
 };
 
-module.exports = { authenticateToken, authorizeRoles, authenticateDownload, JWT_SECRET };
+/* ─────────────────────────────────────────────────────────────────────────────
+ * isInstituteAllowed(req, targetInstituteName)
+ *
+ * Returns true if the calling user is permitted to access data that belongs
+ * to `targetInstituteName`.
+ *
+ * Rules:
+ *   - super_admin     → always allowed (cross-institute)
+ *   - university_admin → always allowed (cross-institute)
+ *   - institute_admin  → only allowed when their instituteName matches
+ *   - all other roles  → allowed (they access their own data only; this
+ *                         helper is not typically called for non-admin roles)
+ * ───────────────────────────────────────────────────────────────────────────── */
+const isInstituteAllowed = (req, targetInstituteName) => {
+  const { role, instituteName } = req.user;
+  if (role === "super_admin" || role === "university_admin") return true;
+  return instituteName === targetInstituteName;
+};
+
+module.exports = { authenticateToken, authorizeRoles, authenticateDownload, JWT_SECRET, isInstituteAllowed };

@@ -17,7 +17,7 @@ const path   = require("path");
 const fs     = require("fs");
 
 const Student   = require("../models/Student");
-const { authenticateToken, authenticateDownload } = require("../middleware/auth");
+const { authenticateToken, authenticateDownload, isInstituteAllowed } = require("../middleware/auth");
 const upload    = require("../middleware/upload");
 const {
   googleDrive,
@@ -71,6 +71,8 @@ router.post("/", authenticateToken, upload.single("marksheet"), async (req, res)
       lastName:  lastName.trim(),
       marksheet: marksheetData,
       createdBy: req.user.userId,
+      // Save institute for admin-level data isolation
+      instituteName: req.user.instituteName || "",
     });
     await student.save();
 
@@ -111,7 +113,16 @@ router.get("/", authenticateToken, async (req, res) => {
     const limit = parseInt(req.query.limit, 10) || 50;
     const skip  = (page - 1) * limit;
 
-    const query = { createdBy: req.user.userId };
+    // institute_admin sees all students in their institute;
+    // everyone else sees only their own records
+    let query;
+    if (req.user.role === "institute_admin" && req.user.instituteName) {
+      query = { instituteName: req.user.instituteName };
+    } else if (req.user.role === "super_admin" || req.user.role === "university_admin") {
+      query = {}; // cross-institute access
+    } else {
+      query = { createdBy: req.user.userId };
+    }
 
     const [students, total] = await Promise.all([
       Student.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -138,7 +149,12 @@ router.get("/:id", authenticateToken, async (req, res) => {
     const student = await Student.findById(req.params.id).lean();
     if (!student) return res.status(404).json({ error: "Student not found" });
 
-    if (student.createdBy?.toString() !== req.user.userId.toString()) {
+    const isOwner = student.createdBy?.toString() === req.user.userId.toString();
+    const isInstAdmin = req.user.role === "institute_admin" &&
+      isInstituteAllowed(req, student.instituteName);
+    const isSuperAdmin = req.user.role === "super_admin" || req.user.role === "university_admin";
+
+    if (!isOwner && !isInstAdmin && !isSuperAdmin) {
       return res.status(403).json({ error: "Access denied." });
     }
 
@@ -157,7 +173,12 @@ router.put("/:id", authenticateToken, upload.single("marksheet"), async (req, re
     const student = await Student.findById(req.params.id);
     if (!student) return res.status(404).json({ error: "Student not found" });
 
-    if (student.createdBy?.toString() !== req.user.userId.toString()) {
+    const isOwner = student.createdBy?.toString() === req.user.userId.toString();
+    const isInstAdmin = req.user.role === "institute_admin" &&
+      isInstituteAllowed(req, student.instituteName);
+    const isSuperAdmin = req.user.role === "super_admin" || req.user.role === "university_admin";
+
+    if (!isOwner && !isInstAdmin && !isSuperAdmin) {
       return res.status(403).json({ error: "Access denied." });
     }
 
@@ -212,7 +233,12 @@ router.delete(
       const student = await Student.findById(req.params.id);
       if (!student) return res.status(404).json({ error: "Student not found" });
 
-      if (student.createdBy?.toString() !== req.user.userId.toString()) {
+      const isOwner = student.createdBy?.toString() === req.user.userId.toString();
+      const isInstAdmin = req.user.role === "institute_admin" &&
+        isInstituteAllowed(req, student.instituteName);
+      const isSuperAdmin = req.user.role === "super_admin" || req.user.role === "university_admin";
+
+      if (!isOwner && !isInstAdmin && !isSuperAdmin) {
         return res.status(403).json({ error: "Access denied." });
       }
 
@@ -273,8 +299,25 @@ router.get("/:id/marksheet", authenticateToken, async (req, res) => {
 // ---------------------------------------------------------------------------
 // Export helpers
 // ---------------------------------------------------------------------------
-const getExportData = async (userId) => {
-  const students = await Student.find({ createdBy: userId }).sort({ createdAt: -1 }).lean();
+
+/**
+ * getExportData(userId, req)
+ * Fetches students for export. Scoped by:
+ *   - institute_admin → all students in their institute
+ *   - super_admin / university_admin → all students
+ *   - everyone else → only their own uploaded students
+ */
+const getExportData = async (userId, req) => {
+  let query;
+  if (req && req.user.role === "institute_admin" && req.user.instituteName) {
+    query = { instituteName: req.user.instituteName };
+  } else if (req && (req.user.role === "super_admin" || req.user.role === "university_admin")) {
+    query = {};
+  } else {
+    query = { createdBy: userId };
+  }
+
+  const students = await Student.find(query).sort({ createdAt: -1 }).lean();
   return students.map((s, i) => {
     const isLocal =
       s.marksheet?.isLocal || s.marksheet?.googleDriveFileId?.startsWith("local_");
@@ -297,7 +340,7 @@ const getExportData = async (userId) => {
 router.get("/export/excel", authenticateDownload, async (req, res) => {
   try {
     const XLSX = require("xlsx");
-    const rows = await getExportData(req.user.userId);
+    const rows = await getExportData(req.user.userId, req);
     const data = rows.map((r) => ({
       No:        r.No,
       FirstName: r.FirstName,
@@ -322,7 +365,7 @@ router.get("/export/excel", authenticateDownload, async (req, res) => {
 router.get("/export/csv", authenticateDownload, async (req, res) => {
   try {
     const XLSX = require("xlsx");
-    const rows = await getExportData(req.user.userId);
+    const rows = await getExportData(req.user.userId, req);
     const data = rows.map((r) => ({ No: r.No, FirstName: r.FirstName, LastName: r.LastName, Marksheet: r.MarksheetUrl }));
     const ws   = XLSX.utils.json_to_sheet(data);
     res.attachment("Student_Data.csv");
@@ -335,7 +378,7 @@ router.get("/export/csv", authenticateDownload, async (req, res) => {
 // GET /export/json
 router.get("/export/json", authenticateDownload, async (req, res) => {
   try {
-    const rows = await getExportData(req.user.userId);
+    const rows = await getExportData(req.user.userId, req);
     const data = rows.map(({ MarksheetUrl, ...r }) => ({ ...r, Marksheet: MarksheetUrl }));
     res.attachment("Student_Data.json");
     res.send(JSON.stringify(data, null, 2));

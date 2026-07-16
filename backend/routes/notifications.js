@@ -97,14 +97,22 @@ router.post(
   }
 );
 
-// ── DELETE a notification ──────────────────────────────────────────────────
+// ── DELETE a notification ──────────────────────────────────────────────────────
 router.delete("/:id", authenticateToken, async (req, res) => {
   try {
     const query = { _id: req.params.id };
-    // Users can only delete their own; admins can delete within their institute
-    if (!["super_admin", "university_admin", "institute_admin", "admin"].includes(req.user.role)) {
-      query.userId = req.user.userId;
+    const { role, instituteName, userId } = req.user;
+
+    if (role === "super_admin" || role === "university_admin") {
+      // Unrestricted — can delete any notification
+    } else if (role === "institute_admin") {
+      // institute_admin can only delete notifications scoped to their own institute
+      query.instituteName = instituteName;
+    } else {
+      // Regular users can only delete their own notifications
+      query.userId = userId;
     }
+
     const deleted = await Notification.findOneAndDelete(query);
     if (!deleted) return res.status(404).json({ success: false, message: "Notification not found." });
     cache.invalidatePrefix(`notifs_${req.user.userId}`);
