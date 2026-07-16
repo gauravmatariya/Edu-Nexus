@@ -391,27 +391,25 @@ function ExcelManager({ onRefresh, showToast }) {
     const bundleRecordCount = bundleModules.reduce((sum, m) => sum + m.records.length, 0);
 
     return (
-      <div className="animate-fade-in">
-        {/* Header */}
-        <div className="form-header-bar" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", marginBottom: "24px" }}>
-          <div style={{ justifySelf: "start", display: "flex", alignItems: "center", gap: "10px" }}>
+      <div className="dashboard-view animate-fade-in">
+        {/* Breadcrumb Bar */}
+        <div className="mm-breadcrumb">
+          <button className="mm-breadcrumb-back" onClick={backToList}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            Data Manager
+          </button>
+          <span className="mm-breadcrumb-sep">›</span>
+          <span className="mm-breadcrumb-current">
+            <span className="mm-breadcrumb-icon">{bundle.icon}</span>
+            {bundle.name}
+          </span>
+          {bundle.isDefault && <span className="mm-breadcrumb-badge">Default</span>}
+          
+          <div className="mm-breadcrumb-actions">
             <button
-              type="button"
-              className="btn small-btn"
-              onClick={backToList}
-              style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}
-            >
-              ← Data Manager
-            </button>
-          </div>
-          <h2 style={{ justifySelf: "center", margin: 0, display: "flex", alignItems: "center", gap: "10px" }}>
-            <span>{bundle.icon}</span> {bundle.name}
-          </h2>
-          <div style={{ justifySelf: "end", display: "flex", gap: "10px", alignItems: "center" }}>
-            <button
-              className="btn small-btn"
+              className="btn outline"
               onClick={() => { onRefresh(); loadDbRecords(); }}
-              style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}
+              style={{ border: "1px solid var(--surface-border)", color: "var(--text-secondary)", padding: "6px 12px", borderRadius: "var(--radius-sm)", background: "transparent" }}
             >
               ↻ Refresh
             </button>
@@ -428,50 +426,8 @@ function ExcelManager({ onRefresh, showToast }) {
           </div>
         </div>
 
-        {/* Bundle info strip */}
-        <div style={{
-          display: "flex", alignItems: "center", gap: "16px",
-          padding: "14px 20px", marginBottom: "20px",
-          background: "var(--surface)", border: "1px solid var(--surface-border)",
-          borderRadius: "var(--radius-lg)",
-          borderLeft: `4px solid ${bundle.accentColor || "#6366f1"}`,
-        }}>
-          <div style={{ fontSize: "2rem" }}>{bundle.icon}</div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: "1rem", color: "var(--text-primary)" }}>{bundle.name}</div>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "2px" }}>
-              {bundle.subtitle || "Custom Collection"}
-            </div>
-          </div>
-          <span style={{
-            background: `${bundle.accentColor || "#6366f1"}15`,
-            borderColor: `${bundle.accentColor || "#6366f1"}30`,
-            color: bundle.accentColor || "#6366f1",
-            border: "1px solid",
-            borderRadius: "50px",
-            padding: "4px 14px",
-            fontSize: "0.78rem",
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-          }}>
-            {bundleModules.length} {bundleModules.length === 1 ? "Module" : "Modules"}
-          </span>
-          <span style={{
-            background: "rgba(16,185,129,0.1)",
-            border: "1px solid rgba(16,185,129,0.2)",
-            color: "#10b981",
-            borderRadius: "50px",
-            padding: "4px 14px",
-            fontSize: "0.78rem",
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-          }}>
-            ✓ {bundleRecordCount} record{bundleRecordCount !== 1 ? "s" : ""}
-          </span>
-        </div>
-
         {/* Module grid */}
-        <div className="module-grid">
+        <div className="module-grid" style={{ marginTop: '24px' }}>
           {bundleModules.map(({ activity, records, sectionName }) => {
             const count      = records.length;
             const fieldCount = activity.fields ? activity.fields.length : getHeaders(sectionName).length;
@@ -589,27 +545,50 @@ function ExcelManager({ onRefresh, showToast }) {
 
       {/* Bundle cards */}
       {bundleGroups.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-          {bundleGroups.map((group) => {
+        <div className="mm-bundle-list">
+          {bundleGroups.map((group, idx) => {
             const { bundle, modules: bundleModules } = group;
             const bundleRecordCount = bundleModules.reduce((sum, m) => sum + m.records.length, 0);
 
             return (
-              <BundleCard
+              <div
                 key={bundle.id}
-                icon={bundle.icon}
-                title={bundle.name}
-                subtitle={
-                  bundle.subtitle ||
-                  (bundle.isDefault ? "Default Modules" : "Custom Collection")
-                }
-                moduleCount={bundleModules.length}
-                filledCount={bundleRecordCount}
-                expanded={false}
+                className="mm-collection-card animate-fade-in"
+                style={{ animationDelay: `${idx * 0.07}s`, '--accent-grad': bundle.accentGrad || 'linear-gradient(135deg,#6366f1,#8b5cf6)', '--accent-color': bundle.accentColor || '#6366f1' }}
                 onClick={() => openBundleView(group)}
-                accentGrad={bundle.accentGrad  || "linear-gradient(135deg, #6366f1, #8b5cf6)"}
-                accentColor={bundle.accentColor || "#6366f1"}
-              />
+              >
+                <div className="mm-collection-card-bg" />
+                <div className="mm-collection-card-inner">
+                  <div className="mm-collection-icon-wrap">
+                    <span className="mm-collection-icon">{bundle.icon}</span>
+                  </div>
+                  <div className="mm-collection-info">
+                    <div className="mm-collection-title">{bundle.name}</div>
+                    <div className="mm-collection-sub">{bundle.subtitle || (bundle.isDefault ? "Default Modules" : "Custom Collection")}</div>
+                  </div>
+                  {bundle.isDefault && <span className="mm-collection-default-badge">Default</span>}
+                </div>
+                <div className="mm-collection-stats">
+                  <div className="mm-collection-stat">
+                    <span className="mm-collection-stat-num">{bundleModules.length}</span>
+                    <span className="mm-collection-stat-label">Modules</span>
+                  </div>
+                  {bundleRecordCount > 0 && (
+                    <div className="mm-collection-stat">
+                      <span className="mm-collection-stat-num" style={{ color: '#10b981' }}>{bundleRecordCount}</span>
+                      <span className="mm-collection-stat-label">Records</span>
+                    </div>
+                  )}
+                </div>
+                {bundleRecordCount > 0 && (
+                  <div className="mm-collection-progress">
+                    <div className="mm-collection-progress-bar" style={{ width: `100%`, background: '#10b981' }} />
+                  </div>
+                )}
+                <div className="mm-collection-arrow">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                </div>
+              </div>
             );
           })}
         </div>
