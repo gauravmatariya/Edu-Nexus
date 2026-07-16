@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
+import BundleCard from "../common/BundleCard";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
-import { fetchRecords } from "../../services/api";
+import { fetchRecords, fetchModules } from "../../services/api";
 import * as XLSX from "xlsx";
 
 /**
@@ -56,6 +57,8 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
   const [expandedModule, setExpandedModule] = useState(null);
   const [showExportPicker, setShowExportPicker] = useState(false);
   const [dbRecords, setDbRecords] = useState([]);
+  const [allModules, setAllModules] = useState([]);
+  const [expandedBundles, setExpandedBundles] = useState(new Set());
 
   const loadDbRecords = React.useCallback(() => {
     fetchRecords()
@@ -63,16 +66,27 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
       .catch((err) => console.error("Data Manager fetch error:", err));
   }, []);
 
+  const loadModules = React.useCallback(() => {
+    fetchModules()
+      .then(setAllModules)
+      .catch((err) => console.error("Data Manager modules fetch error:", err));
+  }, []);
+
   // Initial load
   React.useEffect(() => {
     loadDbRecords();
-  }, [loadDbRecords]);
+    loadModules();
+  }, [loadDbRecords, loadModules]);
 
   // Stable listener — registered once, survives storedData changes
   React.useEffect(() => {
-    window.addEventListener("records_changed", loadDbRecords);
-    return () => window.removeEventListener("records_changed", loadDbRecords);
-  }, [loadDbRecords]);
+    const handleRecordsChanged = () => {
+      loadDbRecords();
+      loadModules();
+    };
+    window.addEventListener("records_changed", handleRecordsChanged);
+    return () => window.removeEventListener("records_changed", handleRecordsChanged);
+  }, [loadDbRecords, loadModules]);
 
   // ── Build records grouped by module ────────────────────────────────────
   // ONLY uses dbRecords (actual database-saved records from activityrecords collection).
@@ -152,6 +166,82 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
   const totalRecords = React.useMemo(() => {
     return visibleModules.reduce((sum, m) => sum + m.records.length, 0);
   }, [visibleModules]);
+
+  // ── Bundle-grouped structure ────────────────────────────────────────────
+  // Reads bundle definitions + module→bundle map from localStorage,
+  // uses allModules (from fetchModules) to bridge moduleName→moduleId→bundleId,
+  // and groups visibleModules by bundle. Empty bundles are excluded.
+  const bundleGroups = React.useMemo(() => {
+    // 1. Read bundle definitions from localStorage
+    const savedBundles = JSON.parse(localStorage.getItem("edunexus_bundles") || "[]");
+    // 2. Read module→bundle mapping (moduleId → bundleId)
+    const moduleBundleMap = JSON.parse(localStorage.getItem("edunexus_module_bundle_map") || "{}");
+
+    // 3. Build moduleName → moduleId lookup from fetched modules
+    const nameToModuleId = {};
+    allModules.forEach(m => {
+      if (m.moduleId && m.name) {
+        nameToModuleId[m.name] = m.moduleId;
+      }
+    });
+
+    // 4. Group visibleModules by bundleId
+    const grouped = {};   // bundleId → [visibleModule, ...]
+    const ungrouped = []; // modules not in any bundle
+
+    visibleModules.forEach(vm => {
+      const moduleId = nameToModuleId[vm.sectionName];
+      const bundleId = moduleId ? moduleBundleMap[moduleId] : null;
+      if (bundleId) {
+        if (!grouped[bundleId]) grouped[bundleId] = [];
+        grouped[bundleId].push(vm);
+      } else {
+        ungrouped.push(vm);
+      }
+    });
+
+    // 5. Build ordered result — only bundles that contain saved data
+    const result = [];
+    savedBundles.forEach(bundle => {
+      const items = grouped[bundle.id];
+      if (items && items.length > 0) {
+        result.push({ bundle, modules: items });
+      }
+    });
+
+    // 6. Append ungrouped modules as "Other Modules" if any exist
+    if (ungrouped.length > 0) {
+      result.push({
+        bundle: {
+          id: "__ungrouped__",
+          name: "Other Modules",
+          icon: "📋",
+          subtitle: "Modules not in a collection",
+          accentGrad: "linear-gradient(135deg, #94a3b8, #64748b)",
+          accentColor: "#94a3b8",
+        },
+        modules: ungrouped,
+      });
+    }
+
+    return result;
+  }, [visibleModules, allModules]);
+
+  // ── Auto-expand all bundles that have data ──────────────────────────────
+  React.useEffect(() => {
+    if (bundleGroups.length > 0 && expandedBundles.size === 0) {
+      setExpandedBundles(new Set(bundleGroups.map(bg => bg.bundle.id)));
+    }
+  }, [bundleGroups, expandedBundles.size]);
+
+  const toggleBundle = React.useCallback((bundleId) => {
+    setExpandedBundles(prev => {
+      const next = new Set(prev);
+      if (next.has(bundleId)) next.delete(bundleId);
+      else next.add(bundleId);
+      return next;
+    });
+  }, []);
 
   const getHeaders = React.useCallback((sectionName) => {
     const records = recordsByModule[sectionName] || [];
@@ -466,39 +556,63 @@ function ExcelManager({ storedData, onRefresh, showToast }) {
         </button>
       </PageHeader>
 
-      {/* Module Cards Grid */}
-      <div className="module-grid">
-        {visibleModules.length === 0 && (
-          <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-secondary)", gridColumn: "1 / -1", background: "var(--bg-secondary)", borderRadius: "var(--radius-lg)", border: "1px dashed var(--surface-border)" }}>
-            <div style={{ fontSize: "2rem", marginBottom: "1rem" }}>📭</div>
-            <h3 style={{ marginBottom: "0.5rem" }}>No Data Yet</h3>
-            <p>You haven't submitted any records. Use "Add New Module" to fill and save data first.</p>
-          </div>
-        )}
-        {visibleModules.map(({ activity, records, sectionName }) => {
-          const count = records.length;
-          const fieldCount = activity.fields ? activity.fields.length : getHeaders(sectionName).length;
+      {/* Module Cards — Bundle-Grouped View */}
+      {visibleModules.length === 0 && (
+        <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-secondary)", background: "var(--bg-secondary)", borderRadius: "var(--radius-lg)", border: "1px dashed var(--surface-border)" }}>
+          <div style={{ fontSize: "2rem", marginBottom: "1rem" }}>📭</div>
+          <h3 style={{ marginBottom: "0.5rem" }}>No Data Yet</h3>
+          <p>You haven't submitted any records. Use "Add New Module" to fill and save data first.</p>
+        </div>
+      )}
 
-          return (
-            <div
-              key={activity.id}
-              className="module-card"
-              onClick={() => setExpandedModule(sectionName)}
-              style={{ cursor: "pointer" }}
-            >
-              <div className="module-card-icon">{activity.icon}</div>
-              <div className="module-card-body">
-                <div className="module-card-title">{activity.title}</div>
-                <div className="module-card-meta">
-                  {count} record{count !== 1 ? "s" : ""} · {fieldCount} fields
+      {bundleGroups.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          {bundleGroups.map((group) => {
+            const { bundle, modules: bundleModules } = group;
+            const isExpanded = expandedBundles.has(bundle.id);
+
+            return (
+              <BundleCard
+                key={bundle.id}
+                icon={bundle.icon}
+                title={bundle.name}
+                subtitle={bundle.subtitle || (bundle.isDefault ? "Default Modules" : "Custom Collection")}
+                moduleCount={bundleModules.length}
+                expanded={isExpanded}
+                onToggle={() => toggleBundle(bundle.id)}
+                accentGrad={bundle.accentGrad || "linear-gradient(135deg, #6366f1, #8b5cf6)"}
+                accentColor={bundle.accentColor || "#6366f1"}
+              >
+                <div className="module-grid">
+                  {bundleModules.map(({ activity, records, sectionName }) => {
+                    const count = records.length;
+                    const fieldCount = activity.fields ? activity.fields.length : getHeaders(sectionName).length;
+
+                    return (
+                      <div
+                        key={activity.id}
+                        className="module-card"
+                        onClick={() => setExpandedModule(sectionName)}
+                        style={{ cursor: "pointer" }}
+                      >
+                        <div className="module-card-icon">{activity.icon}</div>
+                        <div className="module-card-body">
+                          <div className="module-card-title">{activity.title}</div>
+                          <div className="module-card-meta">
+                            {count} record{count !== 1 ? "s" : ""} · {fieldCount} fields
+                          </div>
+                        </div>
+                        {count > 0 && <div className="module-card-badge">{count}</div>}
+                        <div className="module-card-arrow">—</div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-              {count > 0 && <div className="module-card-badge">{count}</div>}
-              <div className="module-card-arrow">—</div>
-            </div>
-          );
-        })}
-      </div>
+              </BundleCard>
+            );
+          })}
+        </div>
+      )}
 
       {/* ── Export Format Picker Modal ───────────────────────────────────── */}
       {showExportPicker && (
