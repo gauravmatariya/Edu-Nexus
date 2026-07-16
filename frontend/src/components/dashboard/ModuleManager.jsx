@@ -122,7 +122,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   
   // ── New Bundle State ──
   const [activeBundleId, setActiveBundleId] = useState(null); // null = bundle list view
-  const { bundles, moduleBundleMap, createBundle, deleteBundle, assignModuleToBundle, getModulesForBundle } = useBundleRegistry(modules);
+  const { bundles, createBundle, assignModuleToBundle, getModulesForBundle } = useBundleRegistry(modules);
 
   const role = localStorage.getItem("auth_role");
   const isStudent = role === "student";
@@ -261,8 +261,6 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   };
 
   const filledCount = Object.keys(filledModules).length;
-  const defaultModules = modules.filter(m => m.isDefault);
-  const customModules  = modules.filter(m => !m.isDefault);
 
   // ── Active Module Form ──
   if (activeModule) {
