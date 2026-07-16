@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
 import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment } from "../../services/api";
-import BundleCard from "../common/BundleCard";
+import { autoSelectIcon } from "../../utils/iconService";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
@@ -13,8 +13,7 @@ function SettingsIcon(){ return <svg width="14" height="14" viewBox="0 0 24 24" 
 function SendIcon()    { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>; }
 function PaperSendIcon(){ return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>; }
 
-// ── ICONS palette for selection ──
-const ICONS = ["📋","📊","📈","🔬","🏗️","📝","🎯","⚡","🔧","💡","📐","🧪","🎨","🌐","📡","🔒","📦","🛠️","💼","📑","🗂️"];
+
 
 // ── Role badges ──
 const ROLE_LABELS = { faculty: "Faculty", student: "Student" };
@@ -790,7 +789,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
 function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
   const isEdit = mode === "edit";
   const [name, setName] = useState(isEdit ? module.name : "");
-  const [icon, setIcon] = useState(isEdit ? module.icon : "📋");
+  const icon = autoSelectIcon(name);
   const [roleAccess, setRoleAccess] = useState(
     isEdit && module.role_access ? [...module.role_access] : ["faculty", "student"]
   );
@@ -847,15 +846,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
               <label>Module Name <span style={{color:"var(--error)"}}>*</span></label>
               <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Industry Visit Report" required />
             </div>
-            <div className="input-field" style={{gridColumn:"1/-1"}}>
-              <label>Icon</label>
-              <div className="mm-icon-grid">
-                {ICONS.map(ic => (
-                  <button key={ic} type="button" onClick={() => setIcon(ic)}
-                    className={`mm-icon-btn ${icon === ic ? "mm-icon-active" : ""}`}>{ic}</button>
-                ))}
-              </div>
-            </div>
+
             <div className="input-field" style={{gridColumn:"1/-1"}}>
               <label>Year</label>
               <input type="number" min="1900" max="2100" value={year} onChange={e => setYear(e.target.value)} required />
@@ -1412,7 +1403,7 @@ const BUNDLE_PALETTES = [
 function CreateBundleModal({ onClose, onSubmit }) {
   const [name, setName] = useState("");
   const [subtitle, setSubtitle] = useState("");
-  const [icon, setIcon] = useState("🗂️");
+  const icon = autoSelectIcon(name);
   const [palette, setPalette] = useState(BUNDLE_PALETTES[0]);
 
   const handleKeyDown = (e) => { if (e.key === "Escape") onClose(); };
@@ -1457,21 +1448,7 @@ function CreateBundleModal({ onClose, onSubmit }) {
               />
             </div>
 
-            <div className="cbm-field">
-              <label className="cbm-label">Icon</label>
-              <div className="cbm-icon-grid">
-                {ICONS.map(i => (
-                  <button
-                    key={i}
-                    type="button"
-                    className={`cbm-icon-btn ${icon === i ? "cbm-icon-btn-active" : ""}`}
-                    onClick={() => setIcon(i)}
-                  >
-                    {i}
-                  </button>
-                ))}
-              </div>
-            </div>
+
 
             <div className="cbm-field">
               <label className="cbm-label">Accent Color</label>
