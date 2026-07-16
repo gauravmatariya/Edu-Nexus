@@ -119,6 +119,12 @@ export const fetchUsers = (page = 1, limit = 50) =>
 export const fetchFaculty = () =>
   backendApi.get("/api/users/faculty").then((r) => r.data);
 
+export const fetchFacultyDepartments = () =>
+  backendApi.get("/api/users/faculty/departments").then((r) => r.data);
+
+export const fetchFacultyByDepartment = (department) =>
+  backendApi.get("/api/users/faculty", { params: { department } }).then((r) => r.data);
+
 export const fetchStudents = (status) =>
   backendApi.get("/api/users/students", { params: { status } }).then((r) => r.data);
 
@@ -251,8 +257,11 @@ export const sendModule = (moduleId, targetRoles) =>
 // batchName: admin-chosen name e.g. "Annual Academic Data 2026"
 // moduleIds: array of moduleId strings
 // targetRoles: ["faculty"] / ["student"] / ["faculty","student"]
-export const sendModuleBatch = (batchName, moduleIds, targetRoles) =>
-  backendApi.post("/api/modules/send-batch", { batchName, moduleIds, targetRoles }).then((r) => r.data);
+// facultyTarget: "all" | "custom"
+// targetDepartments: string[] (optional, for custom faculty sends by dept)
+// targetUserIds: string[] (optional, specific userIds for custom sends)
+export const sendModuleBatch = (batchName, moduleIds, targetRoles, facultyTarget = "all", targetDepartments = [], targetUserIds = []) =>
+  backendApi.post("/api/modules/send-batch", { batchName, moduleIds, targetRoles, facultyTarget, targetDepartments, targetUserIds }).then((r) => r.data);
 
 // ── Assigned Modules (Faculty/Student view) ──────────────────────────────
 export const fetchAssignedModules = () =>

@@ -19,7 +19,7 @@ function UserManagement({ currentUser }) {
   // Create user modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newUserData,     setNewUserData]     = useState({
-    fullName: "", username: "", email: "", mobile: "", password: "", role: "student",
+    fullName: "", username: "", email: "", mobile: "", password: "", role: "student", department: "",
   });
   const [submitting, setSubmitting] = useState(false);
 
@@ -70,7 +70,7 @@ function UserManagement({ currentUser }) {
       await createUser(newUserData);
       setShowCreateModal(false);
       setNewUserData({
-        fullName: "", username: "", email: "", mobile: "", password: "", role: "student",
+        fullName: "", username: "", email: "", mobile: "", password: "", role: "student", department: "",
       });
       loadUsers();
     } catch (err) {
@@ -192,6 +192,7 @@ function UserManagement({ currentUser }) {
             <tr>
               <th>User</th>
               <th>Role</th>
+              {(queryRole === "faculty" || path === "/faculty") && <th>Department</th>}
               <th>Email</th>
               <th style={{ textAlign: "right" }}>Actions</th>
             </tr>
@@ -224,6 +225,13 @@ function UserManagement({ currentUser }) {
                   )}
                 </td>
                 <td className="um-email">{u.email}</td>
+                  {(queryRole === "faculty" || path === "/faculty") && (
+                    <td>
+                      <span style={{ fontSize: "0.82rem", color: u.department ? "var(--text-primary)" : "var(--text-muted)", background: u.department ? "rgba(99,102,241,0.1)" : "transparent", padding: u.department ? "2px 8px" : "0", borderRadius: "12px", border: u.department ? "1px solid rgba(99,102,241,0.25)" : "none" }}>
+                        {u.department || "—"}
+                      </span>
+                    </td>
+                  )}
                 <td>
                   <div className="um-actions">
                     {u.role !== "super_admin" && (
@@ -316,6 +324,24 @@ function UserManagement({ currentUser }) {
                 <option value="student">Student</option>
               </select>
             </div>
+
+            {/* Department — required for faculty */}
+            {newUserData.role === "faculty" && (
+              <div className="input-field" style={{ gridColumn: "1 / -1" }}>
+                <label>Department <span style={{ color: "var(--error)" }}>*</span></label>
+                <select
+                  required
+                  className="modal-input"
+                  value={newUserData.department}
+                  onChange={(e) => setField("department", e.target.value)}
+                >
+                  <option value="">Select Department</option>
+                  <option value="CE">CE – Computer Engineering</option>
+                  <option value="IT">IT – Information Technology</option>
+                  <option value="Civil">Civil – Civil Engineering</option>
+                </select>
+              </div>
+            )}
 
             <div className="modal-actions" style={{ gridColumn: "1 / -1", marginTop: "1rem" }}>
               <button

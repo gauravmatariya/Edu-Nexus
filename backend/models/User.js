@@ -69,6 +69,13 @@ const userSchema = new mongoose.Schema(
       default: ""
     },
 
+    // ── Department (mandatory for faculty, ignored for other roles) ───────
+    department: {
+      type:    String,
+      trim:    true,
+      default: ""
+    },
+
     // ── Internal ─────────────────────────────────────────────────────
     userId: {
       type:    String,
@@ -102,6 +109,7 @@ const User = mongoose.model("User", userSchema);
 // These additional indexes accelerate the most frequent lookup patterns.
 userSchema.index({ userId: 1 });
 userSchema.index({ role: 1, instituteName: 1 });
+userSchema.index({ role: 1, instituteName: 1, department: 1 });
 
 /**
  * seedDefaultUsers — called on every server start.

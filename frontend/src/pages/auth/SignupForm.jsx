@@ -11,7 +11,8 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
     enrollment_no: "",
     password: "",
     role: "student",
-    instituteName: ""
+    instituteName: "",
+    department: ""
   });
 
   const [showPassword, setShowPassword] = useState(false);
@@ -49,7 +50,7 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
         setSuccessMsg("Account created! Redirecting to login…");
         setFormData({
           name: "", username: "", email: "", mobile: "",
-          dob: "", enrollment_no: "", password: "", role: "student", instituteName: ""
+          dob: "", enrollment_no: "", password: "", role: "student", instituteName: "", department: ""
         });
         setTimeout(() => {
           if (onSwitchToLogin) onSwitchToLogin();
@@ -246,6 +247,29 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
           </button>
         </div>
       </div>
+
+      {/* ── Department (faculty only) ── */}
+      {formData.role === "faculty" && (
+        <div className="login-field full-width">
+          <label>DEPARTMENT <span style={{ color: "var(--error)" }}>*</span></label>
+          <div className="login-input-wrap">
+            <select
+              id="signup-department"
+              name="department"
+              value={formData.department}
+              onChange={handleChange}
+              disabled={isLoading}
+              required
+              style={{ width: "100%", padding: "10px", borderRadius: "var(--radius-md)", border: "1px solid var(--surface-border)", background: "var(--bg-secondary)", color: "var(--text-primary)" }}
+            >
+              <option value="">Select Department</option>
+              <option value="CE">CE – Computer Engineering</option>
+              <option value="IT">IT – Information Technology</option>
+              <option value="Civil">Civil – Civil Engineering</option>
+            </select>
+          </div>
+        </div>
+      )}
 
       {/* ── Submit ── */}
       <button

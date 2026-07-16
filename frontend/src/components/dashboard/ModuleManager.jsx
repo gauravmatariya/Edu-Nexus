@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from "react";
+﻿import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
-import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch } from "../../services/api";
+import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment } from "../../services/api";
 
-// ── Icons ──
+// â”€â”€ Icons â”€â”€
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
 function CheckIcon() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>; }
 function TrashIcon() { return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>; }
@@ -12,10 +12,10 @@ function SettingsIcon(){ return <svg width="14" height="14" viewBox="0 0 24 24" 
 function SendIcon()    { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>; }
 function PaperSendIcon(){ return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>; }
 
-// ── ICONS palette for selection ──
-const ICONS = ["📋","📊","📈","🔬","🏗️","📝","🎯","⚡","🔧","💡","📐","🧪","🎨","🌐","📡","🔒","📦","🛠️","💼","📑","🗂️"];
+// â”€â”€ ICONS palette for selection â”€â”€
+const ICONS = ["ðŸ“‹","ðŸ“Š","ðŸ“ˆ","ðŸ”¬","ðŸ—ï¸","ðŸ“","ðŸŽ¯","âš¡","ðŸ”§","ðŸ’¡","ðŸ“","ðŸ§ª","ðŸŽ¨","ðŸŒ","ðŸ“¡","ðŸ”’","ðŸ“¦","ðŸ› ï¸","ðŸ’¼","ðŸ“‘","ðŸ—‚ï¸"];
 
-// ── Role badges ──
+// â”€â”€ Role badges â”€â”€
 const ROLE_LABELS = { faculty: "Faculty", student: "Student" };
 const ROLE_COLORS = { faculty: "#6366f1", student: "#10b981" };
 
@@ -47,12 +47,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
   useEffect(() => { loadModules(); }, [loadModules]);
 
-  // ── Form handling ──
+  // â”€â”€ Form handling â”€â”€
   const handleFormSave = async (moduleData, formValues) => {
     try {
       const userId = localStorage.getItem("auth_userId");
       await saveUserData(userId, moduleData.name, formValues);
-      showToast?.(`✅ ${moduleData.name} saved successfully`);
+      showToast?.(`âœ… ${moduleData.name} saved successfully`);
       // Tell ExcelManager (Data Manager) to reload its records
       window.dispatchEvent(new Event("records_changed"));
       onRefresh?.();
@@ -69,7 +69,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     setFilledModules(prev => { const n = { ...prev }; delete n[moduleId]; return n; });
   };
 
-  // ── Final Submission ──
+  // â”€â”€ Final Submission â”€â”€
   const handleFinalSubmit = async () => {
     const entries = Object.values(filledModules);
     if (entries.length === 0) { showToast?.("No module data to submit", "error"); return; }
@@ -83,7 +83,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       }));
 
       await submitBulkActivity(fileName, parsedData);
-      showToast?.(`🎉 ${entries.length} module(s) submitted as "${fileName}"`);
+      showToast?.(`ðŸŽ‰ ${entries.length} module(s) submitted as "${fileName}"`);
 
       setFilledModules({});
       setShowSummary(false);
@@ -92,49 +92,49 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     finally { setSubmitting(false); }
   };
 
-  // ── Create Module ──
+  // â”€â”€ Create Module â”€â”€
   const handleCreateModule = async (moduleData) => {
     try {
       await createModule(moduleData);
-      showToast?.("✅ Module created successfully");
+      showToast?.("âœ… Module created successfully");
       setShowCreateModal(false);
       loadModules();
     } catch (e) { showToast?.(e.response?.data?.error || "Failed to create module", "error"); }
   };
 
-  // ── Edit Module ──
+  // â”€â”€ Edit Module â”€â”€
   const handleEditModule = async (moduleData) => {
     try {
       await updateModule(editingModule._id, moduleData);
-      showToast?.("✅ Module updated successfully");
+      showToast?.("âœ… Module updated successfully");
       setEditingModule(null);
       loadModules();
     } catch (e) { showToast?.(e.response?.data?.error || "Failed to update module", "error"); }
   };
 
-  // ── Delete Module ──
+  // â”€â”€ Delete Module â”€â”€
   const handleDeleteModule = async (id) => {
     if (!window.confirm("Delete this custom module? This cannot be undone.")) return;
     try { await deleteModule(id); showToast?.("Module deleted"); loadModules(); }
     catch (e) { showToast?.(e.response?.data?.error || "Failed to delete", "error"); }
   };
 
-  // ── Send Module (bulk all → now opens batch modal with all modules pre-selected) ──
+  // â”€â”€ Send Module (bulk all â†’ now opens batch modal with all modules pre-selected) â”€â”€
   const handleSendModule = () => {
-    setBatchPreselect(null); // no pre-selection → all modules available
+    setBatchPreselect(null); // no pre-selection â†’ all modules available
     setShowSendBatchModal(true);
   };
 
-  // ── Send Specific Module (per-card → opens batch modal pre-selecting that module) ──
+  // â”€â”€ Send Specific Module (per-card â†’ opens batch modal pre-selecting that module) â”€â”€
   const handleSendSpecificModule = (mod) => {
     setBatchPreselect(mod);  // pre-select this module
     setShowSendBatchModal(true);
   };
 
-  // ── Called by SendBatchModal when admin confirms ──
-  const handleBatchSend = async (batchName, selectedModuleIds, targetRoles) => {
+  // â”€â”€ Called by SendBatchModal when admin confirms â”€â”€
+  const handleBatchSend = async (batchName, selectedModuleIds, targetRoles, facultyTarget, targetDepartments, targetUserIds) => {
     try {
-      const res = await sendModuleBatch(batchName, selectedModuleIds, targetRoles);
+      const res = await sendModuleBatch(batchName, selectedModuleIds, targetRoles, facultyTarget, targetDepartments, targetUserIds);
       showToast?.(res.message || `Module "${batchName}" sent successfully`);
       setShowSendBatchModal(false);
       setBatchPreselect(null);
@@ -143,7 +143,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     }
   };
 
-  // ── Reset Modules ──
+  // â”€â”€ Reset Modules â”€â”€
   const handleResetModules = async () => {
     if (!window.confirm("Are you sure you want to reset assigned modules? This will remove all associated records for your scope.")) return;
     try {
@@ -154,11 +154,11 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     }
   };
 
-  // ── Update Role Access (Super Admin) ──
+  // â”€â”€ Update Role Access (Super Admin) â”€â”€
   const handleRoleAccessUpdate = async (moduleId, newRoleAccess) => {
     try {
       await updateModuleRoleAccess(moduleId, newRoleAccess);
-      showToast?.("✅ Role access updated");
+      showToast?.("âœ… Role access updated");
       setRoleAccessEditing(null);
       loadModules();
     } catch (e) { showToast?.(e.response?.data?.error || "Failed to update role access", "error"); }
@@ -168,12 +168,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const defaultModules = modules.filter(m => m.isDefault);
   const customModules  = modules.filter(m => !m.isDefault);
 
-  // ── Active Module Form ──
+  // â”€â”€ Active Module Form â”€â”€
   if (activeModule) {
     return (
       <div className="dashboard-view animate-fade-in">
         <div className="form-header-bar">
-          <button className="btn icon-btn" onClick={() => setActiveModule(null)}>← Back to Modules</button>
+          <button className="btn icon-btn" onClick={() => setActiveModule(null)}>â† Back to Modules</button>
           <h2>{activeModule.icon} {activeModule.name}</h2>
           <span className="module-record-badge">{activeModule.fields.length} fields</span>
         </div>
@@ -185,13 +185,13 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     );
   }
 
-  // ── Summary View ──
+  // â”€â”€ Summary View â”€â”€
   if (showSummary) {
     return (
       <div className="dashboard-view animate-fade-in">
         <div className="form-header-bar">
-          <button className="btn icon-btn" onClick={() => setShowSummary(false)}>← Back</button>
-          <h2>📦 Submission Summary</h2>
+          <button className="btn icon-btn" onClick={() => setShowSummary(false)}>â† Back</button>
+          <h2>ðŸ“¦ Submission Summary</h2>
           <div style={{width:44}}/>
         </div>
         <div className="glass-form" style={{padding:"24px"}}>
@@ -204,16 +204,16 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                 <span style={{fontSize:"1.4rem"}}>{entry.module.icon}</span>
                 <div>
                   <div style={{fontWeight:700,color:"var(--text-primary)"}}>{entry.module.name}</div>
-                  <div style={{fontSize:"0.75rem",color:"var(--text-muted)"}}>{entry.module.fields.length} fields • Saved {new Date(entry.savedAt).toLocaleTimeString()}</div>
+                  <div style={{fontSize:"0.75rem",color:"var(--text-muted)"}}>{entry.module.fields.length} fields â€¢ Saved {new Date(entry.savedAt).toLocaleTimeString()}</div>
                 </div>
               </div>
               <button className="btn icon-btn" style={{color:"var(--error)"}} onClick={() => removeFilledModule(id)}><TrashIcon/></button>
             </div>
           ))}
           <div style={{display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"24px",paddingTop:"16px",borderTop:"1px solid var(--surface-border)"}}>
-            <button className="btn icon-btn" onClick={() => setShowSummary(false)}>← Add More</button>
+            <button className="btn icon-btn" onClick={() => setShowSummary(false)}>â† Add More</button>
             <button className="btn primary-btn small-btn" onClick={handleFinalSubmit} disabled={submitting}>
-              {submitting ? <><span className="spinner" style={{width:16,height:16}}/> Generating...</> : "🚀 Generate Final Data"}
+              {submitting ? <><span className="spinner" style={{width:16,height:16}}/> Generating...</> : "ðŸš€ Generate Final Data"}
             </button>
           </div>
         </div>
@@ -221,7 +221,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     );
   }
 
-  // ── Module Grid ──
+  // â”€â”€ Module Grid â”€â”€
   if (loading) return <div className="dashboard-loading"><span className="spinner"/><p>Loading Modules...</p></div>;
 
   return (
@@ -230,7 +230,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       <div className="mm-toolbar">
         <div>
           <h2 style={{fontSize:"1.4rem",fontWeight:800,color:"var(--text-primary)"}}>
-            {isStudent ? "📚 My Academic Modules" : "📝 Add New Module"}
+            {isStudent ? "ðŸ“š My Academic Modules" : "ðŸ“ Add New Module"}
           </h2>
           <p style={{color:"var(--text-secondary)",fontSize:"0.88rem",marginTop:"2px"}}>
             {isStudent
@@ -241,7 +241,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
         <div style={{display:"flex",gap:"10px",alignItems:"center"}}>
           {filledCount > 0 && (
             <button className="btn primary-btn small-btn" onClick={() => setShowSummary(true)}>
-              📦 Review &amp; Submit ({filledCount})
+              ðŸ“¦ Review &amp; Submit ({filledCount})
             </button>
           )}
 
@@ -255,7 +255,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           </button>
           {!isStudent && onNavigate && (
             <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#8b5cf6,#6d28d9)"}} onClick={() => onNavigate("aiExcelManager")}>
-              🧠 AI Data Manager
+              ðŸ§  AI Data Manager
             </button>
           )}
         </div>
@@ -264,11 +264,11 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       {/* Filled Modules Banner */}
       {filledCount > 0 && (
         <div className="mm-filled-banner">
-          <CheckIcon/> <strong>{filledCount}</strong> module(s) filled — click "Review &amp; Submit" to generate your combined data file.
+          <CheckIcon/> <strong>{filledCount}</strong> module(s) filled â€” click "Review &amp; Submit" to generate your combined data file.
         </div>
       )}
 
-      {/* ── Default Modules Section ── */}
+      {/* â”€â”€ Default Modules Section â”€â”€ */}
       <div className="mm-section-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <span className="mm-section-dot default"></span>
@@ -304,13 +304,13 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                 <div className="mm-card-title">{mod.name}</div>
                 <div className="mm-card-meta">{mod.fields.length} fields</div>
               </div>
-              <div className="mm-card-arrow">→</div>
+              <div className="mm-card-arrow">â†’</div>
             </div>
           );
         })}
       </div>
 
-      {/* ── Custom Modules Section ── */}
+      {/* â”€â”€ Custom Modules Section â”€â”€ */}
       <>
         <div className="mm-section-label" style={{marginTop:"28px"}}>
           <span className="mm-section-dot custom"></span>
@@ -347,7 +347,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                     <div className="mm-card-title">{mod.name}</div>
                     <div className="mm-card-meta">{mod.fields.length} fields <span className="mm-card-custom-tag">Custom</span></div>
                   </div>
-                  <div className="mm-card-arrow">→</div>
+                  <div className="mm-card-arrow">â†’</div>
                 </div>
               );
             })}
@@ -385,7 +385,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
         />
       )}
 
-      {/* Send Batch Modal — triggered by both the bulk "Send Modules" button and per-card send icon */}
+      {/* Send Batch Modal â€” triggered by both the bulk "Send Modules" button and per-card send icon */}
       {showSendBatchModal && (
         <SendBatchModal
           modules={modules}
@@ -399,9 +399,9 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Dynamic Form — renders fields based on module definition
-// ═══════════════════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// Dynamic Form â€” renders fields based on module definition
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 export function DynamicForm({ module, onSave, onCancel, onClear }) {
   const [fields, setFields] = useState(() => [...(module.fields || [])]);
   const [values, setValues] = useState(() => {
@@ -471,7 +471,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
         setValues(emptyValues);
         // Notify Data Manager to remove this module's card immediately
         window.dispatchEvent(new CustomEvent("records_changed", { detail: { cleared: module.name } }));
-        console.log(`✅ Module '${module.name}' data cleared — Data Manager notified.`);
+        console.log(`âœ… Module '${module.name}' data cleared â€” Data Manager notified.`);
         // Also notify parent to remove this module from filledModules tracking
         onClear?.();
         // Navigate back to the module list (don't leave user on empty form)
@@ -539,7 +539,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
       {showFieldBuilder && (
         <div style={{marginBottom: "20px", padding: "16px", background: "var(--bg-secondary)", border: "1px dashed var(--surface-border)", borderRadius: "var(--radius-md)", animation: "slideUp 0.2s ease"}}>
           <h4 style={{marginBottom: "12px", fontSize: "0.95rem", color: "var(--primary-hover)"}}>
-            {editingFieldIndex !== null ? "✏️ Edit Field" : "✨ Add New Field"}
+            {editingFieldIndex !== null ? "âœï¸ Edit Field" : "âœ¨ Add New Field"}
           </h4>
           <div className="input-grid">
             <div className="input-field">
@@ -586,8 +586,8 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
             <label style={{display: "flex", justifyContent: "space-between", alignItems: "center"}}>
               <span>{field.label} {field.required && <span style={{color:"var(--error)"}}>*</span>}</span>
                 <div style={{display: "flex", gap: "6px", opacity: 0.8}}>
-                  <button type="button" onClick={() => openEditBuilder(i, field)} title="Edit Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>✏️</button>
-                  <button type="button" onClick={() => deleteField(i)} title="Delete Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>❌</button>
+                  <button type="button" onClick={() => openEditBuilder(i, field)} title="Edit Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>âœï¸</button>
+                  <button type="button" onClick={() => deleteField(i)} title="Delete Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>âŒ</button>
                 </div>
             </label>
             {field.type === "textarea" ? (
@@ -628,24 +628,24 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
       </div>
       <div className="module-form-actions">
         <div style={{ display: "flex", gap: "10px" }}>
-          <button type="button" className="btn small-btn cancel-btn" onClick={onCancel}>← Back</button>
+          <button type="button" className="btn small-btn cancel-btn" onClick={onCancel}>â† Back</button>
           <button type="button" className="btn small-btn" onClick={handleReset} style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}>Clear Data</button>
         </div>
           <button type="submit" className="btn primary-btn module-submit-btn">
-            💾 Save Module Data
+            ðŸ’¾ Save Module Data
           </button>
       </div>
     </form>
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Module Form Modal — shared for Create & Edit
-// ═══════════════════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// Module Form Modal â€” shared for Create & Edit
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
   const isEdit = mode === "edit";
   const [name, setName] = useState(isEdit ? module.name : "");
-  const [icon, setIcon] = useState(isEdit ? module.icon : "📋");
+  const [icon, setIcon] = useState(isEdit ? module.icon : "ðŸ“‹");
   const [roleAccess, setRoleAccess] = useState(
     isEdit && module.role_access ? [...module.role_access] : ["faculty", "student"]
   );
@@ -694,7 +694,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
   return (
     <div className="modal-overlay animate-fade-in" onClick={onClose}>
       <div className="modal-box glass-form mm-modal-scale" onClick={e => e.stopPropagation()} style={{ maxWidth: 600, maxHeight: "85vh", overflowY: "auto" }}>
-        <h3 style={{marginBottom:"16px"}}>{isEdit ? "🛠️ Customize Module" : "✨ Create New Module"}</h3>
+        <h3 style={{marginBottom:"16px"}}>{isEdit ? "ðŸ› ï¸ Customize Module" : "âœ¨ Create New Module"}</h3>
         <form onSubmit={handleSubmit}>
           {/* Module Name */}
           <div className="input-grid" style={{marginBottom:"20px"}}>
@@ -794,9 +794,9 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Role Access Modal — lets super_admin toggle role_access on any module
-// ═══════════════════════════════════════════════════════════════════════════
+// â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• 
+// Role Access Modal â€” lets super_admin toggle role_access on any module
+// â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• 
 function RoleAccessModal({ module, onClose, onSave }) {
   const [access, setAccess] = useState([...(module.role_access || ["faculty", "student"])]);
   const toggle = (r) => setAccess(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
@@ -804,7 +804,7 @@ function RoleAccessModal({ module, onClose, onSave }) {
   return (
     <div className="modal-overlay animate-fade-in" onClick={onClose}>
       <div className="modal-box glass-form mm-modal-scale" onClick={e => e.stopPropagation()} style={{maxWidth:400}}>
-        <h3 style={{marginBottom:"4px"}}>🛡️ Role Access</h3>
+        <h3 style={{marginBottom:"4px"}}>ðŸ›¡ï¸ Role Access</h3>
         <p style={{color:"var(--text-muted)",fontSize:"0.85rem",marginBottom:"20px"}}>{module.icon} {module.name}</p>
         <div style={{display:"flex",flexDirection:"column",gap:"10px",marginBottom:"20px"}}>
           {["faculty", "student"].map(r => (
@@ -835,55 +835,114 @@ function RoleAccessModal({ module, onClose, onSave }) {
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Send Batch Modal — admin names the module bundle, picks forms & roles,
-// then sends ONE notification per user (not one per form).
-// ═══════════════════════════════════════════════════════════════════════════
 function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast }) {
-  const [batchName,     setBatchName]     = useState("");
-  const [selectedIds,   setSelectedIds]   = useState(() =>
+  // â”€â”€ Module / batch state â”€â”€
+  const [batchName,      setBatchName]      = useState("");
+  const [selectedIds,    setSelectedIds]    = useState(() =>
     preselectedModule ? [preselectedModule.moduleId] : modules.map(m => m.moduleId)
   );
-  const [selectedRoles, setSelectedRoles] = useState(["faculty"]);
-  const [sending,       setSending]       = useState(false);
 
+  // â”€â”€ Recipient type â”€â”€  "faculty" | "student"
+  const [recipientType,  setRecipientType]  = useState("faculty");
+
+  // â”€â”€ Faculty distribution â”€â”€  "all" | "custom"
+  const [facultyTarget,  setFacultyTarget]  = useState("all");
+
+  // â”€â”€ Custom faculty state â”€â”€
+  const [departments,       setDepartments]       = useState([]);   // available dept list from API
+  const [loadingDepts,      setLoadingDepts]       = useState(false);
+  const [activeDept,        setActiveDept]         = useState(null); // currently expanded dept
+  const [facultyByDept,     setFacultyByDept]      = useState({});  // { CE: [...users] }
+  const [loadingFaculty,    setLoadingFaculty]     = useState({});  // { CE: true/false }
+  const [selectedFacultyIds, setSelectedFacultyIds] = useState([]);  // chosen user IDs
+
+  const [sending, setSending] = useState(false);
+
+  // â”€â”€ Toggle helpers â”€â”€
   const toggleModule = (id) =>
     setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
-  const toggleRole = (r) =>
-    setSelectedRoles(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
+  const toggleFacultyUser = (userId) =>
+    setSelectedFacultyIds(prev => prev.includes(userId) ? prev.filter(x => x !== userId) : [...prev, userId]);
 
+  // â”€â”€ Load departments when Custom is first chosen â”€â”€
+  useEffect(() => {
+    if (facultyTarget !== "custom" || departments.length > 0) return;
+    setLoadingDepts(true);
+    fetchFacultyDepartments()
+      .then(res => setDepartments(res.data || []))
+      .catch(() => showToast?.("Failed to load departments", "error"))
+      .finally(() => setLoadingDepts(false));
+  }, [facultyTarget, departments.length, showToast]);
+
+  // â”€â”€ Load faculty for a department on demand â”€â”€
+  const loadDeptFaculty = async (dept) => {
+    if (facultyByDept[dept]) {
+      // Already loaded â€” just toggle expand
+      setActiveDept(prev => prev === dept ? null : dept);
+      return;
+    }
+    setLoadingFaculty(prev => ({ ...prev, [dept]: true }));
+    setActiveDept(dept);
+    try {
+      const res = await fetchFacultyByDepartment(dept);
+      setFacultyByDept(prev => ({ ...prev, [dept]: res.data || [] }));
+    } catch {
+      showToast?.(`Failed to load ${dept} faculty`, "error");
+    } finally {
+      setLoadingFaculty(prev => ({ ...prev, [dept]: false }));
+    }
+  };
+
+  // â”€â”€ Select / deselect all in a department â”€â”€
+  const toggleDeptAll = (dept) => {
+    const members = facultyByDept[dept] || [];
+    const ids = members.map(u => u.userId).filter(Boolean);
+    const allSelected = ids.every(id => selectedFacultyIds.includes(id));
+    if (allSelected) {
+      setSelectedFacultyIds(prev => prev.filter(id => !ids.includes(id)));
+    } else {
+      setSelectedFacultyIds(prev => [...new Set([...prev, ...ids])]);
+    }
+  };
+
+  // â”€â”€ Send â”€â”€
   const handleSend = async () => {
     if (!batchName.trim()) { showToast?.("Please enter a Module Name", "error"); return; }
     if (selectedIds.length === 0) { showToast?.("Select at least one form", "error"); return; }
-    if (selectedRoles.length === 0) { showToast?.("Select at least one role", "error"); return; }
+
+    if (recipientType === "faculty" && facultyTarget === "custom" && selectedFacultyIds.length === 0) {
+      showToast?.("Please select at least one faculty member", "error"); return;
+    }
+
     setSending(true);
     try {
-      await onSend(batchName.trim(), selectedIds, selectedRoles);
+      const targetRoles   = [recipientType];
+      const fTarget       = recipientType === "faculty" ? facultyTarget : "all";
+      const targetUserIds = (recipientType === "faculty" && facultyTarget === "custom") ? selectedFacultyIds : [];
+      await onSend(batchName.trim(), selectedIds, targetRoles, fTarget, [], targetUserIds);
     } finally {
       setSending(false);
     }
   };
 
-  const ROLE_CFG = [
-    { key: "faculty", label: "Faculty",  desc: "All faculty members in your institute",  color: "#6366f1" },
-    { key: "student", label: "Student",  desc: "All students in your institute",          color: "#10b981" },
-  ];
+  // â”€â”€ Computed counts â”€â”€
+  const customRecipientCount = selectedFacultyIds.length;
 
   return (
     <div className="modal-overlay animate-fade-in" onClick={onClose}>
       <div
         className="modal-box glass-form mm-modal-scale"
         onClick={e => e.stopPropagation()}
-        style={{ maxWidth: 520, maxHeight: "90vh", overflowY: "auto" }}
+        style={{ maxWidth: 560, maxHeight: "92vh", overflowY: "auto" }}
       >
-        {/* Header */}
-        <h3 style={{ marginBottom: "6px" }}>📤 Send Module</h3>
+        {/* â”€â”€ Header â”€â”€ */}
+        <h3 style={{ marginBottom: "6px" }}>ðŸ“¤ Send Module</h3>
         <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", marginBottom: "20px" }}>
-          All selected forms will be grouped under one module name. Users receive a single notification.
+          Selected forms will be grouped under one module name. Users receive a single notification.
         </p>
 
-        {/* ── Module Name ── */}
+        {/* â”€â”€ Module Name â”€â”€ */}
         <div style={{ marginBottom: "20px" }}>
           <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "6px", color: "var(--text-secondary)" }}>
             Module Name <span style={{ color: "var(--error)" }}>*</span>
@@ -906,9 +965,7 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
           <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
             {["Annual Academic Data 2026", "NBA Data Collection", "NAAC Submission 2026", "Faculty Performance Report"].map(s => (
               <button
-                key={s}
-                type="button"
-                onClick={() => setBatchName(s)}
+                key={s} type="button" onClick={() => setBatchName(s)}
                 style={{
                   padding: "3px 10px", borderRadius: "20px", fontSize: "0.75rem",
                   background: "rgba(59,130,246,0.1)", color: "#3b82f6",
@@ -919,17 +976,16 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
           </div>
         </div>
 
-        {/* ── Form Selection ── */}
+        {/* â”€â”€ Form Selection â”€â”€ */}
         <div style={{ marginBottom: "20px" }}>
           <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "8px", color: "var(--text-secondary)" }}>
             Include Forms ({selectedIds.length} of {modules.length} selected)
           </label>
           <div style={{
-            maxHeight: "200px", overflowY: "auto",
+            maxHeight: "160px", overflowY: "auto",
             border: "1px solid var(--surface-border)", borderRadius: "var(--radius-sm)",
             background: "var(--bg-primary)"
           }}>
-            {/* Select All / Clear */}
             <div style={{
               display: "flex", gap: "8px", padding: "8px 12px",
               borderBottom: "1px solid var(--surface-border)", background: "var(--bg-secondary)"
@@ -945,24 +1001,19 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
               >Clear</button>
             </div>
             {modules.map(mod => (
-              <label
-                key={mod.moduleId}
-                style={{
-                  display: "flex", alignItems: "center", gap: "10px",
-                  padding: "9px 12px",
-                  borderBottom: "1px solid var(--surface-border)",
-                  cursor: "pointer",
-                  background: selectedIds.includes(mod.moduleId) ? "rgba(59,130,246,0.06)" : "transparent",
-                  transition: "background 0.15s"
-                }}
-              >
-                <input
-                  type="checkbox"
+              <label key={mod.moduleId} style={{
+                display: "flex", alignItems: "center", gap: "10px",
+                padding: "8px 12px", borderBottom: "1px solid var(--surface-border)",
+                cursor: "pointer",
+                background: selectedIds.includes(mod.moduleId) ? "rgba(59,130,246,0.06)" : "transparent",
+                transition: "background 0.15s"
+              }}>
+                <input type="checkbox"
                   checked={selectedIds.includes(mod.moduleId)}
                   onChange={() => toggleModule(mod.moduleId)}
                   style={{ width: 15, height: 15, cursor: "pointer", accentColor: "#3b82f6" }}
                 />
-                <span style={{ fontSize: "1.1rem" }}>{mod.icon || "📋"}</span>
+                <span style={{ fontSize: "1.1rem" }}>{mod.icon || "ðŸ“‹"}</span>
                 <span style={{ flex: 1, fontSize: "0.87rem", color: "var(--text-primary)", fontWeight: selectedIds.includes(mod.moduleId) ? 600 : 400 }}>
                   {mod.name}
                 </span>
@@ -972,46 +1023,215 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
           </div>
         </div>
 
-        {/* ── Target Roles ── */}
+        {/* â”€â”€ Step 1: Recipient Type â”€â”€ */}
         <div style={{ marginBottom: "20px" }}>
-          <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "8px", color: "var(--text-secondary)" }}>
+          <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "10px", color: "var(--text-secondary)" }}>
             Send To
           </label>
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            {ROLE_CFG.map(r => (
-              <label
-                key={r.key}
-                className={`mm-role-toggle-lg ${selectedRoles.includes(r.key) ? "active" : ""}`}
-                style={selectedRoles.includes(r.key)
-                  ? { borderColor: r.color, background: r.color + "12", cursor: "pointer" }
-                  : { cursor: "pointer" }}
+          <div style={{ display: "flex", gap: "10px" }}>
+            {[
+              { key: "faculty", emoji: "ðŸ‘©â€ðŸ«", label: "Faculty",  desc: "Institute faculty members", color: "#6366f1" },
+              { key: "student", emoji: "ðŸŽ“",  label: "Student",  desc: "All students in institute",   color: "#10b981" },
+            ].map(r => (
+              <button key={r.key} type="button"
+                onClick={() => setRecipientType(r.key)}
+                style={{
+                  flex: 1, padding: "12px", borderRadius: "var(--radius-sm)",
+                  border: `2px solid ${recipientType === r.key ? r.color : "var(--surface-border)"}`,
+                  background: recipientType === r.key ? r.color + "12" : "var(--bg-primary)",
+                  cursor: "pointer", textAlign: "left",
+                  transition: "all 0.15s",
+                }}
               >
-                <input
-                  type="checkbox"
-                  checked={selectedRoles.includes(r.key)}
-                  onChange={() => toggleRole(r.key)}
-                  style={{ display: "none" }}
-                />
-                <span
-                  className="mm-role-toggle-dot-lg"
-                  style={selectedRoles.includes(r.key) ? { background: r.color } : {}}
-                />
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{r.label}</div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{r.desc}</div>
-                </div>
-              </label>
+                <div style={{ fontSize: "1.3rem", marginBottom: "4px" }}>{r.emoji}</div>
+                <div style={{ fontWeight: 700, fontSize: "0.9rem", color: recipientType === r.key ? r.color : "var(--text-primary)" }}>{r.label}</div>
+                <div style={{ fontSize: "0.74rem", color: "var(--text-muted)", marginTop: "2px" }}>{r.desc}</div>
+              </button>
             ))}
           </div>
         </div>
 
-        {/* Info box */}
+        {/* â”€â”€ Step 2: Faculty Distribution (only when Faculty selected) â”€â”€ */}
+        {recipientType === "faculty" && (
+          <div style={{ marginBottom: "20px" }}>
+            <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "10px", color: "var(--text-secondary)" }}>
+              Faculty Distribution
+            </label>
+            <div style={{ display: "flex", gap: "10px", marginBottom: "14px" }}>
+              {[
+                { key: "all",    label: "All Faculty",  desc: "Send to every faculty member in your institute" },
+                { key: "custom", label: "Custom",       desc: "Select by department or individual faculty" },
+              ].map(opt => (
+                <button key={opt.key} type="button"
+                  onClick={() => setFacultyTarget(opt.key)}
+                  style={{
+                    flex: 1, padding: "11px", borderRadius: "var(--radius-sm)",
+                    border: `2px solid ${facultyTarget === opt.key ? "#6366f1" : "var(--surface-border)"}`,
+                    background: facultyTarget === opt.key ? "rgba(99,102,241,0.1)" : "var(--bg-primary)",
+                    cursor: "pointer", textAlign: "left",
+                    transition: "all 0.15s",
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: "0.88rem", color: facultyTarget === opt.key ? "#6366f1" : "var(--text-primary)" }}>
+                    {facultyTarget === opt.key ? "âœ“ " : ""}{opt.label}
+                  </div>
+                  <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", marginTop: "3px" }}>{opt.desc}</div>
+                </button>
+              ))}
+            </div>
+
+            {/* â”€â”€ Custom Faculty Selection â”€â”€ */}
+            {facultyTarget === "custom" && (
+              <div style={{
+                border: "1px solid var(--surface-border)", borderRadius: "var(--radius-sm)",
+                overflow: "hidden", background: "var(--bg-primary)"
+              }}>
+                {/* Header */}
+                <div style={{
+                  padding: "10px 14px", background: "var(--bg-secondary)",
+                  borderBottom: "1px solid var(--surface-border)",
+                  display: "flex", justifyContent: "space-between", alignItems: "center"
+                }}>
+                  <span style={{ fontWeight: 600, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                    Select Departments &amp; Faculty
+                  </span>
+                  {customRecipientCount > 0 && (
+                    <span style={{
+                      fontSize: "0.75rem", background: "rgba(99,102,241,0.15)", color: "#6366f1",
+                      padding: "2px 8px", borderRadius: "20px", fontWeight: 700
+                    }}>
+                      {customRecipientCount} selected
+                    </span>
+                  )}
+                </div>
+
+                {/* Department list */}
+                {loadingDepts ? (
+                  <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                    <span className="spinner" style={{ width: 16, height: 16, display: "inline-block" }} /> Loading departmentsâ€¦
+                  </div>
+                ) : departments.length === 0 ? (
+                  <div style={{ padding: "16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                    No departments found. Faculty may not have a department assigned yet.
+                  </div>
+                ) : (
+                  <div style={{ maxHeight: "280px", overflowY: "auto" }}>
+                    {departments.map(dept => {
+                      const deptFaculty = facultyByDept[dept] || [];
+                      const deptIds = deptFaculty.map(u => u.userId).filter(Boolean);
+                      const selectedInDept = deptIds.filter(id => selectedFacultyIds.includes(id)).length;
+                      const isOpen = activeDept === dept;
+                      const isLoading = loadingFaculty[dept];
+
+                      return (
+                        <div key={dept} style={{ borderBottom: "1px solid var(--surface-border)" }}>
+                          {/* Department header row */}
+                          <div
+                            style={{
+                              display: "flex", alignItems: "center", gap: "10px",
+                              padding: "10px 14px", cursor: "pointer",
+                              background: isOpen ? "rgba(99,102,241,0.04)" : "transparent",
+                              transition: "background 0.15s",
+                            }}
+                            onClick={() => loadDeptFaculty(dept)}
+                          >
+                            <span style={{ fontSize: "1rem", color: "#6366f1", minWidth: 16 }}>
+                              {isOpen ? "â–¾" : "â–¸"}
+                            </span>
+                            <span style={{ flex: 1, fontWeight: 600, fontSize: "0.88rem", color: "var(--text-primary)" }}>
+                              ðŸ›ï¸ {dept}
+                            </span>
+                            {selectedInDept > 0 && (
+                              <span style={{
+                                fontSize: "0.72rem", background: "rgba(99,102,241,0.15)", color: "#6366f1",
+                                padding: "2px 7px", borderRadius: "20px", fontWeight: 700
+                              }}>
+                                {selectedInDept} / {deptIds.length}
+                              </span>
+                            )}
+                            {isLoading && <span className="spinner" style={{ width: 14, height: 14 }} />}
+                          </div>
+
+                          {/* Faculty list for this dept */}
+                          {isOpen && !isLoading && (
+                            <div style={{ background: "rgba(99,102,241,0.02)", paddingBottom: "4px" }}>
+                              {deptFaculty.length === 0 ? (
+                                <div style={{ padding: "10px 28px", color: "var(--text-muted)", fontSize: "0.82rem" }}>
+                                  No faculty members found in this department.
+                                </div>
+                              ) : (
+                                <>
+                                  {/* Select All in dept */}
+                                  <div style={{
+                                    padding: "6px 28px", borderBottom: "1px dashed var(--surface-border)",
+                                    display: "flex", gap: "8px", alignItems: "center"
+                                  }}>
+                                    <button type="button" onClick={() => toggleDeptAll(dept)}
+                                      style={{
+                                        fontSize: "0.74rem", color: "#6366f1", background: "none",
+                                        border: "none", cursor: "pointer", padding: "0", fontWeight: 600
+                                      }}
+                                    >
+                                      {deptIds.every(id => selectedFacultyIds.includes(id)) ? "Deselect All" : "Select All"}
+                                    </button>
+                                    <span style={{ color: "var(--text-muted)", fontSize: "0.72rem" }}>
+                                      ({deptFaculty.length} member{deptFaculty.length !== 1 ? "s" : ""})
+                                    </span>
+                                  </div>
+                                  {deptFaculty.map(u => (
+                                    <label key={u.userId || u._id}
+                                      style={{
+                                        display: "flex", alignItems: "center", gap: "10px",
+                                        padding: "8px 28px", cursor: "pointer",
+                                        background: selectedFacultyIds.includes(u.userId) ? "rgba(99,102,241,0.08)" : "transparent",
+                                        transition: "background 0.12s",
+                                      }}
+                                    >
+                                      <input type="checkbox"
+                                        checked={selectedFacultyIds.includes(u.userId)}
+                                        onChange={() => toggleFacultyUser(u.userId)}
+                                        style={{ width: 14, height: 14, cursor: "pointer", accentColor: "#6366f1" }}
+                                      />
+                                      <span style={{ flex: 1 }}>
+                                        <span style={{ fontWeight: selectedFacultyIds.includes(u.userId) ? 600 : 400, fontSize: "0.87rem", color: "var(--text-primary)" }}>
+                                          {u.name || u.username}
+                                        </span>
+                                        {u.username && u.name && (
+                                          <span style={{ fontSize: "0.73rem", color: "var(--text-muted)", marginLeft: "6px" }}>
+                                            @{u.username}
+                                          </span>
+                                        )}
+                                      </span>
+                                    </label>
+                                  ))}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* â”€â”€ Info box â”€â”€ */}
         <div style={{
           padding: "10px 14px", borderRadius: "var(--radius-sm)",
           background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.2)",
           fontSize: "0.8rem", color: "#10b981", marginBottom: "20px"
         }}>
-          ✅ Users will receive <strong>one notification</strong> for the module "<em>{batchName.trim() || "…"}</em>" containing all {selectedIds.length} selected form(s).
+          {recipientType === "student"
+            ? <>âœ… Will be sent to <strong>all students</strong> in your institute.</>
+            : facultyTarget === "all"
+              ? <>âœ… Will be sent to <strong>all faculty</strong> in your institute.</>
+              : customRecipientCount > 0
+                ? <>âœ… Will be sent to <strong>{customRecipientCount} selected faculty</strong> member{customRecipientCount !== 1 ? "s" : ""}.</>
+                : <>âš ï¸ No faculty selected yet. Expand a department to select members.</>
+          }
         </div>
 
         <div className="modal-actions">
@@ -1020,10 +1240,13 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
             className="btn primary-btn small-btn"
             style={{ background: "linear-gradient(135deg,#3b82f6,#2563eb)" }}
             onClick={handleSend}
-            disabled={sending || !batchName.trim() || selectedIds.length === 0 || selectedRoles.length === 0}
+            disabled={
+              sending || !batchName.trim() || selectedIds.length === 0 ||
+              (recipientType === "faculty" && facultyTarget === "custom" && customRecipientCount === 0)
+            }
           >
             {sending
-              ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Sending…</>
+              ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Sendingâ€¦</>
               : <><SendIcon /> Send Module</>}
           </button>
         </div>
@@ -1033,3 +1256,4 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
 }
 
 export default ModuleManager;
+

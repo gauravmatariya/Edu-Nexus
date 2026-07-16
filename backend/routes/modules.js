@@ -297,7 +297,15 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
 // Body: { batchName: "Annual Academic Data 2026", moduleIds: [...], targetRoles: [...] }
 router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "institute_admin", "university_admin", "admin"), async (req, res) => {
   try {
-    const { batchName, moduleIds, targetRoles } = req.body;
+    const {
+      batchName,
+      moduleIds,
+      targetRoles,
+      // Faculty custom targeting
+      facultyTarget,      // "all" | "custom"
+      targetDepartments,  // string[] — departments to include (custom)
+      targetUserIds: customUserIds, // string[] — specific userIds (custom)
+    } = req.body;
 
     if (!batchName || !batchName.trim()) {
       return res.status(400).json({ error: "Module Name (batchName) is required." });
@@ -312,8 +320,6 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
 
     // Load the modules
     const mods = await Module.find({ moduleId: { $in: moduleIds } }).lean();
-    // Fetch admin name in parallel with module load
-    // (moved adminUser lookup to before the user query for better parallelism)
     if (mods.length === 0) {
       return res.status(404).json({ error: "No matching modules found." });
     }
@@ -323,20 +329,74 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
       ? targetRoles.filter(r => ["faculty", "student"].includes(r))
       : ["faculty"];
 
-    // Build user query scoped to institute
-    const userQuery = { role: { $in: roles } };
-    if (req.user.role !== "super_admin") {
-      if (!req.user.instituteName) {
-        return res.status(400).json({ error: "Admin has no institute name set." });
-      }
-      userQuery.instituteName = req.user.instituteName;
-    } else if (req.body.instituteName) {
-      userQuery.instituteName = req.body.instituteName;
+    // ── Institute scope ──────────────────────────────────────────────────────
+    const instScope = req.user.role !== "super_admin"
+      ? req.user.instituteName
+      : (req.body.instituteName || null);
+
+    if (req.user.role !== "super_admin" && !instScope) {
+      return res.status(400).json({ error: "Admin has no institute name set." });
     }
 
-    const targetUsers = await User.find(userQuery, USER_SEND_FIELDS).lean();
+    // ── Build target user list ───────────────────────────────────────────────
+    // Faculty and students are fetched separately because faculty may use
+    // custom targeting (department / individual) while students always get "all".
+    let targetUsers = [];
+
+    // ── Students: always all students in institute ───────────────────────────
+    if (roles.includes("student")) {
+      const studentQuery = { role: "student" };
+      if (instScope) studentQuery.instituteName = instScope;
+      const students = await User.find(studentQuery, USER_SEND_FIELDS).lean();
+      targetUsers = targetUsers.concat(students);
+    }
+
+    // ── Faculty: all OR custom (dept / individual) ───────────────────────────
+    if (roles.includes("faculty")) {
+      const isCustom = facultyTarget === "custom";
+
+      if (isCustom) {
+        // Custom: build faculty query using departments and/or explicit userIds
+        const orClauses = [];
+
+        // Department filter
+        if (Array.isArray(targetDepartments) && targetDepartments.length > 0) {
+          const deptQuery = { role: "faculty", department: { $in: targetDepartments } };
+          if (instScope) deptQuery.instituteName = instScope;
+          orClauses.push(deptQuery);
+        }
+
+        // Explicit userId filter
+        if (Array.isArray(customUserIds) && customUserIds.length > 0) {
+          const uidQuery = { role: "faculty", userId: { $in: customUserIds } };
+          if (instScope) uidQuery.instituteName = instScope;
+          orClauses.push(uidQuery);
+        }
+
+        if (orClauses.length === 0) {
+          return res.status(400).json({ error: "Custom faculty targeting requires at least one department or user selection." });
+        }
+
+        // Union of matching faculty (deduplicate by userId)
+        const facultyResults = await User.find({ $or: orClauses }, USER_SEND_FIELDS).lean();
+        const seenIds = new Set();
+        for (const u of facultyResults) {
+          if (u.userId && !seenIds.has(u.userId)) {
+            seenIds.add(u.userId);
+            targetUsers.push(u);
+          }
+        }
+      } else {
+        // "all" — send to every faculty in the institute
+        const facultyQuery = { role: "faculty" };
+        if (instScope) facultyQuery.instituteName = instScope;
+        const faculty = await User.find(facultyQuery, USER_SEND_FIELDS).lean();
+        targetUsers = targetUsers.concat(faculty);
+      }
+    }
+
     if (targetUsers.length === 0) {
-      return res.status(404).json({ error: "No users found in your institute for the selected roles." });
+      return res.status(404).json({ error: "No users found for the selected targeting options." });
     }
 
     // Find admin name
@@ -352,9 +412,9 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
 
     // ── Bulk-query ALL existing assignments for these modules (eliminates N+1) ──
     const moduleIdList = mods.map(m => m.moduleId);
-    const targetUserIds = targetUsers.filter(u => u.userId).map(u => u.userId);
+    const allTargetUserIds = targetUsers.filter(u => u.userId).map(u => u.userId);
     const existingAssignments = await AssignedModule.find(
-      { moduleId: { $in: moduleIdList }, userId: { $in: targetUserIds } },
+      { moduleId: { $in: moduleIdList }, userId: { $in: allTargetUserIds } },
       { moduleId: 1, userId: 1 }
     ).lean();
     const alreadyAssignedSet = new Set(
@@ -371,7 +431,6 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
       const userAssignments = [];
 
       for (const mod of mods) {
-        // Skip if already assigned (O(1) Set lookup)
         if (alreadyAssignedSet.has(`${mod.moduleId}::${user.userId}`)) { totalSkipped++; continue; }
 
         userAssignments.push({
@@ -383,7 +442,7 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
           batchName:      trimmedBatchName,
           userId:         user.userId,
           userName:       user.name || user.username || "",
-          instituteName:  user.instituteName || req.user.instituteName || "",
+          instituteName:  user.instituteName || instScope || "",
           assignedBy:     req.user.userId,
           assignedByName: adminName,
           status:         "pending",
@@ -401,10 +460,9 @@ router.post("/send-batch", authenticateToken, authorizeRoles("super_admin", "ins
       await AssignedModule.insertMany(allAssignments);
       totalInserted = allAssignments.length;
 
-      // Batch create ONE notification per user
       const notificationsToInsert = usersToNotify.map(user => ({
         userId:        user.userId,
-        instituteName: user.instituteName || req.user.instituteName || "",
+        instituteName: user.instituteName || instScope || "",
         type:          "module_assigned",
         title:         "New Module Assigned",
         message:       `You have received a new module from your institute: "${trimmedBatchName}". Please complete and submit all required forms.`,

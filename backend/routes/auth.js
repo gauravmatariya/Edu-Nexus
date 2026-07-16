@@ -29,7 +29,8 @@ router.post("/signup", async (req, res) => {
       enrollment_no,
       password,
       role,
-      instituteName
+      instituteName,
+      department
     } = req.body;
 
     // ── Admin role block — must be FIRST, before any other check ──────
@@ -64,6 +65,20 @@ router.post("/signup", async (req, res) => {
 
     if (!instituteName) {
       return res.status(400).json({ success: false, message: "Please specify an institute." });
+    }
+
+    // ── Department validation for faculty ──────────────────────────────
+    const VALID_DEPARTMENTS = ["CE", "IT", "Civil"];
+    if (role === "faculty") {
+      if (!department || !department.trim()) {
+        return res.status(400).json({ success: false, message: "Department is required for faculty." });
+      }
+      if (!VALID_DEPARTMENTS.includes(department.trim())) {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid department. Must be one of: ${VALID_DEPARTMENTS.join(", ")}`
+        });
+      }
     }
 
     // ── Required field validation ──────────────────────────────────
@@ -109,6 +124,7 @@ router.post("/signup", async (req, res) => {
       password: hashedPassword,
       role,
       instituteName: instituteName ? instituteName.trim() : "",
+      department: (role === "faculty" && department) ? department.trim() : "",
       created_at: new Date()
     });
 

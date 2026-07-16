@@ -178,7 +178,7 @@ router.post(
   authorizeRoles("super_admin", "institute_admin", "university_admin"),
   async (req, res) => {
     try {
-      const { name: rawName, fullName, username, email, mobile, password, role, instituteName, dob, enrollment_no } = req.body;
+      const { name: rawName, fullName, username, email, mobile, password, role, instituteName, dob, enrollment_no, department } = req.body;
       const name = (rawName || fullName || "").trim();
 
       if (!name || !username || !password || !role) {
@@ -188,6 +188,17 @@ router.post(
       const allowedRoles = ["student", "faculty", "institute_admin", "university_admin", "admin"];
       if (!allowedRoles.includes(role)) {
         return res.status(400).json({ error: `Invalid role. Must be one of: ${allowedRoles.join(", ")}` });
+      }
+
+      // Department validation for faculty
+      const VALID_DEPARTMENTS = ["CE", "IT", "Civil"];
+      if (role === "faculty") {
+        if (!department || !String(department).trim()) {
+          return res.status(400).json({ error: "Department is required for faculty users." });
+        }
+        if (!VALID_DEPARTMENTS.includes(String(department).trim())) {
+          return res.status(400).json({ error: `Invalid department. Must be one of: ${VALID_DEPARTMENTS.join(", ")}` });
+        }
       }
 
       // Institute admins can only create users for their own institute
@@ -219,6 +230,7 @@ router.post(
         password:      hashedPassword,
         role,
         instituteName: resolvedInstitute,
+        department:    (role === "faculty" && department) ? String(department).trim() : "",
         created_at:    new Date(),
       });
 
@@ -240,7 +252,8 @@ router.post(
 
 /**
  * GET /api/users/faculty
- * Access: super_admin
+ * Access: super_admin, institute_admin, university_admin
+ * Optional: ?department=CE  — filter by department
  */
 
 router.get(
@@ -253,10 +266,41 @@ router.get(
       if (req.user.role === "institute_admin") {
         query.instituteName = req.user.instituteName;
       }
+      // Optional department filter
+      if (req.query.department) {
+        query.department = req.query.department;
+      }
       const users = await User.find(query, { password: 0 }).sort({ created_at: -1 }).lean();
       res.json({ success: true, data: users });
     } catch (err) {
       res.status(500).json({ error: "Failed to fetch faculty." });
+    }
+  }
+);
+
+/**
+ * GET /api/users/faculty/departments
+ * Returns distinct department values for faculty in the caller's institute.
+ * Access: super_admin, institute_admin, university_admin
+ */
+router.get(
+  "/faculty/departments",
+  authenticateToken,
+  authorizeRoles("super_admin", "institute_admin", "university_admin"),
+  async (req, res) => {
+    try {
+      let query = { role: "faculty" };
+      if (req.user.role === "institute_admin") {
+        query.instituteName = req.user.instituteName;
+      } else if (req.query.instituteName) {
+        query.instituteName = req.query.instituteName;
+      }
+      const departments = await User.distinct("department", query);
+      // Filter out empty strings, sort alphabetically
+      const sorted = departments.filter(d => d && d.trim()).sort();
+      res.json({ success: true, data: sorted });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch departments." });
     }
   }
 );
@@ -345,7 +389,7 @@ router.put(
       }
 
       // Allowed update fields
-      const allowed = ["name", "email", "mobile", "dob", "enrollment_no", "role"];
+      const allowed = ["name", "email", "mobile", "dob", "enrollment_no", "role", "department"];
       const updates = {};
       for (const field of allowed) {
         if (req.body[field] !== undefined) updates[field] = req.body[field];
