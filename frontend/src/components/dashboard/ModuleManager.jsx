@@ -357,23 +357,51 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
             </div>
           </div>
           
-          {/* Bundle Grid */}
-          <div className="mm-bundle-list" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '20px', marginTop: '20px' }}>
-            {bundles.map(bundle => {
+          {/* Bundle Grid — Premium Collection Cards */}
+          <div className="mm-bundle-list">
+            {bundles.map((bundle, idx) => {
               const bundleModules = getModulesForBundle(bundle.id, modules);
               const bundleFilledCount = Object.values(filledModules).filter(e => bundleModules.some(m => m.moduleId === e.module.moduleId)).length;
+              const pct = bundleModules.length ? Math.round((bundleFilledCount / bundleModules.length) * 100) : 0;
               return (
-                <BundleCard
+                <div
                   key={bundle.id}
-                  icon={bundle.icon}
-                  title={bundle.name}
-                  subtitle={bundle.subtitle || (bundle.isDefault && isStudent ? "Available Modules" : (bundle.isDefault ? "Default Modules" : "Custom Modules"))}
-                  moduleCount={bundleModules.length}
-                  filledCount={bundleFilledCount}
-                  accentGrad={bundle.accentGrad}
-                  accentColor={bundle.accentColor}
+                  className="mm-collection-card animate-fade-in"
+                  style={{ animationDelay: `${idx * 0.07}s`, '--accent-grad': bundle.accentGrad || 'linear-gradient(135deg,#6366f1,#8b5cf6)', '--accent-color': bundle.accentColor || '#6366f1' }}
                   onClick={() => setActiveBundleId(bundle.id)}
-                />
+                >
+                  <div className="mm-collection-card-bg" />
+                  <div className="mm-collection-card-inner">
+                    <div className="mm-collection-icon-wrap">
+                      <span className="mm-collection-icon">{bundle.icon}</span>
+                    </div>
+                    <div className="mm-collection-info">
+                      <div className="mm-collection-title">{bundle.name}</div>
+                      <div className="mm-collection-sub">{bundle.subtitle || (bundle.isDefault ? "Default Modules" : "Custom Collection")}</div>
+                    </div>
+                    {bundle.isDefault && <span className="mm-collection-default-badge">Default</span>}
+                  </div>
+                  <div className="mm-collection-stats">
+                    <div className="mm-collection-stat">
+                      <span className="mm-collection-stat-num">{bundleModules.length}</span>
+                      <span className="mm-collection-stat-label">Modules</span>
+                    </div>
+                    {bundleFilledCount > 0 && (
+                      <div className="mm-collection-stat">
+                        <span className="mm-collection-stat-num" style={{ color: '#10b981' }}>{bundleFilledCount}</span>
+                        <span className="mm-collection-stat-label">Filled</span>
+                      </div>
+                    )}
+                  </div>
+                  {bundleFilledCount > 0 && (
+                    <div className="mm-collection-progress">
+                      <div className="mm-collection-progress-bar" style={{ width: `${pct}%` }} />
+                    </div>
+                  )}
+                  <div className="mm-collection-arrow">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -384,17 +412,19 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       {activeBundleId && activeBundle && (
         <>
           {/* Breadcrumb Bar */}
-          <div className="mm-breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', padding: '12px 16px', background: 'var(--surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--surface-border)' }}>
-            <button onClick={() => setActiveBundleId(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.9rem', fontWeight: 600 }}>
-              ← Add New Module
+          <div className="mm-breadcrumb">
+            <button className="mm-breadcrumb-back" onClick={() => setActiveBundleId(null)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              Add New Module
             </button>
-            <span style={{ color: 'var(--text-muted)' }}>›</span>
-            <span style={{ fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '1.2rem' }}>{activeBundle.icon}</span> {activeBundle.name}
+            <span className="mm-breadcrumb-sep">›</span>
+            <span className="mm-breadcrumb-current">
+              <span className="mm-breadcrumb-icon">{activeBundle.icon}</span>
+              {activeBundle.name}
             </span>
-            {activeBundle.isDefault && <span style={{ marginLeft: '10px', fontSize: '0.7rem', padding: '2px 8px', background: 'rgba(99,102,241,0.1)', color: '#6366f1', borderRadius: '50px', fontWeight: 700 }}>DEFAULT</span>}
+            {activeBundle.isDefault && <span className="mm-breadcrumb-badge">Default</span>}
             
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: '10px' }}>
+            <div className="mm-breadcrumb-actions">
               {filledCount > 0 && (
                 <button className="btn primary-btn small-btn" onClick={() => setShowSummary(true)}>
                   📦 Review &amp; Submit ({filledCount})
@@ -1369,77 +1399,145 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
     </div>
   );
 }
-// ── Create Bundle Modal ──
+// ── Create Bundle Modal — Premium Redesign ──
+const BUNDLE_PALETTES = [
+  { label: "Indigo",  accentGrad: "linear-gradient(135deg,#6366f1,#8b5cf6)", accentColor: "#6366f1" },
+  { label: "Emerald", accentGrad: "linear-gradient(135deg,#10b981,#059669)", accentColor: "#10b981" },
+  { label: "Sky",     accentGrad: "linear-gradient(135deg,#0ea5e9,#2563eb)", accentColor: "#0ea5e9" },
+  { label: "Rose",    accentGrad: "linear-gradient(135deg,#f43f5e,#e11d48)", accentColor: "#f43f5e" },
+  { label: "Amber",   accentGrad: "linear-gradient(135deg,#f59e0b,#d97706)", accentColor: "#f59e0b" },
+  { label: "Violet",  accentGrad: "linear-gradient(135deg,#8b5cf6,#7c3aed)", accentColor: "#8b5cf6" },
+];
+
 function CreateBundleModal({ onClose, onSubmit }) {
   const [name, setName] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [icon, setIcon] = useState("🗂️");
+  const [palette, setPalette] = useState(BUNDLE_PALETTES[0]);
+
+  const handleKeyDown = (e) => { if (e.key === "Escape") onClose(); };
 
   return (
-    <div className="modal-overlay animate-fade-in" onClick={onClose}>
-      <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: "450px" }}>
-        <div className="modal-header">
-          <h3>Create New Module Collection</h3>
-          <button className="btn icon-btn" onClick={onClose}>✕</button>
-        </div>
-        <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: "16px", padding: "20px" }}>
-          
-          <div className="form-group">
-            <label>Collection Name <span className="required">*</span></label>
-            <input 
-              type="text" 
-              className="form-control" 
-              placeholder="e.g. 2026 Data, NAAC Cycle 2"
-              value={name} 
-              onChange={e => setName(e.target.value)} 
-              autoFocus 
-            />
+    <div className="cbm-overlay animate-fade-in" onClick={onClose} onKeyDown={handleKeyDown}>
+      <div className="cbm-panel" onClick={e => e.stopPropagation()}>
+
+        {/* ── Left: Form ── */}
+        <div className="cbm-form-side">
+          <div className="cbm-header">
+            <div>
+              <h2 className="cbm-title">New Collection</h2>
+              <p className="cbm-desc">Group your modules into a named collection for easy management.</p>
+            </div>
+            <button className="cbm-close" onClick={onClose}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
           </div>
 
-          <div className="form-group">
-            <label>Subtitle (Optional)</label>
-            <input 
-              type="text" 
-              className="form-control" 
-              placeholder="e.g. For academic year 2026-27"
-              value={subtitle} 
-              onChange={e => setSubtitle(e.target.value)} 
-            />
-          </div>
+          <div className="cbm-fields">
+            <div className="cbm-field">
+              <label className="cbm-label">Collection Name <span className="cbm-required">*</span></label>
+              <input
+                type="text"
+                className="cbm-input"
+                placeholder="e.g. 2027 Data, NAAC Cycle 2"
+                value={name}
+                onChange={e => setName(e.target.value)}
+                autoFocus
+              />
+            </div>
 
-          <div className="form-group">
-            <label>Icon</label>
-            <div className="icon-selector" style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-              {ICONS.map(i => (
-                <button
-                  key={i}
-                  type="button"
-                  className={`icon-option ${icon === i ? "selected" : ""}`}
-                  style={{
-                    fontSize: "1.4rem", padding: "8px", border: "1px solid",
-                    borderColor: icon === i ? "var(--primary-hover)" : "var(--surface-border)",
-                    background: icon === i ? "var(--bg-hover)" : "transparent",
-                    borderRadius: "8px", cursor: "pointer", transition: "all 0.2s"
-                  }}
-                  onClick={() => setIcon(i)}
-                >
-                  {i}
-                </button>
-              ))}
+            <div className="cbm-field">
+              <label className="cbm-label">Description <span className="cbm-optional">(optional)</span></label>
+              <input
+                type="text"
+                className="cbm-input"
+                placeholder="e.g. Academic records for year 2027-28"
+                value={subtitle}
+                onChange={e => setSubtitle(e.target.value)}
+              />
+            </div>
+
+            <div className="cbm-field">
+              <label className="cbm-label">Icon</label>
+              <div className="cbm-icon-grid">
+                {ICONS.map(i => (
+                  <button
+                    key={i}
+                    type="button"
+                    className={`cbm-icon-btn ${icon === i ? "cbm-icon-btn-active" : ""}`}
+                    onClick={() => setIcon(i)}
+                  >
+                    {i}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="cbm-field">
+              <label className="cbm-label">Accent Color</label>
+              <div className="cbm-palette-grid">
+                {BUNDLE_PALETTES.map(p => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    className={`cbm-palette-btn ${palette.label === p.label ? "cbm-palette-btn-active" : ""}`}
+                    style={{ background: p.accentGrad }}
+                    onClick={() => setPalette(p)}
+                    title={p.label}
+                  >
+                    {palette.label === p.label && (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
+          <div className="cbm-actions">
+            <button className="cbm-cancel" onClick={onClose}>Cancel</button>
+            <button
+              className="cbm-submit"
+              style={{ background: palette.accentGrad }}
+              onClick={() => onSubmit({ name: name.trim(), subtitle: subtitle.trim(), icon, ...palette })}
+              disabled={!name.trim()}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Create Collection
+            </button>
+          </div>
         </div>
-        <div className="modal-actions" style={{ padding: "16px 20px", borderTop: "1px solid var(--surface-border)", display: "flex", justifyContent: "flex-end", gap: "12px" }}>
-          <button className="btn outline" onClick={onClose}>Cancel</button>
-          <button 
-            className="btn primary-btn" 
-            onClick={() => onSubmit({ name, subtitle, icon, accentGrad: "linear-gradient(135deg, #10b981, #059669)", accentColor: "#10b981" })}
-            disabled={!name.trim()}
+
+        {/* ── Right: Live Preview ── */}
+        <div className="cbm-preview-side">
+          <p className="cbm-preview-label">Preview</p>
+          <div
+            className="cbm-preview-card"
+            style={{ '--accent-grad': palette.accentGrad, '--accent-color': palette.accentColor }}
           >
-            Create Collection
-          </button>
+            <div className="cbm-preview-card-bg" />
+            <div className="mm-collection-card-inner">
+              <div className="mm-collection-icon-wrap">
+                <span className="mm-collection-icon">{icon}</span>
+              </div>
+              <div className="mm-collection-info">
+                <div className="mm-collection-title">{name || "Collection Name"}</div>
+                <div className="mm-collection-sub">{subtitle || "Your description here"}</div>
+              </div>
+            </div>
+            <div className="mm-collection-stats">
+              <div className="mm-collection-stat">
+                <span className="mm-collection-stat-num">0</span>
+                <span className="mm-collection-stat-label">Modules</span>
+              </div>
+            </div>
+            <div className="mm-collection-arrow">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </div>
+          </div>
+          <p className="cbm-preview-hint">This is how your collection card will appear on the main page.</p>
         </div>
+
       </div>
     </div>
   );
