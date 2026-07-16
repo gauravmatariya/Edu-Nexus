@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
 import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment } from "../../services/api";
 
-// â”€â”€ Icons â”€â”€
+// ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
 function CheckIcon() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>; }
 function TrashIcon() { return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>; }
@@ -12,10 +12,10 @@ function SettingsIcon(){ return <svg width="14" height="14" viewBox="0 0 24 24" 
 function SendIcon()    { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>; }
 function PaperSendIcon(){ return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>; }
 
-// â”€â”€ ICONS palette for selection â”€â”€
-const ICONS = ["ðŸ“‹","ðŸ“Š","ðŸ“ˆ","ðŸ”¬","ðŸ—ï¸","ðŸ“","ðŸŽ¯","âš¡","ðŸ”§","ðŸ’¡","ðŸ“","ðŸ§ª","ðŸŽ¨","ðŸŒ","ðŸ“¡","ðŸ”’","ðŸ“¦","ðŸ› ï¸","ðŸ’¼","ðŸ“‘","ðŸ—‚ï¸"];
+// ── ICONS palette for selection ──
+const ICONS = ["📋","📊","📈","🔬","🏗️","📝","🎯","⚡","🔧","💡","📐","🧪","🎨","🌐","📡","🔒","📦","🛠️","💼","📑","🗂️"];
 
-// â”€â”€ Role badges â”€â”€
+// ── Role badges ──
 const ROLE_LABELS = { faculty: "Faculty", student: "Student" };
 const ROLE_COLORS = { faculty: "#6366f1", student: "#10b981" };
 
@@ -47,12 +47,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
   useEffect(() => { loadModules(); }, [loadModules]);
 
-  // â”€â”€ Form handling â”€â”€
+  // ── Form handling ──
   const handleFormSave = async (moduleData, formValues) => {
     try {
       const userId = localStorage.getItem("auth_userId");
       await saveUserData(userId, moduleData.name, formValues);
-      showToast?.(`âœ… ${moduleData.name} saved successfully`);
+      showToast?.(`✅ ${moduleData.name} saved successfully`);
       // Tell ExcelManager (Data Manager) to reload its records
       window.dispatchEvent(new Event("records_changed"));
       onRefresh?.();
@@ -69,7 +69,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     setFilledModules(prev => { const n = { ...prev }; delete n[moduleId]; return n; });
   };
 
-  // â”€â”€ Final Submission â”€â”€
+  // ── Final Submission ──
   const handleFinalSubmit = async () => {
     const entries = Object.values(filledModules);
     if (entries.length === 0) { showToast?.("No module data to submit", "error"); return; }
@@ -83,7 +83,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       }));
 
       await submitBulkActivity(fileName, parsedData);
-      showToast?.(`ðŸŽ‰ ${entries.length} module(s) submitted as "${fileName}"`);
+      showToast?.(`🎉 ${entries.length} module(s) submitted as "${fileName}"`);
 
       setFilledModules({});
       setShowSummary(false);
@@ -92,46 +92,46 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     finally { setSubmitting(false); }
   };
 
-  // â”€â”€ Create Module â”€â”€
+  // ── Create Module ──
   const handleCreateModule = async (moduleData) => {
     try {
       await createModule(moduleData);
-      showToast?.("âœ… Module created successfully");
+      showToast?.("✅ Module created successfully");
       setShowCreateModal(false);
       loadModules();
     } catch (e) { showToast?.(e.response?.data?.error || "Failed to create module", "error"); }
   };
 
-  // â”€â”€ Edit Module â”€â”€
+  // ── Edit Module ──
   const handleEditModule = async (moduleData) => {
     try {
       await updateModule(editingModule._id, moduleData);
-      showToast?.("âœ… Module updated successfully");
+      showToast?.("✅ Module updated successfully");
       setEditingModule(null);
       loadModules();
     } catch (e) { showToast?.(e.response?.data?.error || "Failed to update module", "error"); }
   };
 
-  // â”€â”€ Delete Module â”€â”€
+  // ── Delete Module ──
   const handleDeleteModule = async (id) => {
     if (!window.confirm("Delete this custom module? This cannot be undone.")) return;
     try { await deleteModule(id); showToast?.("Module deleted"); loadModules(); }
     catch (e) { showToast?.(e.response?.data?.error || "Failed to delete", "error"); }
   };
 
-  // â”€â”€ Send Module (bulk all â†’ now opens batch modal with all modules pre-selected) â”€â”€
+  // ── Send Module (bulk all → now opens batch modal with all modules pre-selected) ──
   const handleSendModule = () => {
-    setBatchPreselect(null); // no pre-selection â†’ all modules available
+    setBatchPreselect(null); // no pre-selection → all modules available
     setShowSendBatchModal(true);
   };
 
-  // â”€â”€ Send Specific Module (per-card â†’ opens batch modal pre-selecting that module) â”€â”€
+  // ── Send Specific Module (per-card → opens batch modal pre-selecting that module) ──
   const handleSendSpecificModule = (mod) => {
     setBatchPreselect(mod);  // pre-select this module
     setShowSendBatchModal(true);
   };
 
-  // â”€â”€ Called by SendBatchModal when admin confirms â”€â”€
+  // ── Called by SendBatchModal when admin confirms ──
   const handleBatchSend = async (batchName, selectedModuleIds, targetRoles, facultyTarget, targetDepartments, targetUserIds) => {
     try {
       const res = await sendModuleBatch(batchName, selectedModuleIds, targetRoles, facultyTarget, targetDepartments, targetUserIds);
@@ -143,7 +143,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     }
   };
 
-  // â”€â”€ Reset Modules â”€â”€
+  // ── Reset Modules ──
   const handleResetModules = async () => {
     if (!window.confirm("Are you sure you want to reset assigned modules? This will remove all associated records for your scope.")) return;
     try {
@@ -154,11 +154,11 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     }
   };
 
-  // â”€â”€ Update Role Access (Super Admin) â”€â”€
+  // ── Update Role Access (Super Admin) ──
   const handleRoleAccessUpdate = async (moduleId, newRoleAccess) => {
     try {
       await updateModuleRoleAccess(moduleId, newRoleAccess);
-      showToast?.("âœ… Role access updated");
+      showToast?.("✅ Role access updated");
       setRoleAccessEditing(null);
       loadModules();
     } catch (e) { showToast?.(e.response?.data?.error || "Failed to update role access", "error"); }
@@ -168,12 +168,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const defaultModules = modules.filter(m => m.isDefault);
   const customModules  = modules.filter(m => !m.isDefault);
 
-  // â”€â”€ Active Module Form â”€â”€
+  // ── Active Module Form ──
   if (activeModule) {
     return (
       <div className="dashboard-view animate-fade-in">
         <div className="form-header-bar">
-          <button className="btn icon-btn" onClick={() => setActiveModule(null)}>â† Back to Modules</button>
+          <button className="btn icon-btn" onClick={() => setActiveModule(null)}>← Back to Modules</button>
           <h2>{activeModule.icon} {activeModule.name}</h2>
           <span className="module-record-badge">{activeModule.fields.length} fields</span>
         </div>
@@ -185,13 +185,13 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     );
   }
 
-  // â”€â”€ Summary View â”€â”€
+  // ── Summary View ──
   if (showSummary) {
     return (
       <div className="dashboard-view animate-fade-in">
         <div className="form-header-bar">
-          <button className="btn icon-btn" onClick={() => setShowSummary(false)}>â† Back</button>
-          <h2>ðŸ“¦ Submission Summary</h2>
+          <button className="btn icon-btn" onClick={() => setShowSummary(false)}>← Back</button>
+          <h2>📦 Submission Summary</h2>
           <div style={{width:44}}/>
         </div>
         <div className="glass-form" style={{padding:"24px"}}>
@@ -204,16 +204,16 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                 <span style={{fontSize:"1.4rem"}}>{entry.module.icon}</span>
                 <div>
                   <div style={{fontWeight:700,color:"var(--text-primary)"}}>{entry.module.name}</div>
-                  <div style={{fontSize:"0.75rem",color:"var(--text-muted)"}}>{entry.module.fields.length} fields â€¢ Saved {new Date(entry.savedAt).toLocaleTimeString()}</div>
+                  <div style={{fontSize:"0.75rem",color:"var(--text-muted)"}}>{entry.module.fields.length} fields • Saved {new Date(entry.savedAt).toLocaleTimeString()}</div>
                 </div>
               </div>
               <button className="btn icon-btn" style={{color:"var(--error)"}} onClick={() => removeFilledModule(id)}><TrashIcon/></button>
             </div>
           ))}
           <div style={{display:"flex",justifyContent:"flex-end",gap:"10px",marginTop:"24px",paddingTop:"16px",borderTop:"1px solid var(--surface-border)"}}>
-            <button className="btn icon-btn" onClick={() => setShowSummary(false)}>â† Add More</button>
+            <button className="btn icon-btn" onClick={() => setShowSummary(false)}>← Add More</button>
             <button className="btn primary-btn small-btn" onClick={handleFinalSubmit} disabled={submitting}>
-              {submitting ? <><span className="spinner" style={{width:16,height:16}}/> Generating...</> : "ðŸš€ Generate Final Data"}
+              {submitting ? <><span className="spinner" style={{width:16,height:16}}/> Generating...</> : "🚀 Generate Final Data"}
             </button>
           </div>
         </div>
@@ -221,7 +221,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     );
   }
 
-  // â”€â”€ Module Grid â”€â”€
+  // ── Module Grid ──
   if (loading) return <div className="dashboard-loading"><span className="spinner"/><p>Loading Modules...</p></div>;
 
   return (
@@ -230,7 +230,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       <div className="mm-toolbar">
         <div>
           <h2 style={{fontSize:"1.4rem",fontWeight:800,color:"var(--text-primary)"}}>
-            {isStudent ? "ðŸ“š My Academic Modules" : "ðŸ“ Add New Module"}
+            {isStudent ? "📚 My Academic Modules" : "📝 Add New Module"}
           </h2>
           <p style={{color:"var(--text-secondary)",fontSize:"0.88rem",marginTop:"2px"}}>
             {isStudent
@@ -241,7 +241,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
         <div style={{display:"flex",gap:"10px",alignItems:"center"}}>
           {filledCount > 0 && (
             <button className="btn primary-btn small-btn" onClick={() => setShowSummary(true)}>
-              ðŸ“¦ Review &amp; Submit ({filledCount})
+              📦 Review &amp; Submit ({filledCount})
             </button>
           )}
 
@@ -255,7 +255,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           </button>
           {!isStudent && onNavigate && (
             <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#8b5cf6,#6d28d9)"}} onClick={() => onNavigate("aiExcelManager")}>
-              ðŸ§  AI Data Manager
+              🧠 AI Data Manager
             </button>
           )}
         </div>
@@ -264,11 +264,11 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       {/* Filled Modules Banner */}
       {filledCount > 0 && (
         <div className="mm-filled-banner">
-          <CheckIcon/> <strong>{filledCount}</strong> module(s) filled â€” click "Review &amp; Submit" to generate your combined data file.
+          <CheckIcon/> <strong>{filledCount}</strong> module(s) filled — click "Review &amp; Submit" to generate your combined data file.
         </div>
       )}
 
-      {/* â”€â”€ Default Modules Section â”€â”€ */}
+      {/* ── Default Modules Section ── */}
       <div className="mm-section-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <span className="mm-section-dot default"></span>
@@ -304,13 +304,13 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                 <div className="mm-card-title">{mod.name}</div>
                 <div className="mm-card-meta">{mod.fields.length} fields</div>
               </div>
-              <div className="mm-card-arrow">â†’</div>
+              <div className="mm-card-arrow">→</div>
             </div>
           );
         })}
       </div>
 
-      {/* â”€â”€ Custom Modules Section â”€â”€ */}
+      {/* ── Custom Modules Section ── */}
       <>
         <div className="mm-section-label" style={{marginTop:"28px"}}>
           <span className="mm-section-dot custom"></span>
@@ -347,7 +347,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                     <div className="mm-card-title">{mod.name}</div>
                     <div className="mm-card-meta">{mod.fields.length} fields <span className="mm-card-custom-tag">Custom</span></div>
                   </div>
-                  <div className="mm-card-arrow">â†’</div>
+                  <div className="mm-card-arrow">→</div>
                 </div>
               );
             })}
@@ -385,7 +385,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
         />
       )}
 
-      {/* Send Batch Modal â€” triggered by both the bulk "Send Modules" button and per-card send icon */}
+      {/* Send Batch Modal — triggered by both the bulk "Send Modules" button and per-card send icon */}
       {showSendBatchModal && (
         <SendBatchModal
           modules={modules}
@@ -399,9 +399,9 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   );
 }
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-// Dynamic Form â€” renders fields based on module definition
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
+// Dynamic Form — renders fields based on module definition
+// ═══════════════════════════════════════════════════════════════════════════
 export function DynamicForm({ module, onSave, onCancel, onClear }) {
   const [fields, setFields] = useState(() => [...(module.fields || [])]);
   const [values, setValues] = useState(() => {
@@ -471,7 +471,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
         setValues(emptyValues);
         // Notify Data Manager to remove this module's card immediately
         window.dispatchEvent(new CustomEvent("records_changed", { detail: { cleared: module.name } }));
-        console.log(`âœ… Module '${module.name}' data cleared â€” Data Manager notified.`);
+        console.log(`✅ Module '${module.name}' data cleared — Data Manager notified.`);
         // Also notify parent to remove this module from filledModules tracking
         onClear?.();
         // Navigate back to the module list (don't leave user on empty form)
@@ -539,7 +539,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
       {showFieldBuilder && (
         <div style={{marginBottom: "20px", padding: "16px", background: "var(--bg-secondary)", border: "1px dashed var(--surface-border)", borderRadius: "var(--radius-md)", animation: "slideUp 0.2s ease"}}>
           <h4 style={{marginBottom: "12px", fontSize: "0.95rem", color: "var(--primary-hover)"}}>
-            {editingFieldIndex !== null ? "âœï¸ Edit Field" : "âœ¨ Add New Field"}
+            {editingFieldIndex !== null ? "✏️ Edit Field" : "✨ Add New Field"}
           </h4>
           <div className="input-grid">
             <div className="input-field">
@@ -586,8 +586,8 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
             <label style={{display: "flex", justifyContent: "space-between", alignItems: "center"}}>
               <span>{field.label} {field.required && <span style={{color:"var(--error)"}}>*</span>}</span>
                 <div style={{display: "flex", gap: "6px", opacity: 0.8}}>
-                  <button type="button" onClick={() => openEditBuilder(i, field)} title="Edit Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>âœï¸</button>
-                  <button type="button" onClick={() => deleteField(i)} title="Delete Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>âŒ</button>
+                  <button type="button" onClick={() => openEditBuilder(i, field)} title="Edit Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>✏️</button>
+                  <button type="button" onClick={() => deleteField(i)} title="Delete Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>❌</button>
                 </div>
             </label>
             {field.type === "textarea" ? (
@@ -628,24 +628,24 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
       </div>
       <div className="module-form-actions">
         <div style={{ display: "flex", gap: "10px" }}>
-          <button type="button" className="btn small-btn cancel-btn" onClick={onCancel}>â† Back</button>
+          <button type="button" className="btn small-btn cancel-btn" onClick={onCancel}>← Back</button>
           <button type="button" className="btn small-btn" onClick={handleReset} style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}>Clear Data</button>
         </div>
           <button type="submit" className="btn primary-btn module-submit-btn">
-            ðŸ’¾ Save Module Data
+            💾 Save Module Data
           </button>
       </div>
     </form>
   );
 }
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-// Module Form Modal â€” shared for Create & Edit
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
+// Module Form Modal — shared for Create & Edit
+// ═══════════════════════════════════════════════════════════════════════════
 function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
   const isEdit = mode === "edit";
   const [name, setName] = useState(isEdit ? module.name : "");
-  const [icon, setIcon] = useState(isEdit ? module.icon : "ðŸ“‹");
+  const [icon, setIcon] = useState(isEdit ? module.icon : "📋");
   const [roleAccess, setRoleAccess] = useState(
     isEdit && module.role_access ? [...module.role_access] : ["faculty", "student"]
   );
@@ -694,7 +694,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
   return (
     <div className="modal-overlay animate-fade-in" onClick={onClose}>
       <div className="modal-box glass-form mm-modal-scale" onClick={e => e.stopPropagation()} style={{ maxWidth: 600, maxHeight: "85vh", overflowY: "auto" }}>
-        <h3 style={{marginBottom:"16px"}}>{isEdit ? "ðŸ› ï¸ Customize Module" : "âœ¨ Create New Module"}</h3>
+        <h3 style={{marginBottom:"16px"}}>{isEdit ? "🛠️ Customize Module" : "✨ Create New Module"}</h3>
         <form onSubmit={handleSubmit}>
           {/* Module Name */}
           <div className="input-grid" style={{marginBottom:"20px"}}>
@@ -795,7 +795,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
 }
 
 // â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• 
-// Role Access Modal â€” lets super_admin toggle role_access on any module
+// Role Access Modal — lets super_admin toggle role_access on any module
 // â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• 
 function RoleAccessModal({ module, onClose, onSave }) {
   const [access, setAccess] = useState([...(module.role_access || ["faculty", "student"])]);
@@ -804,7 +804,7 @@ function RoleAccessModal({ module, onClose, onSave }) {
   return (
     <div className="modal-overlay animate-fade-in" onClick={onClose}>
       <div className="modal-box glass-form mm-modal-scale" onClick={e => e.stopPropagation()} style={{maxWidth:400}}>
-        <h3 style={{marginBottom:"4px"}}>ðŸ›¡ï¸ Role Access</h3>
+        <h3 style={{marginBottom:"4px"}}>🛡️ Role Access</h3>
         <p style={{color:"var(--text-muted)",fontSize:"0.85rem",marginBottom:"20px"}}>{module.icon} {module.name}</p>
         <div style={{display:"flex",flexDirection:"column",gap:"10px",marginBottom:"20px"}}>
           {["faculty", "student"].map(r => (
@@ -836,19 +836,19 @@ function RoleAccessModal({ module, onClose, onSave }) {
 }
 
 function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast }) {
-  // â”€â”€ Module / batch state â”€â”€
+  // ── Module / batch state ──
   const [batchName,      setBatchName]      = useState("");
   const [selectedIds,    setSelectedIds]    = useState(() =>
     preselectedModule ? [preselectedModule.moduleId] : modules.map(m => m.moduleId)
   );
 
-  // â”€â”€ Recipient type â”€â”€  "faculty" | "student"
+  // ── Recipient type ──  "faculty" | "student"
   const [recipientType,  setRecipientType]  = useState("faculty");
 
-  // â”€â”€ Faculty distribution â”€â”€  "all" | "custom"
+  // ── Faculty distribution ──  "all" | "custom"
   const [facultyTarget,  setFacultyTarget]  = useState("all");
 
-  // â”€â”€ Custom faculty state â”€â”€
+  // ── Custom faculty state ──
   const [departments,       setDepartments]       = useState([]);   // available dept list from API
   const [loadingDepts,      setLoadingDepts]       = useState(false);
   const [activeDept,        setActiveDept]         = useState(null); // currently expanded dept
@@ -858,14 +858,14 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
 
   const [sending, setSending] = useState(false);
 
-  // â”€â”€ Toggle helpers â”€â”€
+  // ── Toggle helpers ──
   const toggleModule = (id) =>
     setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
   const toggleFacultyUser = (userId) =>
     setSelectedFacultyIds(prev => prev.includes(userId) ? prev.filter(x => x !== userId) : [...prev, userId]);
 
-  // â”€â”€ Load departments when Custom is first chosen â”€â”€
+  // ── Load departments when Custom is first chosen ──
   useEffect(() => {
     if (facultyTarget !== "custom" || departments.length > 0) return;
     setLoadingDepts(true);
@@ -875,10 +875,10 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
       .finally(() => setLoadingDepts(false));
   }, [facultyTarget, departments.length, showToast]);
 
-  // â”€â”€ Load faculty for a department on demand â”€â”€
+  // ── Load faculty for a department on demand ──
   const loadDeptFaculty = async (dept) => {
     if (facultyByDept[dept]) {
-      // Already loaded â€” just toggle expand
+      // Already loaded — just toggle expand
       setActiveDept(prev => prev === dept ? null : dept);
       return;
     }
@@ -894,7 +894,7 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
     }
   };
 
-  // â”€â”€ Select / deselect all in a department â”€â”€
+  // ── Select / deselect all in a department ──
   const toggleDeptAll = (dept) => {
     const members = facultyByDept[dept] || [];
     const ids = members.map(u => u.userId).filter(Boolean);
@@ -906,7 +906,7 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
     }
   };
 
-  // â”€â”€ Send â”€â”€
+  // ── Send ──
   const handleSend = async () => {
     if (!batchName.trim()) { showToast?.("Please enter a Module Name", "error"); return; }
     if (selectedIds.length === 0) { showToast?.("Select at least one form", "error"); return; }
@@ -926,7 +926,7 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
     }
   };
 
-  // â”€â”€ Computed counts â”€â”€
+  // ── Computed counts ──
   const customRecipientCount = selectedFacultyIds.length;
 
   return (
@@ -936,13 +936,13 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
         onClick={e => e.stopPropagation()}
         style={{ maxWidth: 560, maxHeight: "92vh", overflowY: "auto" }}
       >
-        {/* â”€â”€ Header â”€â”€ */}
-        <h3 style={{ marginBottom: "6px" }}>ðŸ“¤ Send Module</h3>
+        {/* ── Header ── */}
+        <h3 style={{ marginBottom: "6px" }}>📤 Send Module</h3>
         <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", marginBottom: "20px" }}>
           Selected forms will be grouped under one module name. Users receive a single notification.
         </p>
 
-        {/* â”€â”€ Module Name â”€â”€ */}
+        {/* ── Module Name ── */}
         <div style={{ marginBottom: "20px" }}>
           <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "6px", color: "var(--text-secondary)" }}>
             Module Name <span style={{ color: "var(--error)" }}>*</span>
@@ -976,7 +976,7 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
           </div>
         </div>
 
-        {/* â”€â”€ Form Selection â”€â”€ */}
+        {/* ── Form Selection ── */}
         <div style={{ marginBottom: "20px" }}>
           <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "8px", color: "var(--text-secondary)" }}>
             Include Forms ({selectedIds.length} of {modules.length} selected)
@@ -1013,7 +1013,7 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
                   onChange={() => toggleModule(mod.moduleId)}
                   style={{ width: 15, height: 15, cursor: "pointer", accentColor: "#3b82f6" }}
                 />
-                <span style={{ fontSize: "1.1rem" }}>{mod.icon || "ðŸ“‹"}</span>
+                <span style={{ fontSize: "1.1rem" }}>{mod.icon || "📋"}</span>
                 <span style={{ flex: 1, fontSize: "0.87rem", color: "var(--text-primary)", fontWeight: selectedIds.includes(mod.moduleId) ? 600 : 400 }}>
                   {mod.name}
                 </span>
@@ -1023,15 +1023,15 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
           </div>
         </div>
 
-        {/* â”€â”€ Step 1: Recipient Type â”€â”€ */}
+        {/* ── Step 1: Recipient Type ── */}
         <div style={{ marginBottom: "20px" }}>
           <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "10px", color: "var(--text-secondary)" }}>
             Send To
           </label>
           <div style={{ display: "flex", gap: "10px" }}>
             {[
-              { key: "faculty", emoji: "ðŸ‘©â€ðŸ«", label: "Faculty",  desc: "Institute faculty members", color: "#6366f1" },
-              { key: "student", emoji: "ðŸŽ“",  label: "Student",  desc: "All students in institute",   color: "#10b981" },
+              { key: "faculty", emoji: "👩‍🏫", label: "Faculty",  desc: "Institute faculty members", color: "#6366f1" },
+              { key: "student", emoji: "🎓",  label: "Student",  desc: "All students in institute",   color: "#10b981" },
             ].map(r => (
               <button key={r.key} type="button"
                 onClick={() => setRecipientType(r.key)}
@@ -1051,7 +1051,7 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
           </div>
         </div>
 
-        {/* â”€â”€ Step 2: Faculty Distribution (only when Faculty selected) â”€â”€ */}
+        {/* ── Step 2: Faculty Distribution (only when Faculty selected) ── */}
         {recipientType === "faculty" && (
           <div style={{ marginBottom: "20px" }}>
             <label style={{ display: "block", fontWeight: 600, fontSize: "0.88rem", marginBottom: "10px", color: "var(--text-secondary)" }}>
@@ -1073,14 +1073,14 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
                   }}
                 >
                   <div style={{ fontWeight: 700, fontSize: "0.88rem", color: facultyTarget === opt.key ? "#6366f1" : "var(--text-primary)" }}>
-                    {facultyTarget === opt.key ? "âœ“ " : ""}{opt.label}
+                    {facultyTarget === opt.key ? "✓ " : ""}{opt.label}
                   </div>
                   <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", marginTop: "3px" }}>{opt.desc}</div>
                 </button>
               ))}
             </div>
 
-            {/* â”€â”€ Custom Faculty Selection â”€â”€ */}
+            {/* ── Custom Faculty Selection ── */}
             {facultyTarget === "custom" && (
               <div style={{
                 border: "1px solid var(--surface-border)", borderRadius: "var(--radius-sm)",
@@ -1108,7 +1108,7 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
                 {/* Department list */}
                 {loadingDepts ? (
                   <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                    <span className="spinner" style={{ width: 16, height: 16, display: "inline-block" }} /> Loading departmentsâ€¦
+                    <span className="spinner" style={{ width: 16, height: 16, display: "inline-block" }} /> Loading departments…
                   </div>
                 ) : departments.length === 0 ? (
                   <div style={{ padding: "16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem" }}>
@@ -1136,10 +1136,10 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
                             onClick={() => loadDeptFaculty(dept)}
                           >
                             <span style={{ fontSize: "1rem", color: "#6366f1", minWidth: 16 }}>
-                              {isOpen ? "â–¾" : "â–¸"}
+                              {isOpen ? "▾" : "▸"}
                             </span>
                             <span style={{ flex: 1, fontWeight: 600, fontSize: "0.88rem", color: "var(--text-primary)" }}>
-                              ðŸ›ï¸ {dept}
+                              🏛️ {dept}
                             </span>
                             {selectedInDept > 0 && (
                               <span style={{
@@ -1218,19 +1218,19 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
           </div>
         )}
 
-        {/* â”€â”€ Info box â”€â”€ */}
+        {/* ── Info box ── */}
         <div style={{
           padding: "10px 14px", borderRadius: "var(--radius-sm)",
           background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.2)",
           fontSize: "0.8rem", color: "#10b981", marginBottom: "20px"
         }}>
           {recipientType === "student"
-            ? <>âœ… Will be sent to <strong>all students</strong> in your institute.</>
+            ? <>✅ Will be sent to <strong>all students</strong> in your institute.</>
             : facultyTarget === "all"
-              ? <>âœ… Will be sent to <strong>all faculty</strong> in your institute.</>
+              ? <>✅ Will be sent to <strong>all faculty</strong> in your institute.</>
               : customRecipientCount > 0
-                ? <>âœ… Will be sent to <strong>{customRecipientCount} selected faculty</strong> member{customRecipientCount !== 1 ? "s" : ""}.</>
-                : <>âš ï¸ No faculty selected yet. Expand a department to select members.</>
+                ? <>✅ Will be sent to <strong>{customRecipientCount} selected faculty</strong> member{customRecipientCount !== 1 ? "s" : ""}.</>
+                : <>⚠️ No faculty selected yet. Expand a department to select members.</>
           }
         </div>
 
@@ -1246,7 +1246,7 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
             }
           >
             {sending
-              ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Sendingâ€¦</>
+              ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Sending…</>
               : <><SendIcon /> Send Module</>}
           </button>
         </div>
