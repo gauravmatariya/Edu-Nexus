@@ -28,7 +28,7 @@ function StudentIcon() { return (<svg width="24" height="24" viewBox="0 0 24 24"
 function DatabaseIcon() { return (<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>); }
 function ArrowIcon() { return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>); }
 function ModuleIcon() { return (<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>); }
-function ChartIcon() { return (<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>); }
+
 
 
 function AdminDashboard({ setCurrentView }) {
@@ -90,7 +90,6 @@ function AdminDashboard({ setCurrentView }) {
     ] : []),
     { icon: <DatabaseIcon />, title: "Data Manager", desc: "Process and audit academic data exports.", view: "excelManager", gradient: "linear-gradient(135deg, rgba(139,92,246,0.12), rgba(168,85,247,0.08))", iconColor: "#a78bfa" },
     { icon: <ModuleIcon />, title: "Module Manager", desc: "Create and manage academic form modules.", view: "moduleManager", gradient: "linear-gradient(135deg, rgba(6,182,212,0.12), rgba(34,211,238,0.08))", iconColor: "#22d3ee" },
-    { icon: <ChartIcon />, title: "AI Analytics", desc: "Intelligent data analysis and insights.", view: "aiExcelManager", gradient: "linear-gradient(135deg, rgba(16,185,129,0.12), rgba(52,211,153,0.08))", iconColor: "#34d399" },
   ];
 
   return (

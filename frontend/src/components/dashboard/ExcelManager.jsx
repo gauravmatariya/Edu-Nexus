@@ -420,7 +420,7 @@ function ExcelManager({ onRefresh, showToast }) {
               }}
               style={{ display: "flex", alignItems: "center", gap: "6px" }}
             >
-              📤 Export Bundle Data
+              📤 Export Data
             </button>
           </div>
         </div>

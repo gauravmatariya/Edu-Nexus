@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
 import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment } from "../../services/api";
 import { autoSelectIcon } from "../../utils/iconService";
+import AIManager from "./AIManager";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
@@ -114,6 +115,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [showSummary, setShowSummary] = useState(false);
   const [showSendBatchModal, setShowSendBatchModal] = useState(false);
   const [batchPreselect, setBatchPreselect] = useState(null);
+  const [showAIManager, setShowAIManager] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [roleAccessEditing, setRoleAccessEditing] = useState(null);
@@ -344,6 +346,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
               )}
 
               {!isStudent && (
+                <button className="btn primary-btn small-btn aim-trigger-btn" onClick={() => setShowAIManager(true)}>
+                  🤖 AI Manager
+                </button>
+              )}
+
+              {!isStudent && (
                 <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateBundleModal(true)}>
                   <PlusIcon/> Create Module
                 </button>
@@ -431,9 +439,9 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
               <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateModal(true)}>
                 <PlusIcon/> Create Form
               </button>
-              {!isStudent && onNavigate && (
-                <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#8b5cf6,#6d28d9)"}} onClick={() => onNavigate("aiExcelManager")}>
-                  🧠 AI Data Manager
+              {!isStudent && (
+                <button className="btn primary-btn small-btn aim-trigger-btn" onClick={() => setShowAIManager(true)}>
+                  🤖 AI Manager
                 </button>
               )}
               {isAdmin && (
@@ -537,6 +545,17 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           preselectedModule={batchPreselect}
           onClose={() => { setShowSendBatchModal(false); setBatchPreselect(null); }}
           onSend={handleBatchSend}
+          showToast={showToast}
+        />
+      )}
+
+      {/* ── AI Manager Overlay ── */}
+      {showAIManager && (
+        <AIManager
+          onClose={() => setShowAIManager(false)}
+          createBundle={createBundle}
+          assignModuleToBundle={assignModuleToBundle}
+          onModulesCreated={loadModules}
           showToast={showToast}
         />
       )}

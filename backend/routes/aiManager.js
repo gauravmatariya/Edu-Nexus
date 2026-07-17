@@ -1,0 +1,169 @@
+/**
+ * routes/aiManager.js — AI Manager API routes.
+ *
+ * POST /analyze-document — Upload a document for AI-powered analysis.
+ *   Returns structured module definitions ready for bundle creation.
+ *
+ * Protected by JWT auth + role authorization.
+ * File upload via multer (memory storage, 50MB limit).
+ */
+
+const express  = require("express");
+const multer   = require("multer");
+const router   = express.Router();
+
+const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+const { analyzeDocument, isConfigured }     = require("../services/ai");
+
+// ── Multer config for AI document uploads ──────────────────────────────────
+const AI_ALLOWED_MIMES = new Set([
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "text/csv",
+  "application/csv",
+  "text/plain",
+  "text/rtf",
+  "application/rtf",
+  "application/vnd.oasis.opendocument.spreadsheet",
+  "text/tab-separated-values",
+  "image/jpeg",
+  "image/png",
+  "application/octet-stream", // fallback for unusual file types
+]);
+
+const aiUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50 MB
+  fileFilter: (req, file, cb) => {
+    if (AI_ALLOWED_MIMES.has(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error(`Unsupported file type: ${file.mimetype}`));
+    }
+  },
+});
+
+// ── POST /analyze-document ─────────────────────────────────────────────────
+router.post(
+  "/analyze-document",
+  authenticateToken,
+  authorizeRoles("admin", "super_admin", "university_admin", "institute_admin", "faculty"),
+  (req, res, next) => {
+    aiUpload.single("document")(req, res, (err) => {
+      if (err) {
+        if (err.code === "LIMIT_FILE_SIZE") {
+          return res.status(413).json({ error: "Document too large. Maximum size is 50MB." });
+        }
+        return res.status(400).json({ error: err.message || "File upload failed." });
+      }
+      next();
+    });
+  },
+  async (req, res) => {
+    try {
+      // Check if AI is configured
+      if (!isConfigured()) {
+        return res.status(503).json({
+          error: "AI service is not configured. Please set OPENAI_API_KEY in the server environment.",
+        });
+      }
+
+      // Validate file
+      if (!req.file) {
+        return res.status(400).json({ error: "No document uploaded." });
+      }
+
+      const { buffer, originalname, mimetype } = req.file;
+
+      console.log("[AI Route] Document analysis requested by user %s: %s (%s, %d bytes)",
+        req.user.userId, originalname, mimetype, buffer.length);
+
+      // Run analysis pipeline
+      const result = await analyzeDocument(buffer, originalname, mimetype);
+
+      return res.json({
+        success: true,
+        bundleName: result.bundleName,
+        modules: result.modules,
+        metadata: result.metadata,
+      });
+
+    } catch (err) {
+      console.error("[AI Route] Analysis failed:", err.message);
+
+      // Map known errors to appropriate HTTP codes
+      if (err.message.includes("OPENROUTER_API_KEY")) {
+        return res.status(503).json({ error: "AI service not configured. Contact administrator." });
+      }
+      if (err.message.includes("authentication failed") || err.message.includes("API key")) {
+        return res.status(401).json({ error: "AI service authentication failed. Check API key." });
+      }
+      if (err.message.includes("timeout") || err.message.includes("timed out")) {
+        return res.status(504).json({ error: "AI analysis timed out. Try a smaller document." });
+      }
+      if (err.message.includes("rate limit") || err.message.includes("Rate limit")) {
+        return res.status(429).json({ error: "AI service is busy. Please try again in a moment." });
+      }
+      if (err.message.includes("No text content")) {
+        return res.status(400).json({ error: err.message });
+      }
+      if (err.message.includes("invalid JSON") || err.message.includes("no valid modules")) {
+        return res.status(502).json({ error: "AI returned unexpected results. Please retry." });
+      }
+
+      return res.status(500).json({ error: err.message || "Document analysis failed." });
+    }
+  }
+);
+
+// ── GET /status — Check AI service availability ────────────────────────────
+router.get(
+  "/status",
+  authenticateToken,
+  (req, res) => {
+    res.json({
+      configured: isConfigured(),
+      model: process.env.AI_MODEL || "openrouter/auto",
+    });
+  }
+);
+
+// ── GET /test — Test AI service connectivity (for admins) ──────────────────
+router.get(
+  "/test",
+  authenticateToken,
+  authorizeRoles("admin", "super_admin"),
+  async (req, res) => {
+    try {
+      if (!isConfigured()) {
+        return res.status(503).json({ error: "AI service is not configured." });
+      }
+
+      // Re-import the client directly to use chatCompletion for testing
+      const { chatCompletion } = require("../services/ai/openRouterClient");
+      
+      const responseText = await chatCompletion(
+        "You are a helpful assistant.",
+        "Hello! Please respond with a valid JSON object like this: {\"message\": \"System is online\"}.",
+        { response_format: { type: "json_object" } }
+      );
+
+      let parsed;
+      try {
+        parsed = JSON.parse(responseText);
+      } catch (err) {
+        parsed = { rawText: responseText };
+      }
+
+      res.json({ success: true, response: parsed });
+    } catch (err) {
+      console.error("[AI Route] Test failed:", err.message);
+      res.status(500).json({ error: err.message || "Test failed" });
+    }
+  }
+);
+
+module.exports = router;

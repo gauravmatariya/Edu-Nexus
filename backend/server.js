@@ -152,6 +152,10 @@ app.use("/api/notifications", notificationsRoutes);
 const assignedModulesRoutes = require("./routes/assignedModules");
 app.use("/api/assigned-modules", assignedModulesRoutes);
 
+// AI Manager (document analysis + module generation)
+const aiManagerRoutes = require("./routes/aiManager");
+app.use("/api/ai", aiManagerRoutes);
+
 
 // ── Global error handler ───────────────────────────────────────────────────
 app.use((err, req, res, next) => {

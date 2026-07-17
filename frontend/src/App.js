@@ -36,7 +36,6 @@ import {
 
 // Dashboard (Lazy loaded)
 const ExcelManager    = React.lazy(() => import("./components/dashboard/ExcelManager"));
-const AIExcelManager  = React.lazy(() => import("./components/dashboard/AIExcelManager"));
 const AddDataForm     = React.lazy(() => import("./components/dashboard/AddDataForm"));
 const ModuleManager   = React.lazy(() => import("./components/dashboard/ModuleManager"));
 const UserProfile     = React.lazy(() => import("./components/dashboard/UserProfile"));
@@ -64,11 +63,11 @@ function getDefaultView(role) {
 }
 
 const ALLOWED_VIEWS = {
-  super_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
-  university_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
-  institute_admin: ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
-  admin:       ["adminDashboard", "userManagement", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
-  faculty:     ["facultyDashboard", "facultyData", "excelManager", "aiExcelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
   student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules"],
 };
 
@@ -317,18 +316,6 @@ function App() {
                 </motion.div>
               )}
 
-
-              {/* ── AI Data Manager ── */}
-              {currentView === "aiExcelManager" && (
-                <motion.div key="aiExcelManager" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition} className="dashboard-view animate-fade-in">
-                  <div className="form-header-bar">
-                    <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView(getDashboardView())}>← Dashboard</button>
-                    <h2>🤖 AI Data Manager</h2>
-                    <div style={{ width: 44 }} />
-                  </div>
-                  <AIExcelManager showToast={showToast} />
-                </motion.div>
-              )}
 
               {/* ── User Management (Super Admin only) ── */}
               {currentView === "userManagement" && (

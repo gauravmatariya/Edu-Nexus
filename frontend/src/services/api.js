@@ -196,6 +196,22 @@ export const exportFacultyReport = async () => {
   a.remove();
 };
 
+// ── AI Manager — Document Analysis ─────────────────────────────────────────
+
+export const analyzeDocumentAI = (file) => {
+  const fd = new FormData();
+  fd.append("document", file);
+  return backendApi
+    .post("/api/ai/analyze-document", fd, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 120000, // 2 min timeout for AI analysis
+    })
+    .then((r) => r.data);
+};
+
+export const checkAIStatus = () =>
+  backendApi.get("/api/ai/status").then((r) => r.data);
+
 // ── AI Excel Manager — Imported Files ──────────────────────────────────────
 
 export const uploadImportedFile = (file) => {
