@@ -488,7 +488,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                 return (
                   <div
                     key={mod._id}
-                    className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} ${customizeMode ? "mm-card-editable" : ""}`}
+                    className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} mm-card-editable`}
                     onClick={() => setActiveModule(mod)} style={{ cursor: "pointer", animationDelay: `${(idx % 10) * 0.04}s` }}
                   >
                     {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
@@ -737,9 +737,13 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
                 <option value="select">Dropdown</option>
                 <option value="url">URL Link</option>
                 <option value="email">Email</option>
+                <option value="phone">Phone</option>
                 <option value="file">File Upload</option>
                 <option value="checklist">Checklist</option>
+                <option value="checkbox">Checkbox</option>
+                <option value="radio">Radio</option>
                 <option value="year">Year</option>
+                <option value="signature">Signature</option>
               </select>
             </div>
             {(newField.type === "select" || newField.type === "checklist") && (
@@ -798,6 +802,26 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
               <input type="file" onChange={e => handleChange(field.name, e.target.files[0] ? e.target.files[0].name : "")} />
             ) : field.type === "year" ? (
               <input type="number" min="1900" max="2100" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder={field.label} />
+            ) : field.type === "phone" ? (
+              <input type="tel" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder="e.g. +91 9876543210" />
+            ) : field.type === "checkbox" ? (
+              <label style={{display:"flex",alignItems:"center",gap:"8px",cursor:"pointer"}}>
+                <input type="checkbox" checked={values[field.name] === "true" || values[field.name] === true} onChange={e => handleChange(field.name, e.target.checked ? "true" : "false")} style={{width:"18px",height:"18px"}} />
+                <span style={{fontSize:"0.9rem",color:"var(--text-secondary)"}}>{values[field.name] === "true" ? "Yes" : "No"}</span>
+              </label>
+            ) : field.type === "radio" ? (
+              <div style={{display:"flex",gap:"12px",flexWrap:"wrap"}}>
+                {(field.options || ["Yes","No"]).map(opt => (
+                  <label key={opt} style={{display:"flex",alignItems:"center",gap:"4px",cursor:"pointer"}}>
+                    <input type="radio" name={field.name} value={opt} checked={values[field.name] === opt} onChange={e => handleChange(field.name, e.target.value)} />
+                    {opt}
+                  </label>
+                ))}
+              </div>
+            ) : field.type === "signature" ? (
+              <div style={{border:"2px dashed var(--surface-border)",borderRadius:"var(--radius-md)",padding:"20px",textAlign:"center",color:"var(--text-muted)",fontSize:"0.85rem"}}>
+                <input type="text" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder="Type your full name as signature" style={{textAlign:"center",fontFamily:"'Dancing Script', cursive",fontSize:"1.2rem"}} />
+              </div>
             ) : (
               <input type={field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "month" ? "month" : field.type === "url" ? "url" : field.type === "email" ? "email" : "text"}
                 value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)}

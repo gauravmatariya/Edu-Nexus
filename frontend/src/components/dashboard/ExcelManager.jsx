@@ -273,6 +273,65 @@ function ExcelManager({ onRefresh, showToast }) {
     XLSX.utils.book_append_sheet(wb, ws, openBundle.bundle.name.substring(0, 31));
 
     const safeFileName = `${openBundle.bundle.name.replace(/\s+/g, "_")}_Export`;
+
+    if (format === "pdf" || format === "docx") {
+      let htmlContent = `<html><head><title>${safeFileName}</title><style>
+        body { font-family: sans-serif; margin: 20px; }
+        h1 { text-align: center; color: #333; }
+        h2 { border-bottom: 2px solid #ccc; padding-bottom: 5px; margin-top: 30px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 14px; }
+        th, td { border: 1px solid #aaa; padding: 8px; text-align: left; }
+        th { background-color: #f3f4f6; }
+      </style></head><body>`;
+      
+      htmlContent += `<h1>${openBundle.bundle.name}</h1>`;
+      
+      bundleModules.forEach(({ sectionName, records }) => {
+        if (records.length === 0) return;
+        htmlContent += `<h2>${sectionName}</h2>`;
+        htmlContent += `<table><thead><tr><th>Sr. No.</th>`;
+        const headers = getHeaders(sectionName);
+        headers.forEach(h => { htmlContent += `<th>${h.label}</th>`; });
+        htmlContent += `</tr></thead><tbody>`;
+        
+        records.forEach((record, idx) => {
+          htmlContent += `<tr><td>${idx + 1}</td>`;
+          headers.forEach(h => {
+            const val = record[h.key] !== undefined && record[h.key] !== null ? record[h.key] : "";
+            htmlContent += `<td>${String(val).replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td>`;
+          });
+          htmlContent += `</tr>`;
+        });
+        htmlContent += `</tbody></table>`;
+      });
+      htmlContent += `</body></html>`;
+
+      if (format === "pdf") {
+        const printWindow = window.open("", "_blank");
+        printWindow.document.write(htmlContent);
+        printWindow.document.close();
+        printWindow.focus();
+        setTimeout(() => {
+          printWindow.print();
+          printWindow.close();
+          showToast(`✅ PDF generated for "${openBundle.bundle.name}"`);
+        }, 500);
+      } else if (format === "docx") {
+        // Create a blob with the HTML content and tell the browser it's a docx
+        const blob = new Blob(['\ufeff', htmlContent], {
+            type: 'application/msword'
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${safeFileName}.doc`; // .doc is more compatible with simple HTML structure
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(`✅ Exported "${openBundle.bundle.name}" as DOC Document`);
+      }
+      return;
+    }
+
     if (format === "csv") {
       XLSX.writeFile(wb, `${safeFileName}.csv`, { bookType: "csv" });
       showToast(`✅ Exported "${openBundle.bundle.name}" as CSV`);
@@ -481,6 +540,20 @@ function ExcelManager({ onRefresh, showToast }) {
                 onClick={() => { setShowExportPicker(false); exportBundle("csv"); }}
               >
                 📥 Download .csv
+              </button>
+              <button
+                className="btn primary-btn"
+                style={{ padding: "12px 24px", fontSize: "0.95rem", background: "#ef4444", borderColor: "#ef4444" }}
+                onClick={() => { setShowExportPicker(false); exportBundle("pdf"); }}
+              >
+                📥 Download .pdf
+              </button>
+              <button
+                className="btn primary-btn"
+                style={{ padding: "12px 24px", fontSize: "0.95rem", background: "#3b82f6", borderColor: "#3b82f6" }}
+                onClick={() => { setShowExportPicker(false); exportBundle("docx"); }}
+              >
+                📥 Download .docx
               </button>
               <button
                 className="btn primary-btn"

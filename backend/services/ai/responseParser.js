@@ -2,7 +2,7 @@
  * services/ai/responseParser.js — Parse and validate OpenAI JSON responses.
  */
 
-const VALID_FIELD_TYPES = new Set(["text", "number", "date", "month", "url", "textarea", "select", "email", "file", "checklist", "year"]);
+const VALID_FIELD_TYPES = new Set(["text", "number", "date", "month", "url", "textarea", "select", "email", "file", "checklist", "year", "phone", "checkbox", "radio", "signature"]);
 
 /**
  * Strip markdown code fences from a string.

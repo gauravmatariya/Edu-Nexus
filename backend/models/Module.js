@@ -9,7 +9,7 @@ const mongoose = require("mongoose");
 const fieldSchema = new mongoose.Schema({
   name:     { type: String, required: true },
   label:    { type: String, required: true },
-  type:     { type: String, enum: ["text","number","date","month","url","textarea","select"], default: "text" },
+  type:     { type: String, enum: ["text","number","date","month","url","textarea","select","email","file","checklist","year","phone","checkbox","radio","signature"], default: "text" },
   required: { type: Boolean, default: false },
   options:  [String],
 }, { _id: false });

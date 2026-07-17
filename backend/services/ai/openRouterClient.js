@@ -83,135 +83,151 @@ function sleep(ms) {
  */
 async function chatCompletion(systemPrompt, userMessage, options = {}) {
   const client = getClient();
-  const model = process.env.AI_MODEL;
+  const primaryModel = process.env.AI_MODEL;
+  const fallbackModel = process.env.AI_MODEL_FALLBACK;
   
-  if (!model) {
+  if (!primaryModel) {
     throw new Error("AI_MODEL is not configured. Set it in backend/.env");
   }
 
-  const maxTokens   = options.maxTokens  || CONFIG.maxTokens;
-  const temperature = options.temperature ?? CONFIG.temperature;
-
-  const messages = [
-    { role: "system", content: systemPrompt },
-    { role: "user",   content: userMessage },
-  ];
+  const modelsToTry = [primaryModel];
+  if (fallbackModel && fallbackModel !== primaryModel) {
+    modelsToTry.push(fallbackModel);
+  }
 
   let lastError = null;
 
-  for (let attempt = 1; attempt <= CONFIG.maxRetries; attempt++) {
-    try {
-      const requestTime = new Date();
-      console.log("[%s] [AI/OpenRouter] Request attempt %d/%d (model: %s, max_tokens: %d)",
-        requestTime.toISOString(), attempt, CONFIG.maxRetries, model, maxTokens);
-
-      const requestPayload = {
-        model,
-        messages,
-        max_tokens: maxTokens,
-        temperature,
-      };
-
-      if (options.response_format) {
-        requestPayload.response_format = options.response_format;
-      } else {
-        requestPayload.response_format = { type: "json_object" };
-      }
-
-      const response = await client.chat.completions.create(requestPayload);
-
-      const responseTime = new Date();
-      const elapsed = responseTime.getTime() - requestTime.getTime();
-      const content = response.choices?.[0]?.message?.content || "";
-      const usage   = response.usage;
-      const actualModel = response.model || model; 
-
-      if (!content || content.trim() === "") {
-         throw new Error("OpenRouter returned an empty response.");
-      }
-
-      if (requestPayload.response_format?.type === "json_object") {
-         try {
-            JSON.parse(content);
-         } catch (e) {
-            throw new Error("Invalid JSON response.");
-         }
-      }
-
-      console.log("[%s] [AI/OpenRouter] Response received in %dms | Model used: %s | Tokens: (prompt: %d, completion: %d, total: %d)",
-        responseTime.toISOString(),
-        elapsed,
-        actualModel,
-        usage?.prompt_tokens || 0,
-        usage?.completion_tokens || 0,
-        usage?.total_tokens || 0
-      );
-
-      return content;
-
-    } catch (err) {
-      lastError = err;
-      
-      const errorMsg = err.message || err.toString();
-      console.error("[AI/OpenRouter] Error during attempt %d: %s", attempt, errorMsg);
-
-      // Rate limit — wait and retry
-      if (err.status === 429) {
-        const retryAfter = parseInt(err.headers?.["retry-after"] || "5", 10);
-        const waitMs = retryAfter * 1000;
-        console.warn("[AI/OpenRouter] Rate limited (429). Waiting %ds before retry...", retryAfter);
-        await sleep(waitMs);
-        continue;
-      }
-
-      // Auth error — don't retry
-      if (err.status === 401 || err.status === 403) {
-        throw new Error("OpenRouter authentication failed. Check your API key.");
-      }
-
-      // Timeout — retry with backoff
-      if (err.code === "ETIMEDOUT" || err.code === "ECONNABORTED" || errorMsg.toLowerCase().includes("timeout")) {
-        const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
-        console.warn("[AI/OpenRouter] Request timed out. Retrying in %dms...", delay);
-        await sleep(delay);
-        continue;
-      }
-
-      // Network error — retry with backoff
-      if (err.code === "ENOTFOUND" || err.code === "ECONNREFUSED" || err.code === "ECONNRESET" || errorMsg.includes("fetch")) {
-        const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
-        console.warn("[AI/OpenRouter] Network error (%s). Retrying in %dms...", err.code || errorMsg, delay);
-        await sleep(delay);
-        continue;
-      }
-
-      // Server error (5xx) — retry with backoff
-      if (err.status >= 500) {
-        const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
-        console.warn("[AI/OpenRouter] Server error (%d). Retrying in %dms...", err.status, delay);
-        await sleep(delay);
-        continue;
-      }
-
-      // Empty response or Invalid JSON — retry with backoff
-      if (errorMsg === "OpenRouter returned an empty response." || errorMsg === "Invalid JSON response.") {
-         const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
-         console.warn("[AI/OpenRouter] %s Retrying in %dms...", errorMsg, delay);
-         await sleep(delay);
-         continue;
-      }
-
-      // If it's a structural error (like API_MODEL missing), just throw
-      if (errorMsg.includes("AI_MODEL") || errorMsg.includes("OPENROUTER")) {
-         throw err;
-      }
-
-      throw err;
+  for (const model of modelsToTry) {
+    const isRetry = model !== primaryModel;
+    if (isRetry) {
+      console.log("[AI/OpenRouter] ⚡ Primary model failed. Switching to fallback: %s", model);
     }
+
+    for (let attempt = 1; attempt <= CONFIG.maxRetries; attempt++) {
+      try {
+        const maxTokens   = options.maxTokens  || CONFIG.maxTokens;
+        const temperature = options.temperature ?? CONFIG.temperature;
+
+        const messages = [
+          { role: "system", content: systemPrompt },
+          { role: "user",   content: userMessage },
+        ];
+
+        const requestTime = new Date();
+        console.log("[%s] [AI/OpenRouter] Request attempt %d/%d (model: %s, max_tokens: %d)",
+          requestTime.toISOString(), attempt, CONFIG.maxRetries, model, maxTokens);
+
+        const requestPayload = {
+          model,
+          messages,
+          max_tokens: maxTokens,
+          temperature,
+        };
+
+        if (options.response_format) {
+          requestPayload.response_format = options.response_format;
+        } else {
+          requestPayload.response_format = { type: "json_object" };
+        }
+
+        const response = await client.chat.completions.create(requestPayload);
+
+        const responseTime = new Date();
+        const elapsed = responseTime.getTime() - requestTime.getTime();
+        const content = response.choices?.[0]?.message?.content || "";
+        const usage   = response.usage;
+        const actualModel = response.model || model; 
+
+        if (!content || content.trim() === "") {
+           throw new Error("OpenRouter returned an empty response.");
+        }
+
+        if (requestPayload.response_format?.type === "json_object") {
+           try {
+              JSON.parse(content);
+           } catch (e) {
+              throw new Error("Invalid JSON response.");
+           }
+        }
+
+        console.log("[%s] [AI/OpenRouter] Response received in %dms | Model used: %s | Tokens: (prompt: %d, completion: %d, total: %d)",
+          responseTime.toISOString(),
+          elapsed,
+          actualModel,
+          usage?.prompt_tokens || 0,
+          usage?.completion_tokens || 0,
+          usage?.total_tokens || 0
+        );
+
+        return content;
+
+      } catch (err) {
+        lastError = err;
+        
+        const errorMsg = err.message || err.toString();
+        console.error("[AI/OpenRouter] Error during attempt %d (model: %s): %s", attempt, model, errorMsg);
+
+        // Auth error — don't retry, but DO try fallback
+        if (err.status === 401 || err.status === 403) {
+          console.warn("[AI/OpenRouter] Auth failed for model %s. Will try fallback if available.", model);
+          break; // break inner loop, try next model
+        }
+
+        // If it's a config error, just throw immediately
+        if (errorMsg.includes("AI_MODEL") || errorMsg.includes("OPENROUTER")) {
+           throw err;
+        }
+
+        // Rate limit — wait and retry
+        if (err.status === 429) {
+          const retryAfter = parseInt(err.headers?.["retry-after"] || "5", 10);
+          const waitMs = retryAfter * 1000;
+          console.warn("[AI/OpenRouter] Rate limited (429). Waiting %ds before retry...", retryAfter);
+          await sleep(waitMs);
+          continue;
+        }
+
+        // Timeout — retry with backoff
+        if (err.code === "ETIMEDOUT" || err.code === "ECONNABORTED" || errorMsg.toLowerCase().includes("timeout")) {
+          const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
+          console.warn("[AI/OpenRouter] Request timed out. Retrying in %dms...", delay);
+          await sleep(delay);
+          continue;
+        }
+
+        // Network error — retry with backoff
+        if (err.code === "ENOTFOUND" || err.code === "ECONNREFUSED" || err.code === "ECONNRESET" || errorMsg.includes("fetch")) {
+          const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
+          console.warn("[AI/OpenRouter] Network error (%s). Retrying in %dms...", err.code || errorMsg, delay);
+          await sleep(delay);
+          continue;
+        }
+
+        // Server error (5xx) — retry with backoff
+        if (err.status >= 500) {
+          const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
+          console.warn("[AI/OpenRouter] Server error (%d). Retrying in %dms...", err.status, delay);
+          await sleep(delay);
+          continue;
+        }
+
+        // Empty response or Invalid JSON — retry with backoff
+        if (errorMsg === "OpenRouter returned an empty response." || errorMsg === "Invalid JSON response.") {
+           const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
+           console.warn("[AI/OpenRouter] %s Retrying in %dms...", errorMsg, delay);
+           await sleep(delay);
+           continue;
+        }
+
+        // Unknown error — break inner loop, try fallback
+        break;
+      }
+    }
+    // Inner retry loop exhausted for this model, try next model
   }
 
-  // All retries exhausted
-  console.error("[AI/OpenRouter] All %d attempts failed. Last error: %s", CONFIG.maxRetries, lastError?.message);
+  // All models and retries exhausted
+  console.error("[AI/OpenRouter] All models and retries exhausted. Last error: %s", lastError?.message);
   throw lastError || new Error("OpenRouter request failed after all retries");
 }
 

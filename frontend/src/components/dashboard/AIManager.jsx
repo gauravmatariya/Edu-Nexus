@@ -223,7 +223,7 @@ function analyzeTextDocument(text, fileName) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 const STEPS = ["upload", "analyzing", "review", "generating", "done"];
-const ACCEPTED_EXTENSIONS = [".pdf",".doc",".docx",".xls",".xlsx",".csv",".ods",".txt",".rtf",".tsv"];
+const ACCEPTED_EXTENSIONS = [".pdf",".doc",".docx",".xls",".xlsx",".csv",".ods",".txt",".rtf",".tsv",".ppt",".pptx",".odt"];
 const SPREADSHEET_EXTENSIONS = [".xlsx",".xls",".csv",".ods",".tsv"];
 
 export default function AIManager({
@@ -510,7 +510,7 @@ export default function AIManager({
                 <p className="aim-dropzone-title">Drop your document here</p>
                 <p className="aim-dropzone-sub">or click to browse files</p>
                 <div className="aim-dropzone-formats">
-                  {["XLSX","CSV","PDF","DOCX","TXT","ODS","RTF"].map(f => (
+                  {["XLSX","CSV","PDF","DOCX","PPTX","TXT","ODS","RTF","ODT"].map(f => (
                     <span key={f} className="aim-format-chip">{f}</span>
                   ))}
                 </div>

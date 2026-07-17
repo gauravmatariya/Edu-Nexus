@@ -804,6 +804,16 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institut
       return res.status(403).json({ error: "You can only delete modules belonging to your institute." });
     }
 
+    // Clean up template if it exists
+    if (mod.hasTemplate) {
+      const ModuleTemplate = require("../models/ModuleTemplate");
+      await ModuleTemplate.deleteOne({ moduleId: mod.moduleId });
+    }
+
+    // Cleanup UserData for this module
+    const UserData = require("../models/UserData");
+    await UserData.deleteMany({ moduleName: mod.name });
+
     await Module.findByIdAndDelete(req.params.id);
     cache.invalidatePrefix("modules_");
     res.json({ message: "Module deleted" });
