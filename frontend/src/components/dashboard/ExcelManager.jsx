@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
-import BundleCard from "../common/BundleCard";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
 import { fetchRecords, fetchModules } from "../../services/api";
 import * as XLSX from "xlsx";
@@ -426,27 +425,32 @@ function ExcelManager({ onRefresh, showToast }) {
           </div>
         </div>
 
-        {/* Module grid */}
-        <div className="module-grid" style={{ marginTop: '24px' }}>
-          {bundleModules.map(({ activity, records, sectionName }) => {
+        {/* Module grid — uses mm-grid / mm-card to match Add New Module */}
+        <div className="mm-grid" style={{ marginTop: '24px' }}>
+          {bundleModules.map(({ activity, records, sectionName }, idx) => {
             const count      = records.length;
             const fieldCount = activity.fields ? activity.fields.length : getHeaders(sectionName).length;
             return (
               <div
                 key={activity.id}
-                className="module-card"
+                className={`mm-card ${count > 0 ? "mm-card-filled" : ""}`}
                 onClick={() => openModuleView(sectionName)}
-                style={{ cursor: "pointer" }}
+                style={{ cursor: "pointer", animationDelay: `${(idx % 10) * 0.04}s` }}
               >
-                <div className="module-card-icon">{activity.icon}</div>
-                <div className="module-card-body">
-                  <div className="module-card-title">{activity.title}</div>
-                  <div className="module-card-meta">
+                {count > 0 && (
+                  <div className="mm-card-check" title={`${count} record${count !== 1 ? "s" : ""}`}
+                    style={{ fontSize: "0.65rem", fontWeight: 800 }}>
+                    {count}
+                  </div>
+                )}
+                <div className="mm-card-icon">{activity.icon}</div>
+                <div className="mm-card-body">
+                  <div className="mm-card-title">{activity.title}</div>
+                  <div className="mm-card-meta">
                     {count} record{count !== 1 ? "s" : ""} · {fieldCount} fields
                   </div>
                 </div>
-                {count > 0 && <div className="module-card-badge">{count}</div>}
-                <div className="module-card-arrow" style={{ fontSize: "1.1rem", color: "var(--text-muted)", opacity: 0.5 }}>›</div>
+                <div className="mm-card-arrow">→</div>
               </div>
             );
           })}
