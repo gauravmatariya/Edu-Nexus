@@ -240,7 +240,6 @@ export default function AIManager({
   const [analysisResult, setAnalysisResult] = useState(null); // { bundleName, modules }
   const [bundleName, setBundleName] = useState("");
   const [error, setError] = useState("");
-  const [generatedBundleId, setGeneratedBundleId] = useState(null);
   const fileInputRef = useRef(null);
   const progressRef = useRef(null);
 
@@ -422,7 +421,6 @@ export default function AIManager({
       }
 
       setProgress(100);
-      setGeneratedBundleId(newBundleId);
 
       // Reload modules in ModuleManager
       if (onModulesCreated) onModulesCreated();
@@ -640,7 +638,6 @@ export default function AIManager({
                   setFileName("");
                   setError("");
                   setProgress(0);
-                  setGeneratedBundleId(null);
                 }}>
                   Upload Another Document
                 </button>
