@@ -67,7 +67,7 @@ router.post(
       // Check if AI is configured
       if (!isConfigured()) {
         return res.status(503).json({
-          error: "AI service is not configured. Please set OPENAI_API_KEY in the server environment.",
+          error: "AI service is not configured. Please set OPENROUTER_API_KEY in the server environment.",
         });
       }
 
@@ -126,7 +126,7 @@ router.get(
   (req, res) => {
     res.json({
       configured: isConfigured(),
-      model: process.env.AI_MODEL || "openrouter/auto",
+      model: process.env.AI_MODEL,
     });
   }
 );
@@ -147,7 +147,7 @@ router.get(
       
       const responseText = await chatCompletion(
         "You are a helpful assistant.",
-        "Hello! Please respond with a valid JSON object like this: {\"message\": \"System is online\"}.",
+        "Hello! Please respond with a valid JSON object containing a 'message' and the 'model' you are using (which should be Gemini 2.0 Flash Free).",
         { response_format: { type: "json_object" } }
       );
 

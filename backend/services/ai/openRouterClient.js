@@ -3,7 +3,7 @@
  *
  * Features:
  *  - API key and Base URL from process.env (never logged or returned)
- *  - Automatic model routing via openrouter/auto
+ *  - Strict model enforcement via AI_MODEL in process.env
  *  - Automatic retry with exponential backoff (3 attempts)
  *  - Rate limit detection (HTTP 429) with wait-and-retry
  *  - Configurable timeout
@@ -15,7 +15,7 @@ const OpenAI = require("openai");
 
 // ── Configuration ─────────────────────────────────────────────────────────
 const CONFIG = {
-  model:       process.env.AI_MODEL             || "openrouter/auto",
+  model:       process.env.AI_MODEL,
   maxTokens:   parseInt(process.env.OPENAI_MAX_TOKENS || "4096", 10),
   timeoutMs:   parseInt(process.env.OPENAI_TIMEOUT_MS || "60000", 10),
   temperature: 0.1,        // Low temperature for structured output
@@ -52,7 +52,7 @@ function getClient() {
         "X-Title": "EduNexus AI Manager",
       }
     });
-    console.log("[AI/OpenRouter] Client initialized (model: %s, endpoint: %s)", CONFIG.model, baseURL);
+    console.log("[AI/OpenRouter] Client initialized (endpoint: %s)", baseURL);
   }
   return _client;
 }
@@ -83,8 +83,12 @@ function sleep(ms) {
  */
 async function chatCompletion(systemPrompt, userMessage, options = {}) {
   const client = getClient();
-  // Ensure we always use the model from process.env if not explicitly overridden by the caller for a specific reason
-  const model       = options.model      || process.env.AI_MODEL || CONFIG.model;
+  const model = process.env.AI_MODEL;
+  
+  if (!model) {
+    throw new Error("AI_MODEL is not configured. Set it in backend/.env");
+  }
+
   const maxTokens   = options.maxTokens  || CONFIG.maxTokens;
   const temperature = options.temperature ?? CONFIG.temperature;
 
@@ -97,12 +101,10 @@ async function chatCompletion(systemPrompt, userMessage, options = {}) {
 
   for (let attempt = 1; attempt <= CONFIG.maxRetries; attempt++) {
     try {
-      console.log("[AI/OpenRouter] Request attempt %d/%d (model: %s, max_tokens: %d)",
-        attempt, CONFIG.maxRetries, model, maxTokens);
+      const requestTime = new Date();
+      console.log("[%s] [AI/OpenRouter] Request attempt %d/%d (model: %s, max_tokens: %d)",
+        requestTime.toISOString(), attempt, CONFIG.maxRetries, model, maxTokens);
 
-      const startTime = Date.now();
-
-      // OpenRouter supports standard OpenAI chat completion parameters.
       const requestPayload = {
         model,
         messages,
@@ -110,8 +112,6 @@ async function chatCompletion(systemPrompt, userMessage, options = {}) {
         temperature,
       };
 
-      // OpenRouter supports response_format: { type: "json_object" } for many models.
-      // We pass it through if provided in options.
       if (options.response_format) {
         requestPayload.response_format = options.response_format;
       } else {
@@ -120,16 +120,26 @@ async function chatCompletion(systemPrompt, userMessage, options = {}) {
 
       const response = await client.chat.completions.create(requestPayload);
 
-      const elapsed = Date.now() - startTime;
+      const responseTime = new Date();
+      const elapsed = responseTime.getTime() - requestTime.getTime();
       const content = response.choices?.[0]?.message?.content || "";
       const usage   = response.usage;
-      const actualModel = response.model || model; // OpenRouter returns the actual model used when routing
+      const actualModel = response.model || model; 
 
       if (!content || content.trim() === "") {
          throw new Error("OpenRouter returned an empty response.");
       }
 
-      console.log("[AI/OpenRouter] Response received in %dms (model routed to: %s, prompt: %d, completion: %d, total: %d tokens)",
+      if (requestPayload.response_format?.type === "json_object") {
+         try {
+            JSON.parse(content);
+         } catch (e) {
+            throw new Error("Invalid JSON response.");
+         }
+      }
+
+      console.log("[%s] [AI/OpenRouter] Response received in %dms | Model used: %s | Tokens: (prompt: %d, completion: %d, total: %d)",
+        responseTime.toISOString(),
         elapsed,
         actualModel,
         usage?.prompt_tokens || 0,
@@ -141,6 +151,9 @@ async function chatCompletion(systemPrompt, userMessage, options = {}) {
 
     } catch (err) {
       lastError = err;
+      
+      const errorMsg = err.message || err.toString();
+      console.error("[AI/OpenRouter] Error during attempt %d: %s", attempt, errorMsg);
 
       // Rate limit — wait and retry
       if (err.status === 429) {
@@ -153,12 +166,11 @@ async function chatCompletion(systemPrompt, userMessage, options = {}) {
 
       // Auth error — don't retry
       if (err.status === 401 || err.status === 403) {
-        console.error("[AI/OpenRouter] Authentication error: %s", err.message);
         throw new Error("OpenRouter authentication failed. Check your API key.");
       }
 
       // Timeout — retry with backoff
-      if (err.code === "ETIMEDOUT" || err.code === "ECONNABORTED" || err.message?.includes("timeout")) {
+      if (err.code === "ETIMEDOUT" || err.code === "ECONNABORTED" || errorMsg.toLowerCase().includes("timeout")) {
         const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
         console.warn("[AI/OpenRouter] Request timed out. Retrying in %dms...", delay);
         await sleep(delay);
@@ -166,9 +178,9 @@ async function chatCompletion(systemPrompt, userMessage, options = {}) {
       }
 
       // Network error — retry with backoff
-      if (err.code === "ENOTFOUND" || err.code === "ECONNREFUSED" || err.code === "ECONNRESET" || err.message?.includes("fetch")) {
+      if (err.code === "ENOTFOUND" || err.code === "ECONNREFUSED" || err.code === "ECONNRESET" || errorMsg.includes("fetch")) {
         const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
-        console.warn("[AI/OpenRouter] Network error (%s). Retrying in %dms...", err.code || err.message, delay);
+        console.warn("[AI/OpenRouter] Network error (%s). Retrying in %dms...", err.code || errorMsg, delay);
         await sleep(delay);
         continue;
       }
@@ -181,15 +193,19 @@ async function chatCompletion(systemPrompt, userMessage, options = {}) {
         continue;
       }
 
-      // Unknown error (could be an empty response thrown above)
-      if (err.message === "OpenRouter returned an empty response.") {
+      // Empty response or Invalid JSON — retry with backoff
+      if (errorMsg === "OpenRouter returned an empty response." || errorMsg === "Invalid JSON response.") {
          const delay = CONFIG.baseDelay * Math.pow(2, attempt - 1);
-         console.warn("[AI/OpenRouter] Empty response. Retrying in %dms...", delay);
+         console.warn("[AI/OpenRouter] %s Retrying in %dms...", errorMsg, delay);
          await sleep(delay);
          continue;
       }
 
-      console.error("[AI/OpenRouter] Unexpected error: %s", err.message);
+      // If it's a structural error (like API_MODEL missing), just throw
+      if (errorMsg.includes("AI_MODEL") || errorMsg.includes("OPENROUTER")) {
+         throw err;
+      }
+
       throw err;
     }
   }
