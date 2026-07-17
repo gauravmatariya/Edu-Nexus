@@ -556,14 +556,14 @@
     justify-content: center;
   }
 
-  /* Show card controls always on mobile (no hover) */
-  .mm-card-controls {
+  /* Show card controls only in customize mode on mobile */
+  .mm-card-editable .mm-card-controls {
     opacity: 1;
     pointer-events: auto;
     transform: translateY(0);
   }
 
-  .mm-ctrl-btn {
+  .mm-card-editable .mm-ctrl-btn {
     opacity: 1;
     transform: translateY(0) scale(1);
   }

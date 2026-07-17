@@ -78,13 +78,19 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
       return res.status(400).json({ error: "Module name and fields are required" });
     }
 
-    const moduleId = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
-    const sheetSection = name;
+    let finalName = name;
+    let moduleId = finalName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
+    
+    let counter = 1;
+    let exists = await Module.findOne({ moduleId });
+    while (exists) {
+      finalName = `${name} (${counter})`;
+      moduleId = finalName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
+      exists = await Module.findOne({ moduleId });
+      counter++;
+    }
 
-    const instituteName = req.user.role === "institute_admin" ? req.user.instituteName : req.body.instituteName || "";
-
-    const exists = await Module.findOne({ moduleId });
-    if (exists) return res.status(409).json({ error: "Module with this name already exists" });
+    const sheetSection = finalName;
 
     // Use the MongoDB _id embedded in the JWT — avoids a User.findOne lookup
     // and guarantees createdBy is always a valid ObjectId (not a UUID string).
@@ -116,7 +122,7 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
 
     const mod = await Module.create({
       moduleId,
-      name,
+      name: finalName,
       icon: icon || "📋",
       sheetSection,
       fields,
