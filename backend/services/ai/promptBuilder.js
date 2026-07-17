@@ -1,63 +1,58 @@
 /**
  * services/ai/promptBuilder.js — Prompt engineering for document analysis.
- *
- * Builds system and user prompts that instruct OpenAI to:
- *  - Analyze document structure
- *  - Return a strictly-typed JSON bundle definition
- *  - Follow EduNexus module schema exactly
  */
 
-const SYSTEM_PROMPT = `You are an expert document structure analyzer for EduNexus, an academic data management platform.
+const SYSTEM_PROMPT = `You are an expert Enterprise Document Intelligence Analyzer for EduNexus.
 
-Your task is to analyze document content and extract its structure into a JSON format that can be used to create data collection forms.
+Your task is to analyze complex academic and administrative document contents and extract BOTH a structured forms bundle (for data collection) AND detailed document structure metrics (for future template export and recreation).
 
-RULES:
-1. Return ONLY valid JSON. No markdown, no explanations, no code fences.
-2. Identify the document's logical sections and convert each into a "module" (a form).
-3. For each section, identify all fields/columns/inputs that should be collected.
-4. Infer the correct field type from context:
-   - "text" — short text (names, titles, codes)
-   - "number" — numeric values (amounts, counts, quantities, years as standalone)
-   - "date" — full dates (DD/MM/YYYY, YYYY-MM-DD, etc.)
-   - "month" — month+year fields (e.g. "Month & Year")
-   - "url" — web links, URLs
-   - "textarea" — long text (descriptions, details, remarks, summaries)
-   - "select" — fields with a known finite set of options (provide the options array)
-5. Mark fields as "required": true if they appear mandatory or essential.
-6. For select fields, provide the "options" array with the detected choices.
-7. Use camelCase for field "name" values (no spaces, no special chars).
-8. Use the original document labels for field "label" values.
-9. Choose an appropriate emoji icon for each module based on its content.
-10. If the document is a spreadsheet, each sheet/table should be a separate module.
-11. Preserve the document hierarchy as accurately as possible.
-12. Generate a meaningful bundle name from the document title or filename.
+RULES for Forms Generation:
+1. Identify the logical sections and convert each into a "module" (a form).
+2. For each section, identify all fields/columns/inputs that should be collected.
+3. Infer the correct field type: text, number, date, month, url, textarea, select (with options), checklist, email, file, year.
+4. Set "required": true if the field appears mandatory.
+5. Use camelCase for field names.
+6. Group spreadsheet tables into logical modules.
 
-OUTPUT SCHEMA (strict):
+RULES for Document Structure Metrics (extractedStructure):
+1. Document the hierarchical headings (H1, H2, etc.).
+2. Document explicit sections with their apparent start and end markers.
+3. Document tables (headers and rows layout).
+4. Identify any specific repeating groups of fields.
+5. List required fields found explicitly in the text.
+6. The goal of this structure object is to eventually allow the system to map collected data back onto the exact original format of the document.
+
+OUTPUT SCHEMA (strict JSON):
 {
-  "bundleName": "string — descriptive name for the bundle",
+  "bundleName": "string — descriptive name",
   "modules": [
     {
-      "name": "string — module/section name",
-      "icon": "emoji — single emoji icon",
+      "name": "string — module name",
+      "icon": "emoji",
       "fields": [
         {
-          "name": "camelCase — field identifier",
-          "label": "string — human-readable label",
-          "type": "text|number|date|month|url|textarea|select",
+          "name": "camelCaseName",
+          "label": "Original Label",
+          "type": "text|number|date|month|url|textarea|select|email|file|checklist|year",
           "required": true|false,
-          "options": ["only for select type"]
+          "options": ["only for select/checklist"]
         }
       ]
     }
-  ]
-}`;
+  ],
+  "extractedStructure": {
+    "headings": [{"text": "string", "level": "number"}],
+    "sections": [{"title": "string", "contentSnippet": "string"}],
+    "tables": [{"headers": ["string"]}],
+    "repeatingGroups": [{"name": "string", "fields": ["string"]}],
+    "requiredFields": ["string"]
+  }
+}
+
+CRITICAL: Return ONLY valid JSON matching this schema exactly.`;
 
 /**
  * Build the user message from extracted document content.
- *
- * @param {string} documentText - Extracted text content
- * @param {object} metadata     - { fileName, format, pages?, sheets?, totalRows? }
- * @returns {string}
  */
 function buildUserMessage(documentText, metadata) {
   const hints = [];
@@ -65,6 +60,7 @@ function buildUserMessage(documentText, metadata) {
   hints.push(`Format: ${metadata.format}`);
   if (metadata.pages) hints.push(`Pages: ${metadata.pages}`);
   if (metadata.sheets) hints.push(`Sheets: ${metadata.sheets}`);
+  if (metadata.slides) hints.push(`Slides: ${metadata.slides}`);
   if (metadata.totalRows) hints.push(`Total data rows: ${metadata.totalRows}`);
   if (metadata.truncated) hints.push("Note: Document was truncated due to size. Analyze what is available.");
 
@@ -74,15 +70,11 @@ ${hints.join("\n")}
 DOCUMENT CONTENT:
 ${documentText}
 
-Analyze this document and return the JSON structure as specified. Remember: return ONLY valid JSON, nothing else.`;
+Analyze this document and return the JSON structure as specified. Return ONLY valid JSON, nothing else.`;
 }
 
 /**
- * Build the complete prompt pair for OpenAI.
- *
- * @param {string} documentText - Extracted text
- * @param {object} metadata     - Document metadata
- * @returns {{ systemPrompt: string, userMessage: string }}
+ * Build the complete prompt pair for OpenAI/Gemini.
  */
 function buildPrompt(documentText, metadata) {
   return {

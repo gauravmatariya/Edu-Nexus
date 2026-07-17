@@ -18,6 +18,7 @@ const moduleSchema = new mongoose.Schema({
   moduleId:     { type: String, required: true, unique: true },
   name:         { type: String, required: true },
   icon:         { type: String, default: "📋" },
+  autoIcon:     { type: Boolean, default: true },
   sheetSection: { type: String, required: true },
   fields:       [fieldSchema],
   isDefault:    { type: Boolean, default: false },
@@ -25,6 +26,8 @@ const moduleSchema = new mongoose.Schema({
   role_access:  { type: [String], enum: ["faculty","student","admin","super_admin","university_admin","institute_admin"], default: ["faculty","student"] },
   instituteName:{ type: String, default: "" },
   year:         { type: Number },
+  hasTemplate:  { type: Boolean, default: false },
+  templateVersion: { type: Number, default: 0 },
 }, { timestamps: true });
 
 const Module = mongoose.model("Module", moduleSchema);

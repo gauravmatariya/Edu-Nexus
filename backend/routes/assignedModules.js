@@ -428,6 +428,74 @@ router.get(
   }
 );
 
+/**
+ * GET /api/assigned-modules/admin/export/template?moduleId=xxx
+ * Exports data USING the original Template Memory (Phase 2 & 3: Format Preservation).
+ * Downloads the original file filled with user data.
+ */
+router.get(
+  "/admin/export/template",
+  authenticateToken,
+  authorizeRoles("super_admin", "university_admin", "institute_admin", "admin"),
+  async (req, res) => {
+    try {
+      const { moduleId } = req.query;
+      if (!moduleId) return res.status(400).json({ error: "moduleId is required" });
+
+      const ModuleTemplate = require("../models/ModuleTemplate");
+      const template = await ModuleTemplate.findOne({ moduleId });
+
+      if (!template || !template.originalFileData) {
+        return res.status(404).json({ error: "No template memory found for this module. Cannot preserve format." });
+      }
+
+      // If it's an Excel template, we can open it and append rows
+      if (template.originalMimeType && template.originalMimeType.includes("spreadsheetml")) {
+        const query = { status: "submitted", moduleId };
+        if (req.user.role !== "super_admin" && req.user.role !== "university_admin") {
+          query.instituteName = req.user.instituteName;
+        }
+
+        const submissions = await AssignedModule.find(query).sort({ submittedAt: 1 }).lean();
+        
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(template.originalFileData);
+        
+        const sheet = workbook.worksheets[0]; // Assuming first sheet
+        
+        if (submissions.length > 0) {
+          const fields = submissions[0].moduleFields || [];
+          
+          // Append each record to the end of the template sheet
+          for (const sub of submissions) {
+            const rowData = fields.map(f => formatValue((sub.formData || {})[f.name], f.type));
+            // Add identifying info at the end of the row
+            rowData.push(sub.userName || sub.userId);
+            rowData.push(sub.instituteName);
+            sheet.addRow(rowData);
+          }
+        }
+
+        const dateStr = new Date().toISOString().split("T")[0];
+        const fileName = `Preserved_Format_${moduleId}_${dateStr}.xlsx`;
+
+        res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+        await workbook.xlsx.write(res);
+        res.end();
+      } else {
+        // Not an excel file (e.g., PDF or DOCX template) - download the original raw template for now
+        res.setHeader("Content-Type", template.originalMimeType || "application/octet-stream");
+        res.setHeader("Content-Disposition", `attachment; filename="Original_Template_${template.originalFileName}"`);
+        res.send(template.originalFileData);
+      }
+    } catch (err) {
+      console.error("Template Export error:", err);
+      res.status(500).json({ error: "Failed to export using template memory", details: err.message });
+    }
+  }
+);
+
 // ── User routes ─────────────────────────────────────────────────────────────
 
 /**

@@ -117,6 +117,8 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok", uptime: process.uptime() });
 });
 
+app.get("/ping", (req, res) => res.status(200).send("pong"));
+
 
 // ── Route mounting ─────────────────────────────────────────────────────────
 
@@ -175,6 +177,16 @@ app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
   console.log(`   Environment: ${process.env.NODE_ENV || "development"}`);
   console.log(`   Frontend:    ${process.env.FRONTEND_URL || "http://localhost:3000"}`);
+  
+  // ── Render Keep-Alive Ping ───────────────────────────────────────────────
+  const selfUrl = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
+  setInterval(() => {
+    try {
+      fetch(`${selfUrl}/ping`).catch(() => {});
+    } catch (e) {
+      // Ignore if fetch is not globally available in older Node
+    }
+  }, 10 * 60 * 1000); // 10 minutes
 });
 
 // Connect DB and seed data after server is already listening

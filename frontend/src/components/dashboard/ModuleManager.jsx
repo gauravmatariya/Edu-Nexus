@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
-import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment } from "../../services/api";
+import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment, changeModuleTemplate, duplicateModule } from "../../services/api";
 import { autoSelectIcon } from "../../utils/iconService";
 import AIManager from "./AIManager";
 
@@ -214,6 +214,17 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
     if (!window.confirm("Delete this custom module? This cannot be undone.")) return;
     try { await deleteModule(id); showToast?.("Module deleted"); loadModules(); }
     catch (e) { showToast?.(e.response?.data?.error || "Failed to delete", "error"); }
+  };
+
+  // ── Duplicate Module ──
+  const handleDuplicateModule = async (id) => {
+    try {
+      await duplicateModule(id);
+      showToast?.("Module duplicated successfully");
+      loadModules();
+    } catch (e) {
+      showToast?.(e.response?.data?.error || "Failed to duplicate", "error");
+    }
   };
 
   // ── Send Module (bulk all → now opens batch modal with all modules pre-selected) ──
@@ -486,6 +497,11 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                         onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
                       <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
                         onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
+                      <button className="mm-ctrl-btn" title="Duplicate Module"
+                        style={{ color: "#8b5cf6" }}
+                        onClick={e => { e.stopPropagation(); handleDuplicateModule(mod._id); }}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                      </button>
                       <button className="mm-ctrl-btn mm-ctrl-shield" title="Edit role access"
                         onClick={e => { e.stopPropagation(); setRoleAccessEditing(mod); }}><ShieldIcon/></button>
                       {isAdmin && (
@@ -858,7 +874,49 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
   return (
     <div className="modal-overlay animate-fade-in" onClick={onClose}>
       <div className="modal-box glass-form mm-modal-scale" onClick={e => e.stopPropagation()} style={{ maxWidth: 600, maxHeight: "85vh", overflowY: "auto" }}>
-        <h3 style={{marginBottom:"16px"}}>{isEdit ? "🛠️ Customize Module" : "✨ Create New Module"}</h3>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <h3 style={{ margin: 0 }}>{isEdit ? "🛠️ Customize Module" : "✨ Create New Module"}</h3>
+          {isEdit && module.hasTemplate && (
+            <div>
+              <input
+                type="file"
+                id="change-template-file"
+                style={{ display: "none" }}
+                onChange={async (e) => {
+                  if (!e.target.files[0]) return;
+                  if (!window.confirm("Changing the template will overwrite the existing module format. Continue?")) return;
+                  setSaving(true);
+                  try {
+                    const formData = new FormData();
+                    formData.append("document", e.target.files[0]);
+                    const res = await changeModuleTemplate(module.moduleId, formData);
+                    if (res.success && res.newFields) {
+                      setFields(res.newFields.map(f => ({
+                        ...f,
+                        options: Array.isArray(f.options) ? f.options.join(", ") : (f.options || "")
+                      })));
+                      alert("Template updated! Review the updated fields and click Save Changes.");
+                    }
+                  } catch (err) {
+                    alert(err.response?.data?.error || "Failed to change template");
+                  } finally {
+                    setSaving(false);
+                    e.target.value = null; // reset
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn small-btn aim-trigger-btn"
+                style={{ padding: "4px 10px", fontSize: "0.85rem", boxShadow: "none" }}
+                onClick={() => document.getElementById("change-template-file").click()}
+                disabled={saving}
+              >
+                📎 Change Template
+              </button>
+            </div>
+          )}
+        </div>
         <form onSubmit={handleSubmit}>
           {/* Module Name */}
           <div className="input-grid" style={{marginBottom:"20px"}}>

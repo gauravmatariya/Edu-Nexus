@@ -1,36 +1,21 @@
 /**
  * services/ai/responseParser.js — Parse and validate OpenAI JSON responses.
- *
- * Handles:
- *  - Stripping markdown code fences if present
- *  - JSON parsing with error recovery
- *  - Schema validation
- *  - Field type normalization
- *  - Field name sanitization and deduplication
  */
 
-const VALID_FIELD_TYPES = new Set(["text", "number", "date", "month", "url", "textarea", "select"]);
+const VALID_FIELD_TYPES = new Set(["text", "number", "date", "month", "url", "textarea", "select", "email", "file", "checklist", "year"]);
 
 /**
  * Strip markdown code fences from a string.
- * Handles ```json ... ``` and ``` ... ```
  */
 function stripCodeFences(str) {
   let cleaned = str.trim();
-
-  // Remove leading ```json or ```
   if (cleaned.startsWith("```")) {
     const firstNewline = cleaned.indexOf("\n");
-    if (firstNewline > -1) {
-      cleaned = cleaned.substring(firstNewline + 1);
-    }
+    if (firstNewline > -1) cleaned = cleaned.substring(firstNewline + 1);
   }
-
-  // Remove trailing ```
   if (cleaned.endsWith("```")) {
     cleaned = cleaned.substring(0, cleaned.length - 3);
   }
-
   return cleaned.trim();
 }
 
@@ -42,18 +27,11 @@ function toCamelCase(label) {
     .replace(/[^a-zA-Z0-9\s]/g, "")
     .trim()
     .split(/\s+/)
-    .map((word, i) =>
-      i === 0
-        ? word.toLowerCase()
-        : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
-    )
+    .map((word, i) => i === 0 ? word.toLowerCase() : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join("")
     .substring(0, 40) || "field";
 }
 
-/**
- * Deduplicate field names within a module by appending a counter.
- */
 function deduplicateFieldNames(fields) {
   const seen = new Map();
   return fields.map(field => {
@@ -69,9 +47,6 @@ function deduplicateFieldNames(fields) {
   });
 }
 
-/**
- * Validate and normalize a single field object.
- */
 function normalizeField(raw) {
   if (!raw || typeof raw !== "object") return null;
 
@@ -79,16 +54,10 @@ function normalizeField(raw) {
   if (!label) return null;
 
   let name = String(raw.name || "").trim();
-  // Ensure name is valid camelCase
-  if (!name || /[^a-zA-Z0-9_]/.test(name)) {
-    name = toCamelCase(label);
-  }
+  if (!name || /[^a-zA-Z0-9_]/.test(name)) name = toCamelCase(label);
 
-  // Normalize type
   let type = String(raw.type || "text").toLowerCase().trim();
-  if (!VALID_FIELD_TYPES.has(type)) {
-    type = "text";
-  }
+  if (!VALID_FIELD_TYPES.has(type)) type = "text";
 
   const field = {
     name,
@@ -97,8 +66,7 @@ function normalizeField(raw) {
     required: Boolean(raw.required),
   };
 
-  // Only include options for select type
-  if (type === "select" && Array.isArray(raw.options) && raw.options.length > 0) {
+  if ((type === "select" || type === "checklist") && Array.isArray(raw.options) && raw.options.length > 0) {
     field.options = raw.options.map(o => String(o).trim()).filter(Boolean);
   }
 
@@ -109,18 +77,13 @@ function normalizeField(raw) {
  * Validate and normalize the full AI response.
  *
  * @param {string} responseText - Raw text from OpenAI
- * @returns {{ bundleName: string, modules: Array }}
- * @throws {Error} if response is invalid
+ * @returns {{ bundleName: string, modules: Array, extractedStructure?: object }}
  */
 function parseAIResponse(responseText) {
-  if (!responseText || typeof responseText !== "string") {
-    throw new Error("Empty response from AI");
-  }
+  if (!responseText || typeof responseText !== "string") throw new Error("Empty response from AI");
 
-  // Strip code fences if present
   const cleaned = stripCodeFences(responseText);
 
-  // Parse JSON
   let parsed;
   try {
     parsed = JSON.parse(cleaned);
@@ -129,10 +92,7 @@ function parseAIResponse(responseText) {
     throw new Error("AI returned invalid JSON. Please retry.");
   }
 
-  // Validate top-level structure
-  if (!parsed || typeof parsed !== "object") {
-    throw new Error("AI response is not a valid object");
-  }
+  if (!parsed || typeof parsed !== "object") throw new Error("AI response is not a valid object");
 
   const bundleName = String(parsed.bundleName || parsed.bundle_name || "AI Generated Bundle").trim();
 
@@ -140,7 +100,6 @@ function parseAIResponse(responseText) {
     throw new Error("AI could not identify any modules in this document. Try a more structured document.");
   }
 
-  // Validate and normalize each module
   const modules = [];
   for (const rawModule of parsed.modules) {
     if (!rawModule || typeof rawModule !== "object") continue;
@@ -152,16 +111,11 @@ function parseAIResponse(responseText) {
 
     let fields = [];
     if (Array.isArray(rawModule.fields)) {
-      fields = rawModule.fields
-        .map(normalizeField)
-        .filter(Boolean);
+      fields = rawModule.fields.map(normalizeField).filter(Boolean);
     }
 
-    if (fields.length === 0) continue; // Skip modules with no valid fields
-
-    // Deduplicate field names
+    if (fields.length === 0) continue;
     fields = deduplicateFieldNames(fields);
-
     modules.push({ name, icon, fields });
   }
 
@@ -174,7 +128,11 @@ function parseAIResponse(responseText) {
     modules.reduce((s, m) => s + m.fields.length, 0)
   );
 
-  return { bundleName, modules };
+  return { 
+    bundleName, 
+    modules,
+    extractedStructure: parsed.extractedStructure || null
+  };
 }
 
 module.exports = { parseAIResponse, stripCodeFences, toCamelCase };

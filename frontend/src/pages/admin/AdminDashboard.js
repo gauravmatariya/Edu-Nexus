@@ -32,12 +32,16 @@ function ModuleIcon() { return (<svg width="24" height="24" viewBox="0 0 24 24" 
 
 
 function AdminDashboard({ setCurrentView }) {
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // 1. Check for cached stats in sessionStorage
+  const [stats, setStats] = useState(() => {
+    const cached = sessionStorage.getItem("admin_dashboard_stats");
+    return cached ? JSON.parse(cached) : null;
+  });
+  const [loading, setLoading] = useState(!stats); // Only true if no cache
   const [greeting, setGreeting] = useState("");
 
   const role = localStorage.getItem("auth_role");
-  const displayName = "gaurav patel";
+  const displayName = localStorage.getItem("auth_name") || localStorage.getItem("auth_username") || "User";
 
   useEffect(() => {
     const hour = new Date().getHours();
@@ -50,26 +54,17 @@ function AdminDashboard({ setCurrentView }) {
     (async () => {
       try {
         const statsRes = await backendApi.get("/api/dashboard/stats");
-        setStats({ ...statsRes.data });
+        setStats(statsRes.data);
+        sessionStorage.setItem("admin_dashboard_stats", JSON.stringify(statsRes.data));
       } catch (err) {
         console.error("Stats fetch error:", err);
-        setStats({ totalUsers: 0, facultyCount: 0, studentCount: 0, totalActivityRecords: 0 });
+        if (!stats) setStats({ totalUsers: 0, facultyCount: 0, studentCount: 0, totalActivityRecords: 0 });
       } finally {
         setLoading(false);
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  if (loading) {
-    return (
-      <div className="admin-dash-loading">
-        <div className="admin-dash-loading-inner">
-          <span className="spinner" style={{ width: 36, height: 36, borderWidth: 3 }} />
-          <p>Loading dashboard analytics...</p>
-        </div>
-      </div>
-    );
-  }
 
   const cards = [
     { icon: <UsersIcon />, label: "Total Users", value: stats?.totalUsers ?? 0, color: "indigo", gradient: "linear-gradient(135deg, #6366f1, #818cf8)", glowColor: "rgba(99,102,241,0.35)", path: "/manage-users", view: "userManagement" },
@@ -120,13 +115,13 @@ function AdminDashboard({ setCurrentView }) {
         {cards.map((card, i) => (
           <div
             key={i}
-            className="admin-dash-stat-card"
-            onClick={() => handleCardClick(card.path, card.view)}
+            className={`admin-dash-stat-card ${loading ? 'skeleton-card' : ''}`}
+            onClick={() => !loading && handleCardClick(card.path, card.view)}
             role="button"
             tabIndex={0}
             style={{ "--card-glow": card.glowColor, animationDelay: `${i * 0.08}s` }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
+              if (!loading && (e.key === "Enter" || e.key === " ")) {
                 e.preventDefault();
                 handleCardClick(card.path, card.view);
               }
@@ -141,11 +136,13 @@ function AdminDashboard({ setCurrentView }) {
               </div>
             </div>
             <div className="admin-dash-stat-value">
-              <AnimatedCounter value={card.value} />
+              {loading ? <span className="skeleton-text skeleton-value"></span> : <AnimatedCounter value={card.value} />}
             </div>
-            <div className="admin-dash-stat-label">{card.label}</div>
+            <div className="admin-dash-stat-label">
+              {loading ? <span className="skeleton-text skeleton-label"></span> : card.label}
+            </div>
             <div className="admin-dash-stat-bar">
-              <div className="admin-dash-stat-bar-fill" style={{ background: card.gradient, width: `${Math.min(100, (card.value / Math.max(1, stats?.totalUsers || 1)) * 100)}%` }} />
+              <div className="admin-dash-stat-bar-fill" style={{ background: card.gradient, width: loading ? '0%' : `${Math.min(100, (card.value / Math.max(1, stats?.totalUsers || 1)) * 100)}%` }} />
             </div>
           </div>
         ))}

@@ -127,7 +127,37 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
       role_access: Array.isArray(role_access) && role_access.length > 0
         ? role_access
         : ["faculty", "student"],
+      hasTemplate: !!req.body.templateId,
+      templateVersion: req.body.templateId ? 1 : 0,
     });
+
+    // If templateId was provided (Phase 3), link it
+    if (req.body.templateId) {
+      const ModuleTemplate = require("../models/ModuleTemplate");
+      try {
+        const template = await ModuleTemplate.findById(req.body.templateId);
+        if (template) {
+          if (template.moduleId.startsWith("temp_")) {
+            // First module using this template, just update the ID
+            template.moduleId = mod.moduleId;
+            await template.save();
+          } else {
+            // Template already linked to another module (bundle scenario), duplicate it
+            await ModuleTemplate.create({
+              moduleId: mod.moduleId,
+              originalFileName: template.originalFileName,
+              originalMimeType: template.originalMimeType,
+              originalFileData: template.originalFileData,
+              fileSize: template.fileSize,
+              extractedStructure: template.extractedStructure,
+              version: 1,
+            });
+          }
+        }
+      } catch (tmplErr) {
+        console.error("Failed to link template to module:", tmplErr.message);
+      }
+    }
 
     // Send notifications to all faculty in that institute if instituteName is set
     if (instituteName) {
@@ -642,6 +672,64 @@ router.post("/reset-all", authenticateToken, authorizeRoles("super_admin", "inst
 });
 
 
+
+// ── POST duplicate a module ───────────────────────────────────────────────────
+router.post("/:id/duplicate", authenticateToken, authorizeRoles("super_admin", "institute_admin"), async (req, res) => {
+  try {
+    const originalMod = await Module.findById(req.params.id);
+    if (!originalMod) return res.status(404).json({ error: "Module not found" });
+
+    // institute_admin can only duplicate modules that belong to their own institute or default modules (to make custom copies)
+    if (req.user.role === "institute_admin" && !originalMod.isDefault && originalMod.instituteName !== req.user.instituteName) {
+      return res.status(403).json({ error: "You can only duplicate modules belonging to your institute." });
+    }
+
+    const newName = originalMod.name + " (Copy)";
+    const newModuleId = newName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "") + "_" + Date.now().toString().slice(-4);
+    
+    // Copy the module
+    const duplicatedMod = await Module.create({
+      moduleId: newModuleId,
+      name: newName,
+      icon: originalMod.icon,
+      sheetSection: newName,
+      fields: originalMod.fields,
+      isDefault: false,
+      createdBy: req.user._id || originalMod.createdBy,
+      instituteName: req.user.role === "institute_admin" ? req.user.instituteName : originalMod.instituteName,
+      year: originalMod.year,
+      role_access: originalMod.role_access,
+      hasTemplate: originalMod.hasTemplate,
+      templateVersion: originalMod.templateVersion,
+    });
+
+    // If it has a template, duplicate the template memory too
+    if (originalMod.hasTemplate) {
+      const ModuleTemplate = require("../models/ModuleTemplate");
+      const existingTemplate = await ModuleTemplate.findOne({ moduleId: originalMod.moduleId });
+      if (existingTemplate) {
+        await ModuleTemplate.create({
+          moduleId: duplicatedMod.moduleId,
+          originalFileName: existingTemplate.originalFileName,
+          originalMimeType: existingTemplate.originalMimeType,
+          originalFileData: existingTemplate.originalFileData,
+          fileSize: existingTemplate.fileSize,
+          extractedStructure: existingTemplate.extractedStructure,
+          formattingRules: existingTemplate.formattingRules,
+          exportTemplate: existingTemplate.exportTemplate,
+          mappingRules: existingTemplate.mappingRules,
+          version: existingTemplate.version,
+        });
+      }
+    }
+
+    cache.invalidatePrefix("modules_");
+    res.status(201).json(duplicatedMod);
+  } catch (err) {
+    console.error("Duplicate module error:", err);
+    res.status(500).json({ error: "Failed to duplicate module: " + err.message });
+  }
+});
 
 // ── PUT update custom module (super_admin or institute_admin for own modules) ──
 router.put("/:id", authenticateToken, authorizeRoles("super_admin", "institute_admin"), async (req, res) => {

@@ -14,9 +14,7 @@ const backendApi = axios.create({ baseURL: BACKEND_URL });
 backendApi.interceptors.request.use((config) => {
   const token = localStorage.getItem("auth_token");
   if (token) config.headers.Authorization = `Bearer ${token}`;
-  // Prevent browser from caching API responses (critical for multi-user isolation)
-  config.headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
-  config.headers["Pragma"] = "no-cache";
+  // Allow standard browser caching for better performance
   return config;
 });
 
@@ -59,7 +57,7 @@ export const deleteActivity = (fileName, section, index) =>
 // ── Central DB Records (New System) ───────────────────────────────────────
 // Primary API for reading module form submissions (activityrecords collection)
 export const fetchRecords = () =>
-  backendApi.get(`/api/records?fresh=1&_t=${Date.now()}`).then((r) => r.data);
+  backendApi.get(`/api/records`).then((r) => r.data);
 
 // Save form data via the clean formData route (POST /save-data)
 export const saveFormData = (userId, moduleId, data) =>
@@ -113,6 +111,7 @@ export const disconnectGoogleDrive = () =>
 
 // ── User Management ─────────────────────────────────────────────────────
 
+export const changeModuleTemplate = (moduleId, fileData) => backendApi.post(`/api/ai/change-template/${moduleId}`, fileData, { headers: { "Content-Type": "multipart/form-data" } }).then(res => res.data);
 export const fetchUsers = (page = 1, limit = 50) =>
   backendApi.get("/api/users", { params: { page, limit } }).then((r) => r.data);
 
@@ -159,14 +158,10 @@ export const fetchModules = () =>
 export const createModule = (data) =>
   backendApi.post("/api/modules", data).then((r) => r.data);
 
-export const updateModule = (id, data) =>
-  backendApi.put(`/api/modules/${id}`, data).then((r) => r.data);
-
-export const deleteModule = (id) =>
-  backendApi.delete(`/api/modules/${id}`).then((r) => r.data);
-
-export const updateModuleRoleAccess = (id, role_access) =>
-  backendApi.put(`/api/modules/${id}/role-access`, { role_access }).then((r) => r.data);
+export const updateModule = (id, data) => backendApi.put(`/api/modules/${id}`, data).then((r) => r.data);
+export const deleteModule = (id) => backendApi.delete(`/api/modules/${id}`).then((r) => r.data);
+export const updateModuleRoleAccess = (id, role_access) => backendApi.put(`/api/modules/${id}/role-access`, { role_access }).then((r) => r.data);
+export const duplicateModule = (id) => backendApi.post(`/api/modules/${id}/duplicate`).then((r) => r.data);
 
 export const sendAllModules = () =>
   backendApi.post(`/api/modules/send-all`).then((r) => r.data);
@@ -314,6 +309,30 @@ export const exportAssignedModuleReport = (moduleId = "") => {
     a.click();
     window.URL.revokeObjectURL(dlUrl);
     a.remove();
+  });
+};
+
+export const exportTemplateReport = (moduleId) => {
+  const fullUrl = `/api/assigned-modules/admin/export/template?moduleId=${moduleId}`;
+  backendApi.get(fullUrl, { responseType: "blob" }).then(response => {
+    // Try to get original filename from headers if possible, otherwise use default
+    const contentDisposition = response.headers['content-disposition'];
+    let filename = `Template_Export_${moduleId}.xlsx`;
+    if (contentDisposition) {
+      const match = contentDisposition.match(/filename="(.+)"/);
+      if (match) filename = match[1];
+    }
+    const blob = new Blob([response.data]);
+    const dlUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = dlUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(dlUrl);
+    a.remove();
+  }).catch(err => {
+    alert("Template memory not found or export failed.");
   });
 };
 

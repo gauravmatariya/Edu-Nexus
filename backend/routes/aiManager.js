@@ -84,11 +84,29 @@ router.post(
       // Run analysis pipeline
       const result = await analyzeDocument(buffer, originalname, mimetype);
 
+      // Save Template Memory (Phase 3)
+      const ModuleTemplate = require("../models/ModuleTemplate");
+      let templateId = null;
+      try {
+        const template = await ModuleTemplate.create({
+          moduleId: "temp_" + Date.now().toString(36), // Will be updated when module is created
+          originalFileName: originalname,
+          originalMimeType: mimetype,
+          originalFileData: buffer,
+          fileSize: buffer.length,
+          extractedStructure: result.extractedStructure || null,
+        });
+        templateId = template._id;
+      } catch (tmplErr) {
+        console.error("[AI Route] Failed to save template memory:", tmplErr.message);
+      }
+
       return res.json({
         success: true,
         bundleName: result.bundleName,
         modules: result.modules,
         metadata: result.metadata,
+        templateId: templateId,
       });
 
     } catch (err) {
@@ -115,6 +133,68 @@ router.post(
       }
 
       return res.status(500).json({ error: err.message || "Document analysis failed." });
+    }
+  }
+);
+
+// ── POST /change-template/:moduleId ─────────────────────────────────────────
+router.post(
+  "/change-template/:moduleId",
+  authenticateToken,
+  authorizeRoles("admin", "super_admin", "university_admin", "institute_admin"),
+  (req, res, next) => {
+    aiUpload.single("document")(req, res, (err) => {
+      if (err) {
+        if (err.code === "LIMIT_FILE_SIZE") {
+          return res.status(413).json({ error: "Document too large. Maximum size is 50MB." });
+        }
+        return res.status(400).json({ error: err.message || "File upload failed." });
+      }
+      next();
+    });
+  },
+  async (req, res) => {
+    try {
+      const { moduleId } = req.params;
+      if (!req.file) return res.status(400).json({ error: "No document uploaded." });
+
+      const { buffer, originalname, mimetype } = req.file;
+
+      // Analyze new document to extract fields & structure
+      const result = await analyzeDocument(buffer, originalname, mimetype);
+      if (!result || !result.modules || result.modules.length === 0) {
+        return res.status(400).json({ error: "Could not extract module structure from this template." });
+      }
+
+      const newModuleDef = result.modules[0]; // Assuming one main module
+
+      // Save Template Memory
+      const ModuleTemplate = require("../models/ModuleTemplate");
+      const template = await ModuleTemplate.findOneAndUpdate(
+        { moduleId },
+        {
+          originalFileName: originalname,
+          originalMimeType: mimetype,
+          originalFileData: buffer,
+          fileSize: buffer.length,
+          extractedStructure: result.extractedStructure || null,
+          $inc: { version: 1 }
+        },
+        { upsert: true, new: true }
+      );
+
+      const Module = require("../models/Module");
+      await Module.updateOne({ moduleId }, { hasTemplate: true, templateVersion: template.version });
+
+      return res.json({
+        success: true,
+        message: "Template updated successfully.",
+        newFields: newModuleDef.fields,
+        templateVersion: template.version
+      });
+    } catch (err) {
+      console.error("[AI Route] Change template failed:", err.message);
+      return res.status(500).json({ error: err.message || "Template change failed." });
     }
   }
 );

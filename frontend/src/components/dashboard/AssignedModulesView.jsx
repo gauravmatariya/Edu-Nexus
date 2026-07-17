@@ -17,6 +17,7 @@ import {
   submitAssignedModule,
   fetchAdminSubmissions,
   exportAssignedModuleReport,
+  exportTemplateReport,
   exportMyModules,
   postAnnouncement,
 } from "../../services/api";
@@ -304,7 +305,16 @@ function AdminSubmissionsPanel({ onBack, showToast }) {
             onClick={handleExport}
             disabled={exporting}
           >
-            {exporting ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Exporting…</> : <><DownloadIcon /> Export Excel</>}
+            {exporting ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Exporting…</> : <><DownloadIcon /> Export All</>}
+          </button>
+          <button
+            className="btn primary-btn small-btn"
+            style={{ background: "linear-gradient(135deg,#f59e0b,#d97706)", opacity: (exporting || !filterModuleId) ? 0.75 : 1 }}
+            onClick={() => exportTemplateReport(filterModuleId)}
+            disabled={exporting || !filterModuleId}
+            title="Export using the original template format (select a module first)"
+          >
+            <DownloadIcon /> Export Template
           </button>
         </div>
       </div>

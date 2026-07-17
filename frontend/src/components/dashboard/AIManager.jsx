@@ -414,6 +414,10 @@ export default function AIManager({
           role_access: ["faculty", "student"],
         };
 
+        if (analysisResult.templateId) {
+          moduleData.templateId = analysisResult.templateId;
+        }
+
         await createModule(moduleData);
         assignModuleToBundle(moduleId, newBundleId);
 
