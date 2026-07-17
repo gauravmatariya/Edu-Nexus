@@ -11,13 +11,114 @@
 const router = require("express").Router();
 const { Module } = require("../models/Module");
 const { User } = require("../models/User");
-const { authenticateToken, authorizeRoles, isInstituteAllowed } = require("../middleware/auth");
+const ActivityRecord = require("../models/ActivityRecord");
+const AssignedModule = require("../models/AssignedModule");
+const Notification = require("../models/Notification");
+const ModuleTemplate = require("../models/ModuleTemplate");
+const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 const cache = require("../config/cache");
 
 const IS_DEV = process.env.NODE_ENV !== "production";
+const VALID_FIELD_TYPES = new Set(["text", "number", "date", "time", "month", "url", "textarea", "select", "email", "file", "checklist", "year", "phone", "checkbox", "radio", "signature", "table", "section", "richtext"]);
+const ROLE_ACCESS_VALUES = ["faculty", "student", "admin", "super_admin", "university_admin", "institute_admin"];
 
 // Field projection for User queries in send routes — only fetch what's needed
 const USER_SEND_FIELDS = { userId: 1, name: 1, username: 1, instituteName: 1, role: 1 };
+
+function slugify(value, fallback = "module") {
+  return String(value || fallback)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/(^_|_$)/g, "")
+    .substring(0, 64) || fallback;
+}
+
+async function uniqueModuleId(baseValue) {
+  const base = slugify(baseValue);
+  let moduleId = base;
+  let counter = 1;
+  while (await Module.exists({ moduleId })) {
+    moduleId = `${base}_${counter}`;
+    counter += 1;
+  }
+  return moduleId;
+}
+
+function normalizeFieldName(label, fallbackIndex) {
+  return slugify(label, `field_${fallbackIndex + 1}`).substring(0, 40);
+}
+
+function normalizeFields(fields = []) {
+  const seen = new Map();
+  return fields
+    .filter((field) => field && String(field.label || field.name || "").trim())
+    .map((field, index) => {
+      const label = String(field.label || field.name).trim();
+      let name = String(field.name || "").trim();
+      if (!name || /[^a-zA-Z0-9_]/.test(name)) name = normalizeFieldName(label, index);
+      name = name.substring(0, 40) || `field_${index + 1}`;
+
+      if (seen.has(name)) {
+        const count = seen.get(name) + 1;
+        seen.set(name, count);
+        name = `${name}_${count}`;
+      } else {
+        seen.set(name, 1);
+      }
+
+      let type = String(field.type || "text").toLowerCase().trim().replace(/\s+/g, "_");
+      const aliases = {
+        dropdown: "select",
+        long_text: "textarea",
+        short_text: "text",
+        file_upload: "file",
+        rich_text: "richtext",
+      };
+      type = aliases[type] || type;
+      if (!VALID_FIELD_TYPES.has(type)) type = "text";
+
+      return {
+        name,
+        label,
+        type,
+        required: Boolean(field.required),
+        options: Array.isArray(field.options)
+          ? field.options.map((option) => String(option).trim()).filter(Boolean)
+          : [],
+      };
+    });
+}
+
+function invalidateDataCaches() {
+  cache.invalidatePrefix("modules_");
+  cache.invalidatePrefix("records_");
+  cache.invalidatePrefix("stats_");
+  cache.invalidatePrefix("activityCounts_");
+}
+
+async function synchronizeModuleDependents(previousModule, updatedModule) {
+  const setForAssignments = {
+    moduleName: updatedModule.name,
+    moduleIcon: updatedModule.icon || previousModule.icon,
+    moduleFields: updatedModule.fields || [],
+  };
+
+  await AssignedModule.updateMany(
+    { moduleId: updatedModule.moduleId },
+    { $set: setForAssignments }
+  );
+
+  if (previousModule.name !== updatedModule.name) {
+    await ActivityRecord.updateMany(
+      { moduleName: previousModule.name },
+      { $set: { moduleName: updatedModule.name, sheetSection: updatedModule.name } }
+    );
+    await Notification.updateMany(
+      { moduleId: updatedModule.moduleId },
+      { $set: { message: `Module updated: ${updatedModule.name}` } }
+    );
+  }
+}
 
 // ── GET default modules ──────────────────────────────────────────────────────
 router.get("/default", authenticateToken, async (req, res) => {
@@ -73,22 +174,17 @@ router.get("/", authenticateToken, async (req, res) => {
 // ── POST create custom module (super_admin, institute_admin only) ───────────────────────────
 router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_admin", "university_admin"), async (req, res) => {
   try {
-    const { name, icon, fields, role_access, year } = req.body;
+    const { name, icon, fields, role_access, year, description, moduleColor, coverImage, theme } = req.body;
     if (!name || !fields || !fields.length) {
       return res.status(400).json({ error: "Module name and fields are required" });
     }
 
-    let finalName = name;
-    let moduleId = finalName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
-    
-    let counter = 1;
-    let exists = await Module.findOne({ moduleId });
-    while (exists) {
-      finalName = `${name} (${counter})`;
-      moduleId = finalName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
-      exists = await Module.findOne({ moduleId });
-      counter++;
+    const finalName = String(name).trim();
+    const cleanFields = normalizeFields(fields);
+    if (cleanFields.length === 0) {
+      return res.status(400).json({ error: "At least one valid field is required" });
     }
+    const moduleId = await uniqueModuleId(req.body.moduleId || finalName);
 
     const sheetSection = finalName;
     const instituteName = req.user.role === "institute_admin" ? req.user.instituteName : req.body.instituteName || "";
@@ -126,11 +222,15 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
       name: finalName,
       icon: icon || "📋",
       sheetSection,
-      fields,
+      fields: cleanFields,
       isDefault: false,
       createdBy: createdById,
       instituteName,
       year: year || new Date().getFullYear(),
+      description: description || "",
+      moduleColor: moduleColor || "",
+      coverImage: coverImage || "",
+      theme: theme || "default",
       role_access: Array.isArray(role_access) && role_access.length > 0
         ? role_access
         : ["faculty", "student"],
@@ -172,7 +272,7 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
       const faculties = await User.find({ role: "faculty", instituteName }, { userId: 1 }).lean();
       const notifications = faculties.map(faculty => ({
         userId: faculty.userId,
-        message: `New module form has been assigned. Please fill it. Module: ${name}`,
+        message: `New module form has been assigned. Please fill it. Module: ${finalName}`,
         moduleId: mod.moduleId
       }));
       if (notifications.length > 0) {
@@ -180,8 +280,7 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
       }
     }
 
-    // Invalidate module caches
-    cache.invalidatePrefix("modules_");
+    invalidateDataCaches();
     res.status(201).json(mod);
   } catch (err) {
     res.status(500).json({ error: "Failed to create module: " + err.message });
@@ -700,12 +799,16 @@ router.post("/:id/duplicate", authenticateToken, authorizeRoles("super_admin", "
       name: newName,
       icon: originalMod.icon,
       sheetSection: newName,
-      fields: originalMod.fields,
+      fields: normalizeFields(originalMod.fields || []),
       isDefault: false,
       createdBy: req.user._id || originalMod.createdBy,
       instituteName: req.user.role === "institute_admin" ? req.user.instituteName : originalMod.instituteName,
       year: originalMod.year,
       role_access: originalMod.role_access,
+      description: originalMod.description,
+      moduleColor: originalMod.moduleColor,
+      coverImage: originalMod.coverImage,
+      theme: originalMod.theme,
       hasTemplate: originalMod.hasTemplate,
       templateVersion: originalMod.templateVersion,
     });
@@ -730,7 +833,7 @@ router.post("/:id/duplicate", authenticateToken, authorizeRoles("super_admin", "
       }
     }
 
-    cache.invalidatePrefix("modules_");
+    invalidateDataCaches();
     res.status(201).json(duplicatedMod);
   } catch (err) {
     console.error("Duplicate module error:", err);
@@ -750,14 +853,35 @@ router.put("/:id", authenticateToken, authorizeRoles("super_admin", "institute_a
       return res.status(403).json({ error: "You can only edit modules belonging to your institute." });
     }
 
-    const { name, icon, fields, role_access } = req.body;
-    if (name) { mod.name = name; mod.sheetSection = name; }
-    if (icon) mod.icon = icon;
-    if (fields) mod.fields = fields;
-    if (Array.isArray(role_access)) mod.role_access = role_access;
+    const previousModule = mod.toObject();
+    const { name, icon, fields, role_access, description, moduleColor, coverImage, theme } = req.body;
+    if (name) {
+      mod.name = String(name).trim();
+      mod.sheetSection = mod.name;
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body, "icon")) mod.icon = icon || mod.icon;
+    if (fields) {
+      const cleanFields = normalizeFields(fields);
+      if (cleanFields.length === 0) {
+        return res.status(400).json({ error: "At least one valid field is required" });
+      }
+      mod.fields = cleanFields;
+    }
+    if (Array.isArray(role_access)) {
+      const invalid = role_access.filter((role) => !ROLE_ACCESS_VALUES.includes(role));
+      if (invalid.length > 0) {
+        return res.status(400).json({ error: `Invalid roles: ${invalid.join(", ")}` });
+      }
+      mod.role_access = role_access;
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body, "description")) mod.description = description || "";
+    if (Object.prototype.hasOwnProperty.call(req.body, "moduleColor")) mod.moduleColor = moduleColor || "";
+    if (Object.prototype.hasOwnProperty.call(req.body, "coverImage")) mod.coverImage = coverImage || "";
+    if (Object.prototype.hasOwnProperty.call(req.body, "theme")) mod.theme = theme || "default";
     await mod.save();
+    await synchronizeModuleDependents(previousModule, mod.toObject());
 
-    cache.invalidatePrefix("modules_");
+    invalidateDataCaches();
     res.json(mod);
   } catch (err) {
     res.status(500).json({ error: "Failed to update module" });
@@ -777,7 +901,7 @@ router.put("/:id/role-access", authenticateToken, authorizeRoles("super_admin"),
       return res.status(400).json({ error: "role_access must be a non-empty array" });
     }
 
-    const validRoles = ["faculty", "student", "admin", "super_admin"];
+    const validRoles = ROLE_ACCESS_VALUES;
     const invalid = role_access.filter(r => !validRoles.includes(r));
     if (invalid.length > 0) {
       return res.status(400).json({ error: `Invalid roles: ${invalid.join(", ")}` });
@@ -785,7 +909,7 @@ router.put("/:id/role-access", authenticateToken, authorizeRoles("super_admin"),
 
     mod.role_access = role_access;
     await mod.save();
-    cache.invalidatePrefix("modules_");
+    invalidateDataCaches();
     res.json(mod);
   } catch (err) {
     res.status(500).json({ error: "Failed to update role access" });
@@ -804,18 +928,15 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institut
       return res.status(403).json({ error: "You can only delete modules belonging to your institute." });
     }
 
-    // Clean up template if it exists
-    if (mod.hasTemplate) {
-      const ModuleTemplate = require("../models/ModuleTemplate");
-      await ModuleTemplate.deleteOne({ moduleId: mod.moduleId });
-    }
-
-    // Cleanup UserData for this module
-    const UserData = require("../models/UserData");
-    await UserData.deleteMany({ moduleName: mod.name });
+    await Promise.all([
+      ModuleTemplate.deleteOne({ moduleId: mod.moduleId }),
+      ActivityRecord.deleteMany({ moduleName: mod.name }),
+      AssignedModule.deleteMany({ moduleId: mod.moduleId }),
+      Notification.deleteMany({ moduleId: mod.moduleId }),
+    ]);
 
     await Module.findByIdAndDelete(req.params.id);
-    cache.invalidatePrefix("modules_");
+    invalidateDataCaches();
     res.json({ message: "Module deleted" });
   } catch (err) {
     res.status(500).json({ error: "Failed to delete module" });

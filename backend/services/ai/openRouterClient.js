@@ -15,9 +15,9 @@ const OpenAI = require("openai");
 
 // ── Configuration ─────────────────────────────────────────────────────────
 const CONFIG = {
-  model:       process.env.AI_MODEL,
-  maxTokens:   parseInt(process.env.OPENAI_MAX_TOKENS || "4096", 10),
-  timeoutMs:   parseInt(process.env.OPENAI_TIMEOUT_MS || "60000", 10),
+  model:       process.env.AI_MODEL || "google/gemini-2.0-flash-001",
+  maxTokens:   parseInt(process.env.OPENAI_MAX_TOKENS || "16384", 10),
+  timeoutMs:   parseInt(process.env.OPENAI_TIMEOUT_MS || "120000", 10),
   temperature: 0.1,        // Low temperature for structured output
   maxRetries:  3,
   baseDelay:   1000,       // 1s base delay for exponential backoff
@@ -32,15 +32,11 @@ let _client = null;
  */
 function getClient() {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  const baseURL = process.env.OPENROUTER_BASE_URL;
+  const baseURL = process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
 
   if (!apiKey || apiKey.trim() === "") {
     throw new Error("OPENROUTER_API_KEY is not configured. Set it in backend/.env");
   }
-  if (!baseURL || baseURL.trim() === "") {
-    throw new Error("OPENROUTER_BASE_URL is not configured. Set it in backend/.env");
-  }
-
   if (!_client) {
     _client = new OpenAI({
       apiKey,
@@ -73,6 +69,33 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function buildUserContent(userMessage, attachments = []) {
+  if (!attachments.length) return userMessage;
+
+  const content = [{ type: "text", text: userMessage }];
+  for (const attachment of attachments) {
+    if (!attachment || !attachment.data) continue;
+    const dataUrl = `data:${attachment.mimeType};base64,${attachment.data.toString("base64")}`;
+
+    if (attachment.kind === "image") {
+      content.push({
+        type: "image_url",
+        image_url: { url: dataUrl },
+      });
+    } else if (attachment.kind === "pdf") {
+      content.push({
+        type: "file",
+        file: {
+          filename: attachment.fileName || "document.pdf",
+          file_data: dataUrl,
+        },
+      });
+    }
+  }
+
+  return content;
+}
+
 /**
  * Send a chat completion request to OpenRouter with retry logic.
  *
@@ -83,16 +106,21 @@ function sleep(ms) {
  */
 async function chatCompletion(systemPrompt, userMessage, options = {}) {
   const client = getClient();
-  const primaryModel = process.env.AI_MODEL;
-  const fallbackModel = process.env.AI_MODEL_FALLBACK;
+  const primaryModel = process.env.AI_MODEL || CONFIG.model;
+  const fallbackModels = (process.env.AI_MODEL_FALLBACK || process.env.AI_MODEL_FALLBACKS || "")
+    .split(",")
+    .map((model) => model.trim())
+    .filter(Boolean);
   
   if (!primaryModel) {
     throw new Error("AI_MODEL is not configured. Set it in backend/.env");
   }
 
   const modelsToTry = [primaryModel];
-  if (fallbackModel && fallbackModel !== primaryModel) {
-    modelsToTry.push(fallbackModel);
+  for (const fallbackModel of fallbackModels) {
+    if (fallbackModel !== primaryModel && !modelsToTry.includes(fallbackModel)) {
+      modelsToTry.push(fallbackModel);
+    }
   }
 
   let lastError = null;
@@ -110,7 +138,7 @@ async function chatCompletion(systemPrompt, userMessage, options = {}) {
 
         const messages = [
           { role: "system", content: systemPrompt },
-          { role: "user",   content: userMessage },
+          { role: "user",   content: buildUserContent(userMessage, options.attachments || []) },
         ];
 
         const requestTime = new Date();

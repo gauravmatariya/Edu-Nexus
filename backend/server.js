@@ -162,6 +162,10 @@ app.use("/api/ai", aiManagerRoutes);
 const templateExportRoutes = require("./routes/templateExport");
 app.use("/api/modules", templateExportRoutes);
 
+// Knowledge Base (Enterprise Knowledge Base APIs)
+const knowledgeRoutes = require("./routes/knowledge");
+app.use("/api/knowledge", knowledgeRoutes);
+
 
 // ── Global error handler ───────────────────────────────────────────────────
 app.use((err, req, res, next) => {
@@ -172,6 +176,7 @@ app.use((err, req, res, next) => {
 // ── Bootstrap ─────────────────────────────────────────────────────────────
 
 const { seedDefaultModules } = require("./models/Module");
+const { seedDefaultMappings } = require("./models/FieldMapping");
 
 // Start listening FIRST so Render always sees a running server.
 // MongoDB connection happens after — routes that need the DB will fail
@@ -197,10 +202,11 @@ app.listen(PORT, () => {
 (async () => {
   try {
     await connectDB();
-    // Seed users and modules in parallel — independent operations
+    // Seed users, modules, and field mappings in parallel — independent operations
     await Promise.all([
       seedDefaultUsers(),
       seedDefaultModules(),
+      seedDefaultMappings(),
     ]);
     console.log("✅ Database ready and default data seeded.");
   } catch (err) {

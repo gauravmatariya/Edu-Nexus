@@ -582,7 +582,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // Dynamic Form — renders fields based on module definition
 // ═══════════════════════════════════════════════════════════════════════════
-export function DynamicForm({ module, onSave, onCancel, onClear }) {
+export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChanged }) {
   const [fields, setFields] = useState(() => [...(module.fields || [])]);
   const [values, setValues] = useState(() => {
     const init = {};
@@ -774,8 +774,14 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
                   <button type="button" onClick={() => deleteField(i)} title="Delete Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>❌</button>
                 </div>
             </label>
-            {field.type === "textarea" ? (
-              <textarea value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} rows={3} className="mm-textarea" />
+            {field.type === "section" ? (
+              <div style={{borderBottom:"2px solid var(--surface-border)",paddingBottom:"4px",marginTop:"8px",marginBottom:"4px"}}>
+                <span style={{fontSize:"0.8rem",color:"var(--text-muted)",textTransform:"uppercase",letterSpacing:"0.05em"}}>{field.label}</span>
+              </div>
+            ) : field.type === "textarea" || field.type === "richtext" ? (
+              <textarea value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} rows={field.type === "richtext" ? 5 : 3} className="mm-textarea" placeholder={field.type === "richtext" ? "Enter formatted text..." : field.label} />
+            ) : field.type === "table" ? (
+              <textarea value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} rows={4} className="mm-textarea" placeholder="Enter table data (one row per line, separate columns with | )" style={{fontFamily:"monospace",fontSize:"0.85rem"}} />
             ) : field.type === "select" ? (
               <select value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)}>
                 <option value="">Select option...</option>
@@ -822,6 +828,8 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
               <div style={{border:"2px dashed var(--surface-border)",borderRadius:"var(--radius-md)",padding:"20px",textAlign:"center",color:"var(--text-muted)",fontSize:"0.85rem"}}>
                 <input type="text" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder="Type your full name as signature" style={{textAlign:"center",fontFamily:"'Dancing Script', cursive",fontSize:"1.2rem"}} />
               </div>
+            ) : field.type === "time" ? (
+              <input type="time" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} />
             ) : (
               <input type={field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "month" ? "month" : field.type === "url" ? "url" : field.type === "email" ? "email" : "text"}
                 value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)}
@@ -838,12 +846,12 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
           <input
             type="file"
-            id={`change-format-${module.moduleId}`}
+            id={`change-template-${module.moduleId}`}
             style={{ display: "none" }}
-            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ods,.txt,.rtf"
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ods,.txt,.rtf,.ppt,.pptx,.odt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff"
             onChange={async (e) => {
               if (!e.target.files[0]) return;
-              if (!window.confirm("This will change the module's format/template. Your saved data will remain. Continue?")) {
+              if (!window.confirm("This will change the module's template. Your saved data will remain. Continue?")) {
                 e.target.value = null;
                 return;
               }
@@ -857,17 +865,19 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
                     ...f,
                     options: Array.isArray(f.options) ? f.options : []
                   })));
-                  // Reset values for new fields
                   const newValues = {};
                   res.newFields.forEach(f => {
                     newValues[f.name] = f.type === "select" && f.options?.length ? f.options[0] : "";
                   });
                   setValues(newValues);
                   window.dispatchEvent(new Event("records_changed"));
-                  alert("✅ Format updated! New fields are ready to fill.");
+                  if (onTemplateChanged) {
+                    onTemplateChanged(res.module || null);
+                  }
+                  alert("✅ Template updated! New fields are ready to fill.");
                 }
               } catch (err) {
-                alert(err.response?.data?.error || "Failed to change format. Please try again.");
+                alert(err.response?.data?.error || "Failed to change template. Please try again.");
               } finally {
                 e.target.value = null;
               }
@@ -877,9 +887,9 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
             type="button"
             className="btn small-btn aim-trigger-btn"
             style={{ padding: "6px 14px", fontSize: "0.85rem", boxShadow: "none" }}
-            onClick={() => document.getElementById(`change-format-${module.moduleId}`).click()}
+            onClick={() => document.getElementById(`change-template-${module.moduleId}`).click()}
           >
-            📎 Change Format
+            📎 Change Template
           </button>
           <button type="submit" className="btn primary-btn module-submit-btn">
             💾 Save Module Data
@@ -901,6 +911,11 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
     isEdit && module.role_access ? [...module.role_access] : ["faculty", "student"]
   );
   const [year, setYear] = useState(isEdit ? module.year || new Date().getFullYear() : new Date().getFullYear());
+  const [description, setDescription] = useState(isEdit ? module.description || "" : "");
+  const [moduleColor, setModuleColor] = useState(isEdit ? module.moduleColor || "#ffffff" : "#ffffff");
+  const [coverImage, setCoverImage] = useState(isEdit ? module.coverImage || "" : "");
+  const [theme] = useState(isEdit ? module.theme || "light" : "light");
+
   const [fields, setFields] = useState(() => {
     if (isEdit && module.fields?.length) {
       return module.fields.map(f => ({
@@ -938,7 +953,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
     if (cleanFields.length === 0) { alert("At least one field is required"); return; }
     if (roleAccess.length === 0) { alert("Select at least one role"); return; }
     setSaving(true);
-    try { await onSubmit({ name: name.trim(), icon, fields: cleanFields, role_access: roleAccess, year: parseInt(year, 10) }); }
+    try { await onSubmit({ name: name.trim(), icon, fields: cleanFields, role_access: roleAccess, year: parseInt(year, 10), description, moduleColor, coverImage, theme }); }
     finally { setSaving(false); }
   };
 
@@ -1016,6 +1031,23 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
               </div>
               <span style={{fontSize:"0.72rem",color:"var(--text-muted)",marginTop:"4px"}}>Admin & Super Admin always have full access</span>
             </div>
+
+            {isEdit && (
+              <>
+                <div className="input-field" style={{gridColumn:"1/-1"}}>
+                  <label>Description</label>
+                  <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Short module description..." rows={2} style={{resize: "vertical"}} />
+                </div>
+                <div className="input-field" style={{gridColumn:"1/2"}}>
+                  <label>Module Color</label>
+                  <input type="color" value={moduleColor} onChange={e => setModuleColor(e.target.value)} style={{width: "100%", height: "40px", padding: "0", cursor: "pointer"}} />
+                </div>
+                <div className="input-field" style={{gridColumn:"2/-1"}}>
+                  <label>Cover Image URL</label>
+                  <input type="url" value={coverImage} onChange={e => setCoverImage(e.target.value)} placeholder="https://example.com/image.jpg" />
+                </div>
+              </>
+            )}
           </div>
 
           {/* Dynamic Fields */}
@@ -1032,16 +1064,27 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
                   <input className="mm-field-input" placeholder="Field Label *" value={f.label}
                     onChange={e => updateField(i, "label", e.target.value)} />
                   <select className="mm-field-input" value={f.type} onChange={e => updateField(i, "type", e.target.value)}>
-                    <option value="text">Text</option><option value="number">Number</option>
-                    <option value="date">Date</option><option value="month">Month</option>
-                    <option value="url">URL</option><option value="textarea">Textarea</option>
+                    <option value="text">Text</option>
+                    <option value="number">Number</option>
+                    <option value="date">Date</option>
+                    <option value="time">Time</option>
+                    <option value="month">Month</option>
+                    <option value="textarea">Textarea</option>
+                    <option value="richtext">Rich Text</option>
                     <option value="select">Dropdown</option>
+                    <option value="url">URL Link</option>
                     <option value="email">Email</option>
+                    <option value="phone">Phone</option>
                     <option value="file">File Upload</option>
                     <option value="checklist">Checklist</option>
+                    <option value="checkbox">Checkbox</option>
+                    <option value="radio">Radio</option>
+                    <option value="table">Table</option>
+                    <option value="section">Section</option>
                     <option value="year">Year</option>
+                    <option value="signature">Signature</option>
                   </select>
-                  {(f.type === "select" || f.type === "checklist") && (
+                  {(f.type === "select" || f.type === "checklist" || f.type === "radio") && (
                     <input className="mm-field-input mm-field-options" placeholder="Options (comma separated)"
                       value={f.options} onChange={e => updateField(i, "options", e.target.value)} />
                   )}

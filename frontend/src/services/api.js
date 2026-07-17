@@ -358,4 +358,26 @@ export const exportMyModules = () => {
   });
 };
 
+// ── Knowledge Base API ────────────────────────────────────────────────────
+export const searchKnowledge = (params) =>
+  backendApi.get("/api/knowledge/search", { params }).then((r) => r.data);
+
+export const fetchKnowledgeProfile = (userId, instituteId) =>
+  backendApi.get(`/api/knowledge/profile/${userId}`, { params: { instituteId } }).then((r) => r.data);
+
+export const fetchFieldHistory = (moduleId, fieldName, userId) =>
+  backendApi.get(`/api/knowledge/history/${encodeURIComponent(moduleId)}/${encodeURIComponent(fieldName)}`, { params: { userId } }).then((r) => r.data);
+
+export const fetchKnowledgePeople = (params) =>
+  backendApi.get("/api/knowledge/people", { params }).then((r) => r.data);
+
+export const fetchRecordKnowledge = (recordId) =>
+  backendApi.get(`/api/knowledge/record-knowledge/${recordId}`).then((r) => r.data);
+
+export const fetchKnowledgeStats = () =>
+  backendApi.get("/api/knowledge/stats").then((r) => r.data);
+
+export const purgeKnowledge = (knowledgeId) =>
+  backendApi.delete(`/api/knowledge/purge/${knowledgeId}`).then((r) => r.data);
+
 export default backendApi;

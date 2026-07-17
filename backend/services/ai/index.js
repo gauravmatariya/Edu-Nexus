@@ -18,6 +18,13 @@ const { chatCompletion, isConfigured } = require("./openRouterClient");
 const { parseAIResponse } = require("./responseParser");
 const { generateModules } = require("./moduleGenerator");
 
+function moduleNameFromFile(fileName) {
+  return String(fileName || "Uploaded Document")
+    .replace(/\.[^.]+$/, "")
+    .replace(/[_-]+/g, " ")
+    .trim() || "Uploaded Document";
+}
+
 /**
  * Analyze a document and generate EduNexus module definitions.
  *
@@ -42,22 +49,34 @@ async function analyzeDocument(fileBuffer, fileName, mimeType) {
 
   // Stage 3: Call OpenAI
   console.log("[AI] Stage 3: Calling OpenAI...");
-  const aiResponse = await chatCompletion(systemPrompt, userMessage);
+  const attachments = [];
+  if (metadata.needsMultimodal && metadata.attachmentKind) {
+    attachments.push({
+      kind: metadata.attachmentKind,
+      data: fileBuffer,
+      mimeType,
+      fileName,
+    });
+  }
+
+  const aiResponse = await chatCompletion(systemPrompt, userMessage, { attachments });
 
   // Stage 4: Parse and validate response
   console.log("[AI] Stage 4: Parsing AI response...");
-  const { bundleName, modules: aiModules } = parseAIResponse(aiResponse);
+  const { bundleName, modules: aiModules, extractedStructure } = parseAIResponse(aiResponse);
 
   // Stage 5: Generate module objects
   console.log("[AI] Stage 5: Generating module objects...");
-  const modules = generateModules(aiModules);
+  const preferredSingleName = moduleNameFromFile(fileName);
+  const modules = generateModules(aiModules, { preferredSingleName });
 
   const elapsed = Date.now() - startTime;
   console.log("[AI] ═══ Analysis complete in %dms — %d modules generated ═══", elapsed, modules.length);
 
   return {
-    bundleName,
+    bundleName: modules.length === 1 ? preferredSingleName : (bundleName || preferredSingleName),
     modules,
+    extractedStructure,
     metadata: {
       ...metadata,
       analysisTimeMs: elapsed,

@@ -18,7 +18,7 @@ const XLSX     = require("xlsx");
 const AdmZip   = require("adm-zip");
 const xml2js   = require("xml2js");
 
-const MAX_TEXT_LENGTH = 50000; // Increased to 50k chars for Enterprise features
+const MAX_TEXT_LENGTH = 80000;
 
 // MIME → handler mapping
 const SPREADSHEET_MIMES = new Set([
@@ -50,12 +50,17 @@ const TEXT_MIMES = new Set([
   "text/plain",
   "text/rtf",
   "application/rtf",
+  "application/vnd.oasis.opendocument.text",
 ]);
 
 const IMAGE_MIMES = new Set([
   "image/jpeg",
   "image/png",
   "image/jpg",
+  "image/webp",
+  "image/gif",
+  "image/bmp",
+  "image/tiff",
 ]);
 
 /**
@@ -69,8 +74,8 @@ function detectFormat(mimeType, fileName) {
   if (DOCX_MIMES.has(mimeType) || ext === "docx") return "docx";
   if (PPTX_MIMES.has(mimeType) || ext === "pptx") return "pptx";
   if (DOC_MIMES.has(mimeType) || ext === "doc") return "doc";
-  if (TEXT_MIMES.has(mimeType) || ["txt", "rtf"].includes(ext)) return "text";
-  if (IMAGE_MIMES.has(mimeType) || ["png", "jpg", "jpeg"].includes(ext)) return "image";
+  if (TEXT_MIMES.has(mimeType) || ["txt", "rtf", "odt"].includes(ext)) return "text";
+  if (IMAGE_MIMES.has(mimeType) || ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"].includes(ext)) return "image";
 
   // Fallback: try as text
   return "text";
@@ -86,21 +91,20 @@ function parseSpreadsheet(buffer, fileName) {
 
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
-    const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: "" });
-    if (jsonData.length === 0) continue;
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false });
+    const nonEmptyRows = rows.filter(row => row.some(cell => String(cell || "").trim() !== ""));
+    if (nonEmptyRows.length === 0) continue;
 
-    const headers = Object.keys(jsonData[0]);
-    totalRows += jsonData.length;
+    const headerRow = nonEmptyRows[0] || [];
+    const headers = headerRow.map((cell, index) => String(cell || `Column ${index + 1}`).trim() || `Column ${index + 1}`);
+    totalRows += Math.max(nonEmptyRows.length - 1, 0);
 
     parts.push(`\n=== SHEET: ${sheetName} ===`);
     parts.push(`Columns: ${headers.join(" | ")}`);
-    parts.push(`Total rows: ${jsonData.length}`);
-
-    // Include sample rows (up to 15 for enterprise parsing)
-    const sampleRows = jsonData.slice(0, 15);
-    parts.push("Sample data:");
-    for (const row of sampleRows) {
-      const vals = headers.map(h => String(row[h] || "").substring(0, 100));
+    parts.push(`Total rows: ${Math.max(nonEmptyRows.length - 1, 0)}`);
+    parts.push("Table layout sample:");
+    for (const row of nonEmptyRows.slice(0, 50)) {
+      const vals = row.map(cell => String(cell || "").substring(0, 160));
       parts.push(`  ${vals.join(" | ")}`);
     }
   }
@@ -121,12 +125,18 @@ function parseSpreadsheet(buffer, fileName) {
  */
 async function parsePDF(buffer, fileName) {
   const data = await pdfParse(buffer);
+  const text = data.text || "";
+  const isScanned = !text.trim() || text.replace(/\s/g, "").length < 50;
   return {
-    text: data.text || "",
+    text: isScanned
+      ? `This is a scanned PDF document named "${fileName}". The PDF contains ${data.numpages || 1} page(s) but has little or no extractable text — it is likely a scanned image of a form or document. Please analyze the attached PDF visually and identify ALL: headings, labels, input fields, text areas, checkboxes, radio buttons, dropdown selections, date fields, signature lines, tables, and any other editable or data-entry areas. Create form fields for every editable area you can detect.`
+      : text,
     metadata: {
       format: "pdf",
       pages: data.numpages || 0,
       fileName,
+      needsMultimodal: isScanned,
+      attachmentKind: "pdf",
     },
   };
 }
@@ -219,12 +229,14 @@ async function parsePPTX(buffer, fileName) {
 /**
  * Handle image files (OCR is deferred in Phase 1).
  */
-function parseImage(buffer, fileName, format) {
+function parseImage(buffer, fileName) {
   return {
-    text: `[DOCUMENT_TYPE: IMAGE, FILE_NAME: ${fileName}]\nThis is an image document. OCR processing has been deferred. Please analyze the context and suggest basic structure if applicable, or instruct the user that image text extraction is currently operating in low-fidelity mode.`,
+    text: `This is an image document named "${fileName}". Please analyze this image visually and identify ALL visible: headings, labels, form fields, text areas, checkboxes, radio buttons, dropdown menus, date fields, signature lines, tables, logos, and any other text or editable areas. Create a complete set of form fields that captures every piece of data shown in or requested by this document.`,
     metadata: {
       format: "image",
       fileName,
+      needsMultimodal: true,
+      attachmentKind: "image",
     },
   };
 }
@@ -232,8 +244,27 @@ function parseImage(buffer, fileName, format) {
 /**
  * Parse raw text files (TXT, RTF, DOC fallback).
  */
+function stripRtf(text) {
+  return text
+    .replace(/\\par[d]?/g, "\n")
+    .replace(/\\'[0-9a-fA-F]{2}/g, " ")
+    .replace(/[{}]/g, " ")
+    .replace(/\\[a-zA-Z]+\d*\s?/g, " ")
+    .replace(/\s+\n/g, "\n")
+    .replace(/[ \t]{2,}/g, " ");
+}
+
+function extractPrintableText(buffer) {
+  return buffer
+    .toString("latin1")
+    .replace(/[^\x09\x0A\x0D\x20-\x7E]+/g, " ")
+    .replace(/[ \t]{2,}/g, " ");
+}
+
 function parseText(buffer, fileName, format) {
-  const text = buffer.toString("utf-8");
+  let text = buffer.toString("utf-8");
+  if (format === "rtf" || /\.rtf$/i.test(fileName || "")) text = stripRtf(text);
+  if (format === "doc" && text.replace(/\s/g, "").length < 20) text = extractPrintableText(buffer);
   return {
     text,
     metadata: {

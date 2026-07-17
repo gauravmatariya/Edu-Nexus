@@ -9,7 +9,7 @@ const mongoose = require("mongoose");
 const fieldSchema = new mongoose.Schema({
   name:     { type: String, required: true },
   label:    { type: String, required: true },
-  type:     { type: String, enum: ["text","number","date","month","url","textarea","select","email","file","checklist","year","phone","checkbox","radio","signature"], default: "text" },
+  type:     { type: String, enum: ["text","number","date","time","month","url","textarea","select","email","file","checklist","year","phone","checkbox","radio","signature","table","section","richtext"], default: "text" },
   required: { type: Boolean, default: false },
   options:  [String],
 }, { _id: false });
@@ -26,6 +26,10 @@ const moduleSchema = new mongoose.Schema({
   role_access:  { type: [String], enum: ["faculty","student","admin","super_admin","university_admin","institute_admin"], default: ["faculty","student"] },
   instituteName:{ type: String, default: "" },
   year:         { type: Number },
+  description:  { type: String, default: "" },
+  moduleColor:  { type: String, default: "" },
+  coverImage:   { type: String, default: "" },
+  theme:        { type: String, default: "default" },
   hasTemplate:  { type: Boolean, default: false },
   templateVersion: { type: Number, default: 0 },
 }, { timestamps: true });

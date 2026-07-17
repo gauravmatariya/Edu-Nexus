@@ -3,8 +3,10 @@ const router         = express.Router();
 const mongoose       = require("mongoose");
 const { User }       = require("../models/User");
 const ActivityRecord = require("../models/ActivityRecord");
+const { Module }     = require("../models/Module");
 const { authenticateToken, isInstituteAllowed } = require("../middleware/auth");
 const cache = require("../config/cache");
+const knowledge = require("../services/knowledge");
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 
@@ -123,6 +125,25 @@ router.post("/save-data", authenticateToken, async (req, res) => {
     cache.invalidatePrefix(`stats_${userId}`);
     cache.invalidatePrefix(`activityCounts_`);
 
+    // ── Knowledge Engine: ingest individual field knowledge ──────────
+    try {
+      // Look up module field definitions for label/type metadata
+      const moduleDef = await Module.findOne({ moduleId }, { fields: 1 }).lean();
+      await knowledge.ingestRecord({
+        recordId: record._id,
+        userId: user.userId,
+        moduleId,
+        instituteId: user.instituteName || "",
+        department: user.department || "",
+        formFields: data,
+        moduleFields: moduleDef?.fields || [],
+        username: user.username || "",
+      }, req);
+    } catch (kErr) {
+      // Knowledge ingestion failure should NOT block the save response
+      console.error("Knowledge ingestion error (non-blocking):", kErr.message);
+    }
+
     return res.status(201).json({
       success:  true,
       message:  "Form data saved successfully.",
@@ -189,6 +210,19 @@ router.delete("/data/:idOrModuleId", authenticateToken, async (req, res) => {
     const { idOrModuleId } = req.params;
     const userUUID = req.user.userId;
 
+    // ── Knowledge Engine: archive knowledge before deleting the record ──
+    try {
+      await knowledge.archiveRecord({
+        recordId: idOrModuleId,
+        userId: userUUID,
+        instituteId: req.user.instituteName || "",
+        username: req.user.username || "",
+        moduleId: idOrModuleId,
+      }, req);
+    } catch (kErr) {
+      console.error("Knowledge archive error (non-blocking):", kErr.message);
+    }
+
     let result;
     if (/^[0-9a-fA-F]{24}$/.test(idOrModuleId) && mongoose.Types.ObjectId.isValid(idOrModuleId)) {
       const filter = req.user.role === "super_admin" ? { _id: idOrModuleId } : { _id: idOrModuleId, userUUID };
@@ -206,7 +240,7 @@ router.delete("/data/:idOrModuleId", authenticateToken, async (req, res) => {
     cache.invalidatePrefix(`stats_${userUUID}`);
     cache.invalidatePrefix(`activityCounts_`);
 
-    return res.json({ success: true, message: "Record(s) deleted." });
+    return res.json({ success: true, message: "Record(s) archived and deleted." });
   } catch (err) {
     res.status(500).json({ success: false, message: "Server error." });
   }

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
-import { fetchRecords, fetchModules } from "../../services/api";
+import { fetchRecords, fetchModules, fetchRecordKnowledge, fetchFieldHistory } from "../../services/api";
 import * as XLSX from "xlsx";
 
 /**
@@ -364,6 +364,38 @@ function ExcelManager({ onRefresh, showToast }) {
     setExpandedModule(null);
   };
 
+  // ── Knowledge History state ──────────────────────────────────────────────
+  const [knowledgeData,   setKnowledgeData]   = useState(null);   // knowledge records for current record
+  const [historyModal,    setHistoryModal]    = useState(null);   // { fieldName, fieldLabel, history[] }
+  const [knowledgeLoading, setKnowledgeLoading] = useState(false);
+
+  // Load knowledge for a record
+  const loadKnowledge = React.useCallback(async (recordId) => {
+    if (!recordId) return;
+    setKnowledgeLoading(true);
+    try {
+      const res = await fetchRecordKnowledge(String(recordId));
+      if (res.success) setKnowledgeData(res.records || []);
+    } catch (err) {
+      console.error("Knowledge load error:", err);
+    } finally {
+      setKnowledgeLoading(false);
+    }
+  }, []);
+
+  // Load field version history
+  const loadFieldHistory = async (moduleId, fieldName, fieldLabel, userId) => {
+    try {
+      const res = await fetchFieldHistory(moduleId, fieldName, userId);
+      if (res.success) {
+        setHistoryModal({ fieldName, fieldLabel, history: res.history || [] });
+      }
+    } catch (err) {
+      console.error("Field history load error:", err);
+      showToast("Failed to load history", "error");
+    }
+  };
+
   // ─────────────────────────────────────────────────────────────────────────
   // LEVEL 3 — Module Form View (read-only)
   // ─────────────────────────────────────────────────────────────────────────
@@ -373,6 +405,23 @@ function ExcelManager({ onRefresh, showToast }) {
     const { activity, records, sectionName } = moduleData;
     const headers = getHeaders(sectionName);
 
+    // Auto-load knowledge when module view opens
+    const currentRecordId = records[0]?._id;
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    React.useEffect(() => {
+      if (currentRecordId) loadKnowledge(currentRecordId);
+    }, [currentRecordId, loadKnowledge]);
+
+    // Build a map of field knowledge for quick lookups
+    const knowledgeMap = {};
+    if (knowledgeData) {
+      knowledgeData.forEach(kr => {
+        if (kr.status === "active") {
+          knowledgeMap[kr.fieldName] = kr;
+        }
+      });
+    }
+
     return (
       <div className="dm-fullscreen-view animate-fade-in">
         {/* Breadcrumb + header */}
@@ -381,7 +430,7 @@ function ExcelManager({ onRefresh, showToast }) {
             <button
               type="button"
               className="btn small-btn"
-              onClick={backToBundle}
+              onClick={() => { backToBundle(); setKnowledgeData(null); }}
               style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}
             >
               ← Back
@@ -395,10 +444,22 @@ function ExcelManager({ onRefresh, showToast }) {
           <h2 style={{ justifySelf: "center", margin: 0, display: "flex", alignItems: "center", gap: "10px" }}>
             {activity.icon} {activity.title}
           </h2>
-          <div style={{ justifySelf: "end" }}>
+          <div style={{ justifySelf: "end", display: "flex", gap: "8px", alignItems: "center" }}>
             <span className="module-record-badge">{headers.length} fields</span>
+            {knowledgeData && knowledgeData.length > 0 && (
+              <span className="module-record-badge" style={{ background: "rgba(16,185,129,0.1)", color: "#10b981", border: "1px solid rgba(16,185,129,0.2)" }}>
+                🧠 {knowledgeData.filter(k => k.status === "active").length} knowledge entries
+              </span>
+            )}
           </div>
         </div>
+
+        {/* Knowledge status bar */}
+        {knowledgeLoading && (
+          <div style={{ padding: "8px 16px", background: "rgba(99,102,241,0.06)", borderRadius: "var(--radius-sm)", marginTop: "12px", fontSize: "0.82rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "8px" }}>
+            <span className="spinner" style={{ width: 14, height: 14 }} /> Loading knowledge data...
+          </div>
+        )}
 
         {/* Read-only records */}
         {records.map((record, ri) => (
@@ -415,14 +476,49 @@ function ExcelManager({ onRefresh, showToast }) {
                 const value       = rawRecord[hdr.key];
                 const displayValue = value !== undefined && value !== null ? String(value) : "";
                 const isLongText  = displayValue.length > 100;
+                const kr = knowledgeMap[hdr.key];
                 return (
                   <div className="input-field" key={fi}>
-                    <label>{hdr.label}</label>
+                    <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span>{hdr.label}</span>
+                      {kr && (
+                        <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                          <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", padding: "1px 6px", background: "rgba(99,102,241,0.08)", borderRadius: "4px" }}>
+                            v{kr.version}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const mod = allModules.find(m => m.name === sectionName);
+                              loadFieldHistory(mod?.moduleId || sectionName, hdr.key, hdr.label, kr.userId);
+                            }}
+                            style={{ background: "none", border: "none", cursor: "pointer", fontSize: "0.72rem", color: "#6366f1", padding: "0" }}
+                            title="View version history"
+                          >
+                            📜 History
+                          </button>
+                        </div>
+                      )}
+                    </label>
                     {isLongText ? (
                       <textarea readOnly value={displayValue} rows={3} className="mm-textarea"
                         style={{ cursor: "default", opacity: 0.95, resize: "none" }} />
                     ) : (
                       <input readOnly type="text" value={displayValue} style={{ cursor: "default", opacity: 0.95 }} />
+                    )}
+                    {kr && (
+                      <div style={{ display: "flex", gap: "10px", marginTop: "4px", fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                        <span>Source: {kr.dataSource || "manual"}</span>
+                        <span>·</span>
+                        <span>Key: {kr.standardKey || kr.fieldName}</span>
+                        {kr.confidence < 1 && (
+                          <><span>·</span><span>Confidence: {Math.round(kr.confidence * 100)}%</span></>
+                        )}
+                        {kr.updatedAt && (
+                          <><span>·</span><span>Updated: {new Date(kr.updatedAt).toLocaleDateString()}</span></>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
@@ -436,6 +532,59 @@ function ExcelManager({ onRefresh, showToast }) {
             <div style={{ fontSize: "2rem", marginBottom: "1rem" }}>📭</div>
             <p>No records found for this module.</p>
           </div>
+        )}
+
+        {/* Version History Modal */}
+        {historyModal && (
+          <Modal onClose={() => setHistoryModal(null)} maxWidth="600px" style={{ maxHeight: "80vh", overflowY: "auto" }}>
+            <h3 style={{ marginTop: 0 }}>📜 Version History — {historyModal.fieldLabel}</h3>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", marginBottom: "16px" }}>
+              Field: <strong>{historyModal.fieldName}</strong>
+            </p>
+            {historyModal.history.length === 0 ? (
+              <p style={{ color: "var(--text-secondary)", textAlign: "center", padding: "2rem" }}>No history available for this field.</p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                {historyModal.history.map((h, i) => (
+                  <div
+                    key={h._id || i}
+                    style={{
+                      padding: "12px 16px",
+                      background: h.status === "active" ? "rgba(16,185,129,0.06)" : "rgba(148,163,184,0.06)",
+                      border: `1px solid ${h.status === "active" ? "rgba(16,185,129,0.2)" : "var(--surface-border)"}`,
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                      <span style={{ fontWeight: 600, fontSize: "0.85rem" }}>
+                        Version {h.version}
+                        {h.status === "active" && (
+                          <span style={{ marginLeft: "8px", fontSize: "0.7rem", color: "#10b981", background: "rgba(16,185,129,0.1)", padding: "2px 8px", borderRadius: "4px" }}>Active</span>
+                        )}
+                        {h.status === "archived" && (
+                          <span style={{ marginLeft: "8px", fontSize: "0.7rem", color: "#94a3b8", background: "rgba(148,163,184,0.1)", padding: "2px 8px", borderRadius: "4px" }}>Archived</span>
+                        )}
+                      </span>
+                      <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                        {h.updatedAt ? new Date(h.updatedAt).toLocaleString() : "—"}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "0.9rem", color: "var(--text-primary)", wordBreak: "break-word" }}>
+                      {h.value || <span style={{ color: "var(--text-muted)", fontStyle: "italic" }}>Empty</span>}
+                    </div>
+                    <div style={{ display: "flex", gap: "12px", marginTop: "6px", fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                      <span>Source: {h.dataSource}</span>
+                      <span>By: {h.updatedBy || h.createdBy || "—"}</span>
+                      <span>Key: {h.standardKey || h.fieldName}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="modal-actions" style={{ marginTop: "16px" }}>
+              <button className="btn small-btn cancel-btn" onClick={() => setHistoryModal(null)}>Close</button>
+            </div>
+          </Modal>
         )}
       </div>
     );

@@ -1,5 +1,5 @@
 /**
- * services/ai/moduleGenerator.js — Convert AI output to EduNexus module objects.
+ * services/ai/moduleGenerator.js - Convert AI output to EduNexus module objects.
  *
  * Takes validated AI response and produces module objects compatible with
  * the POST /api/modules endpoint (matches backend/models/Module.js schema).
@@ -11,11 +11,11 @@
  * @returns {string}
  */
 function generateModuleId(name) {
-  const base = name
+  const base = String(name || "module")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_|_$/g, "")
-    .substring(0, 40);
+    .substring(0, 40) || "module";
   return `ai_${base}_${Date.now().toString(36)}`;
 }
 
@@ -23,23 +23,27 @@ function generateModuleId(name) {
  * Convert an array of AI-analyzed modules to EduNexus-compatible module objects.
  *
  * @param {Array} aiModules - Validated modules from responseParser
+ * @param {object} options
  * @returns {Array} - Module objects ready for POST /api/modules
  */
-function generateModules(aiModules) {
-  return aiModules.map(mod => {
-    const moduleId = generateModuleId(mod.name);
+function generateModules(aiModules, options = {}) {
+  const preferredSingleName = options.preferredSingleName;
+
+  return aiModules.map((mod) => {
+    const moduleName = preferredSingleName && aiModules.length === 1 ? preferredSingleName : mod.name;
+    const moduleId = generateModuleId(moduleName);
 
     return {
       moduleId,
-      name: mod.name,
-      icon: mod.icon || "📋",
-      sheetSection: mod.name,
-      fields: mod.fields.map(f => ({
-        name:     f.name,
-        label:    f.label,
-        type:     f.type,
+      name: moduleName,
+      icon: mod.icon || "\uD83D\uDCCB",
+      sheetSection: moduleName,
+      fields: mod.fields.map((f) => ({
+        name: f.name,
+        label: f.label,
+        type: f.type,
         required: Boolean(f.required),
-        options:  f.options || [],
+        options: f.options || [],
       })),
       isDefault: false,
       role_access: ["faculty", "student"],

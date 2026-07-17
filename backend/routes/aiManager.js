@@ -14,6 +14,7 @@ const router   = express.Router();
 
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 const { analyzeDocument, isConfigured }     = require("../services/ai");
+const cache = require("../config/cache");
 
 // ── Multer config for AI document uploads ──────────────────────────────────
 const AI_ALLOWED_MIMES = new Set([
@@ -34,6 +35,11 @@ const AI_ALLOWED_MIMES = new Set([
   "text/tab-separated-values",
   "image/jpeg",
   "image/png",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+  "image/bmp",
+  "image/tiff",
   "application/octet-stream", // fallback for unusual file types
 ]);
 
@@ -109,6 +115,7 @@ router.post(
         bundleName: result.bundleName,
         modules: result.modules,
         metadata: result.metadata,
+        extractedStructure: result.extractedStructure || null,
         templateId: templateId,
       });
 
@@ -170,6 +177,9 @@ router.post(
       }
 
       const newModuleDef = result.modules[0]; // Assuming one main module
+      if (!Array.isArray(newModuleDef.fields) || newModuleDef.fields.length === 0) {
+        return res.status(400).json({ error: "Could not detect editable fields in this template." });
+      }
 
       // Save Template Memory
       const ModuleTemplate = require("../models/ModuleTemplate");
@@ -187,12 +197,36 @@ router.post(
       );
 
       const Module = require("../models/Module");
-      await Module.updateOne({ moduleId }, { hasTemplate: true, templateVersion: template.version });
+      const existingModule = await Module.findOne({ moduleId });
+      if (!existingModule) {
+        return res.status(404).json({ error: "Module not found." });
+      }
+
+      existingModule.fields = newModuleDef.fields;
+      existingModule.hasTemplate = true;
+      existingModule.templateVersion = template.version;
+      await existingModule.save();
+
+      const AssignedModule = require("../models/AssignedModule");
+      await AssignedModule.updateMany(
+        { moduleId },
+        {
+          $set: {
+            moduleFields: newModuleDef.fields,
+            moduleName: existingModule.name,
+            moduleIcon: existingModule.icon,
+          },
+        }
+      );
+
+      cache.invalidatePrefix("modules_");
+      cache.invalidatePrefix("records_");
 
       return res.json({
         success: true,
         message: "Template updated successfully.",
         newFields: newModuleDef.fields,
+        module: existingModule,
         templateVersion: template.version
       });
     } catch (err) {
