@@ -811,9 +811,56 @@ export function DynamicForm({ module, onSave, onCancel, onClear }) {
           <button type="button" className="btn small-btn cancel-btn" onClick={onCancel}>← Back</button>
           <button type="button" className="btn small-btn" onClick={handleReset} style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}>Clear Data</button>
         </div>
+        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <input
+            type="file"
+            id={`change-format-${module.moduleId}`}
+            style={{ display: "none" }}
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ods,.txt,.rtf"
+            onChange={async (e) => {
+              if (!e.target.files[0]) return;
+              if (!window.confirm("This will change the module's format/template. Your saved data will remain. Continue?")) {
+                e.target.value = null;
+                return;
+              }
+              try {
+                const formData = new FormData();
+                formData.append("document", e.target.files[0]);
+                const { changeModuleTemplate } = await import("../../services/api");
+                const res = await changeModuleTemplate(module.moduleId, formData);
+                if (res.success && res.newFields) {
+                  setFields(res.newFields.map(f => ({
+                    ...f,
+                    options: Array.isArray(f.options) ? f.options : []
+                  })));
+                  // Reset values for new fields
+                  const newValues = {};
+                  res.newFields.forEach(f => {
+                    newValues[f.name] = f.type === "select" && f.options?.length ? f.options[0] : "";
+                  });
+                  setValues(newValues);
+                  window.dispatchEvent(new Event("records_changed"));
+                  alert("✅ Format updated! New fields are ready to fill.");
+                }
+              } catch (err) {
+                alert(err.response?.data?.error || "Failed to change format. Please try again.");
+              } finally {
+                e.target.value = null;
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="btn small-btn aim-trigger-btn"
+            style={{ padding: "6px 14px", fontSize: "0.85rem", boxShadow: "none" }}
+            onClick={() => document.getElementById(`change-format-${module.moduleId}`).click()}
+          >
+            📎 Change Format
+          </button>
           <button type="submit" className="btn primary-btn module-submit-btn">
             💾 Save Module Data
           </button>
+        </div>
       </div>
     </form>
   );

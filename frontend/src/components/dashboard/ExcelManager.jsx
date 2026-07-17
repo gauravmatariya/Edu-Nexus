@@ -467,7 +467,7 @@ function ExcelManager({ onRefresh, showToast }) {
               {bundleRecordCount} record{bundleRecordCount !== 1 ? "s" : ""} across {bundleModules.length} module{bundleModules.length !== 1 ? "s" : ""}.
               Only this bundle's data will be exported.
             </p>
-            <div style={{ display: "flex", gap: "12px", justifyContent: "center" }}>
+            <div style={{ display: "flex", gap: "12px", justifyContent: "center", flexWrap: "wrap" }}>
               <button
                 className="btn primary-btn"
                 style={{ padding: "12px 24px", fontSize: "0.95rem" }}
@@ -488,6 +488,43 @@ function ExcelManager({ onRefresh, showToast }) {
                 onClick={() => { setShowExportPicker(false); exportBundle("json"); }}
               >
                 📥 Download .json
+              </button>
+              <button
+                className="btn primary-btn"
+                style={{ padding: "12px 24px", fontSize: "0.95rem", background: "linear-gradient(135deg,#8b5cf6,#6366f1)", borderColor: "#8b5cf6" }}
+                onClick={async () => {
+                  setShowExportPicker(false);
+                  // Export each module in its original template format
+                  try {
+                    const { exportModuleTemplate } = await import("../../services/api");
+                    for (const { sectionName, records } of bundleModules) {
+                      if (!records || records.length === 0) continue;
+                      const record = records[0];
+                      const { _id, _createdAt, ...formData } = record;
+                      // Find moduleId from allModules
+                      const mod = allModules.find(m => m.name === sectionName);
+                      if (!mod) continue;
+                      const response = await exportModuleTemplate(mod.moduleId, formData, "original");
+                      // Download the blob
+                      const contentDisp = response.headers["content-disposition"] || "";
+                      let filename = `${sectionName}_filled.xlsx`;
+                      const match = contentDisp.match(/filename="?([^"]+)"?/);
+                      if (match) filename = decodeURIComponent(match[1]);
+                      const url = URL.createObjectURL(new Blob([response.data]));
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = filename;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }
+                    showToast(`✅ Exported "${bundle.name}" in original format`);
+                  } catch (err) {
+                    console.error("Original format export failed:", err);
+                    showToast("Export failed: " + (err.response?.data?.error || err.message), "error");
+                  }
+                }}
+              >
+                📄 Original Format
               </button>
             </div>
             <div className="modal-actions" style={{ marginTop: "1.5rem" }}>

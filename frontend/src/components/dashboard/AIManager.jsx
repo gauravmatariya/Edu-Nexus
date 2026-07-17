@@ -273,6 +273,8 @@ export default function AIManager({
 
     try {
       let result;
+      // Get clean file name (without extension) for module naming
+      const cleanFileName = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
 
       // Strategy: Try backend AI first, fall back to client-side parsing
       try {
@@ -281,13 +283,17 @@ export default function AIManager({
 
         if (aiResult.success && aiResult.modules && aiResult.modules.length > 0) {
           // Backend AI succeeded — map modules to include _include flag
+          // If only 1 module, use the file name as the module name
+          const modules = aiResult.modules.map((mod, idx) => ({
+            ...mod,
+            name: aiResult.modules.length === 1 ? cleanFileName : mod.name,
+            _include: true,
+            recordCount: 0,
+          }));
           result = {
-            bundleName: aiResult.bundleName,
-            modules: aiResult.modules.map(mod => ({
-              ...mod,
-              _include: true,
-              recordCount: 0,
-            })),
+            bundleName: cleanFileName,
+            modules,
+            templateId: aiResult.templateId,
           };
           console.log("[AI Manager] Backend AI analysis succeeded: %d modules", result.modules.length);
         } else {
@@ -305,6 +311,11 @@ export default function AIManager({
           const text = await file.text();
           result = analyzeTextDocument(text, file.name);
         }
+        // Override module names with file name for client-side fallback too
+        if (result.modules && result.modules.length === 1) {
+          result.modules[0].name = cleanFileName;
+        }
+        result.bundleName = cleanFileName;
       }
 
       clearInterval(progressRef.current);

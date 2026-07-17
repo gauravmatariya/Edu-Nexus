@@ -112,6 +112,9 @@ export const disconnectGoogleDrive = () =>
 // ── User Management ─────────────────────────────────────────────────────
 
 export const changeModuleTemplate = (moduleId, fileData) => backendApi.post(`/api/ai/change-template/${moduleId}`, fileData, { headers: { "Content-Type": "multipart/form-data" } }).then(res => res.data);
+
+export const exportModuleTemplate = (moduleId, formData, format = "original") =>
+  backendApi.post(`/api/modules/${moduleId}/export-template`, { formData, format }, { responseType: "blob" });
 export const fetchUsers = (page = 1, limit = 50) =>
   backendApi.get("/api/users", { params: { page, limit } }).then((r) => r.data);
 

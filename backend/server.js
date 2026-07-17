@@ -158,6 +158,10 @@ app.use("/api/assigned-modules", assignedModulesRoutes);
 const aiManagerRoutes = require("./routes/aiManager");
 app.use("/api/ai", aiManagerRoutes);
 
+// Template Export (export filled data in original document format)
+const templateExportRoutes = require("./routes/templateExport");
+app.use("/api/modules", templateExportRoutes);
+
 
 // ── Global error handler ───────────────────────────────────────────────────
 app.use((err, req, res, next) => {

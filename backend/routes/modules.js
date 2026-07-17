@@ -91,6 +91,7 @@ router.post("/", authenticateToken, authorizeRoles("super_admin", "institute_adm
     }
 
     const sheetSection = finalName;
+    const instituteName = req.user.role === "institute_admin" ? req.user.instituteName : req.body.instituteName || "";
 
     // Use the MongoDB _id embedded in the JWT — avoids a User.findOne lookup
     // and guarantees createdBy is always a valid ObjectId (not a UUID string).
