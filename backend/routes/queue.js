@@ -12,7 +12,6 @@ const express = require("express");
 const router  = express.Router();
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 const {
-  getUserJobs,
   getQueueStats,
   retryJob,
 } = require("../services/queueService");

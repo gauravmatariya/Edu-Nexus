@@ -58,6 +58,9 @@ const AssignedModulesView = React.lazy(() => import("./components/dashboard/Assi
 // Queue Dashboard (Lazy loaded)
 const QueueDashboard = React.lazy(() => import("./components/dashboard/QueueDashboard"));
 
+// Enterprise AI Copilot (Lazy loaded)
+const EnterpriseAIView = React.lazy(() => import("./pages/ai/EnterpriseAIView"));
+
 function getDefaultView(role) {
   if (role === "super_admin" || role === "admin" || role === "university_admin" || role === "institute_admin") return "adminDashboard";
   if (role === "faculty") return "facultyDashboard";
@@ -66,12 +69,12 @@ function getDefaultView(role) {
 }
 
 const ALLOWED_VIEWS = {
-  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard"],
-  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard"],
-  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard"],
-  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard"],
-  faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
-  student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules"],
+  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
+  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
+  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
+  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
+  faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "aiCopilot"],
+  student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules", "aiCopilot"],
 };
 
 function App() {
@@ -360,6 +363,13 @@ function App() {
                     </div>
                     <QueueDashboard showToast={showToast} />
                   </div>
+                </motion.div>
+              )}
+
+              {/* ── Enterprise AI Copilot ── */}
+              {currentView === "aiCopilot" && (
+                <motion.div key="aiCopilot" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
+                  <EnterpriseAIView user={loggedInUser} showToast={showToast} />
                 </motion.div>
               )}
             </AnimatePresence>

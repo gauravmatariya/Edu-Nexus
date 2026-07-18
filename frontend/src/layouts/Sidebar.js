@@ -91,11 +91,21 @@ function RecordsIcon() {
     </span>
   );
 }
+function SparkleIcon() {
+  return (
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#8b5cf6,#c084fc)", "--icon-glow": "rgba(139,92,246,0.35)"}}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/>
+      </svg>
+    </span>
+  );
+}
 
 // MENU items defined once at module scope — icon elements are stable references
 const MENU = {
   super_admin: [
     { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
+    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "userManagement", icon: <UsersIcon />, label: "Manage Users" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
@@ -103,6 +113,7 @@ const MENU = {
   ],
   university_admin: [
     { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
+    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "userManagement", icon: <UsersIcon />, label: "Manage Users" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
@@ -110,6 +121,7 @@ const MENU = {
   ],
   institute_admin: [
     { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
+    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "userManagement", icon: <UsersIcon />, label: "Manage Users" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
@@ -117,12 +129,14 @@ const MENU = {
   ],
   admin: [
     { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
+    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
     { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
   ],
   faculty: [
     { view: "facultyDashboard", icon: <DashboardIcon />, label: "Dashboard" },
+    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
     { view: "assignedModules", icon: <MyModulesIcon />, label: "My Modules" },
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
@@ -130,6 +144,7 @@ const MENU = {
   ],
   student: [
     { view: "studentDashboard", icon: <DashboardIcon />, label: "Dashboard" },
+    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
     { view: "assignedModules", icon: <MyModulesIcon />, label: "My Modules" },
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "studentRecords", icon: <RecordsIcon />, label: "My Records" },

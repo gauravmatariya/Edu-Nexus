@@ -22,7 +22,7 @@ const { User }         = require("../models/User");
 const KnowledgeRecord  = require("../models/KnowledgeRecord");
 const AssignedModule   = require("../models/AssignedModule");
 const ModuleTemplate   = require("../models/ModuleTemplate");
-const ActivityRecord   = require("../models/ActivityRecord");
+
 const { logAuditAsync } = require("../services/auditService");
 
 // ── Report type definitions ──────────────────────────────────────────────
@@ -84,8 +84,9 @@ router.post(
   authenticateToken,
   authorizeRoles("super_admin", "university_admin", "institute_admin", "admin", "faculty"),
   async (req, res) => {
-    try {
-      const { reportType, department, filters } = req.body;
+    const { reportType, department } = req.body;
+  try {
+      
       if (!reportType || !REPORT_TYPES[reportType]) {
         return res.status(400).json({ success: false, error: "Invalid report type." });
       }

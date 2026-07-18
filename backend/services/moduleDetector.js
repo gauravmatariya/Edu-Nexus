@@ -251,6 +251,7 @@ function calculateMatchScore(normalizedCol, moduleDefinition) {
  * Remove duplicate columns (same name, case-insensitive).
  * Keeps the first occurrence.
  */
+// eslint-disable-next-line no-unused-vars
 function deduplicateColumns(headers) {
   const seen = new Map();
   const result = [];

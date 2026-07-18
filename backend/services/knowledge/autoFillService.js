@@ -117,7 +117,7 @@ async function computeFieldSimilarity(fieldLabel, fieldName) {
  * @param {Array}  params.fields       — [{name, label, type}]
  * @returns {Object} { autoFilled, missing, conflicts, stats }
  */
-async function analyzeFields({ userId, instituteId, moduleId, department, fields }) {
+async function analyzeFields({ userId, instituteId, moduleId, _department, fields }) {
   if (!Array.isArray(fields) || fields.length === 0) {
     return { autoFilled: [], missing: [], conflicts: [], stats: { total: 0, filled: 0, missing: 0 } };
   }

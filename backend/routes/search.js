@@ -93,13 +93,13 @@ router.post("/", authenticateToken, async (req, res) => {
 
     // ── Search Submissions ────────────────────────────────────────────
     if (isAdmin) {
-      const subQuery = {
-        ...(instituteId ? { instituteId } : {}),
-        $or: [
-          { moduleName: regex },
-          { "formData": { $exists: true } },
-        ],
-      };
+      // const subQuery = {
+      //   ...(instituteId ? { instituteId } : {}),
+      //   $or: [
+      //     { moduleName: regex },
+      //     { "formData": { $exists: true } },
+      //   ],
+      // };
       // Search in moduleName only (formData search is expensive)
       results.submissions = await AssignedModule.find({
         ...(instituteId ? { instituteId } : {}),

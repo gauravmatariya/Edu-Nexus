@@ -19,7 +19,6 @@
 
 const express = require("express");
 
-const { verifyCopilotAccess }  = require("../middlewares/AIPermissions");
 const { performanceMonitor }   = require("../middlewares/PerformanceMonitor");
 const { copilotErrorHandler }  = require("../middlewares/CopilotErrorHandler");
 const { validateRequestSize }  = require("../middlewares/RequestValidator");

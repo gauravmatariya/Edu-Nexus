@@ -5,15 +5,11 @@ class CopilotPlugin {
     this.initialized = false;
   }
 
-  async initialize(serviceLocator, eventSystem, configurationManager) {
+  async initialize() {
     // To be implemented by specific plugins
     this.initialized = true;
   }
 
-  async execute(context, input) {
-    // To be implemented by specific plugins
-    throw new Error("Plugin must implement execute()");
-  }
 }
 
 module.exports = { CopilotPlugin };

@@ -14,7 +14,7 @@
 const router   = require("express").Router();
 const ExcelJS  = require("exceljs");
 const AssignedModule = require("../models/AssignedModule");
-const { User } = require("../models/User");
+
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 const { validateSubmission } = require("../services/validationService");
 

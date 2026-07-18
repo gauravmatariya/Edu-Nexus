@@ -35,7 +35,7 @@ class CopilotController {
    * @param {import('express').Response} res
    * @param {import('express').NextFunction} next
    */
-  async chat(req, res, next) {  // eslint-disable-line no-unused-vars
+  async chat(req, res, next) {   
     next(new Error("CopilotController.chat(): Not yet implemented. Pending phase-2 approval."));
   }
 
@@ -43,7 +43,7 @@ class CopilotController {
    * Handle a recommendations request.
    * Maps to: GET /api/ai/recommendations
    */
-  async recommendations(req, res, next) {  // eslint-disable-line no-unused-vars
+  async recommendations(req, res, next) {   
     next(new Error("CopilotController.recommendations(): Not yet implemented. Pending phase-2 approval."));
   }
 
@@ -51,7 +51,7 @@ class CopilotController {
    * Handle a document analysis request.
    * Maps to: POST /api/ai/analyze
    */
-  async analyzeDocument(req, res, next) {  // eslint-disable-line no-unused-vars
+  async analyzeDocument(req, res, next) {   
     next(new Error("CopilotController.analyzeDocument(): Not yet implemented. Pending phase-2 approval."));
   }
 }

@@ -2,10 +2,10 @@ const mongoose = require("mongoose");
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 const { ingestRecord, archiveRecord, buildProfile } = require("./services/knowledge");
-const ActivityRecord = require("./models/ActivityRecord");
+
 const KnowledgeRecord = require("./models/KnowledgeRecord");
 const KnowledgeAudit = require("./models/KnowledgeAudit");
-const { User } = require("./models/User");
+
 
 async function runTests() {
   try {

@@ -407,4 +407,36 @@ export const retryQueueJob = (id) =>
 export const cancelQueueJob = (id) =>
   backendApi.delete(`/api/queue/${id}`).then((r) => r.data);
 
+// ── Enterprise AI (Final Phase) ───────────────────────────────────────────
+export const fetchSuggestions = () =>
+  backendApi.get("/api/suggestions").then((r) => r.data);
+
+export const fetchRecommendations = () =>
+  backendApi.get("/api/recommendations").then((r) => r.data);
+
+export const searchEnterprise = (query) =>
+  backendApi.post("/api/search", { query }).then((r) => r.data);
+
+export const fetchInsights = (status = "open") =>
+  backendApi.get(`/api/insights?status=${status}`).then((r) => r.data);
+
+export const updateInsightStatus = (id, status) =>
+  backendApi.put(`/api/insights/${id}/status`, { status }).then((r) => r.data);
+
+export const generateReport = (reportType, department = null, filters = {}) =>
+  backendApi.post("/api/reports/generate", { reportType, department, filters }).then((r) => r.data);
+
+export const fetchReportTypes = () =>
+  backendApi.get("/api/reports/types").then((r) => r.data);
+
+// ── Backup & Recovery (Final Phase) ───────────────────────────────────────
+export const createBackup = () =>
+  backendApi.post("/api/backup/create").then((r) => r.data);
+
+export const listBackups = () =>
+  backendApi.get("/api/backup/list").then((r) => r.data);
+
+export const restoreBackup = (filename) =>
+  backendApi.post("/api/backup/restore", { filename }).then((r) => r.data);
+
 export default backendApi;
