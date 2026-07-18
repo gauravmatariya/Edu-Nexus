@@ -13,7 +13,7 @@ db_client = MongoDB()
 async def connect_to_mongo():
     logger.info("Connecting to MongoDB with connection pooling...")
     db_client.client = AsyncIOMotorClient(
-        settings.MONGO_URI,
+        settings.effective_mongo_uri,
         minPoolSize=10,
         maxPoolSize=100,
         serverSelectionTimeoutMS=5000,

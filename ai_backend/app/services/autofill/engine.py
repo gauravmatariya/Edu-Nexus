@@ -1,5 +1,7 @@
 import time
 import re
+import numpy as np
+import pandas as pd
 from typing import List, Dict, Any, Optional
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from rapidfuzz import fuzz, process
@@ -11,7 +13,10 @@ from app.schemas.autofill_schemas import (
     AutoFillSection, AutoFillField, AutoFillConflict
 )
 
+
 class SemanticMatchingEngine:
+    """Enhanced semantic matching using normalized text comparison and fuzzy matching."""
+    
     @staticmethod
     def _normalize(text: str) -> str:
         if not text: return ""
@@ -36,6 +41,7 @@ class SemanticMatchingEngine:
             return res[0]
             
         return None
+
 
 class FieldMappingEngine:
     @staticmethod
@@ -70,6 +76,7 @@ class FieldMappingEngine:
                 
         # Fallback slug
         return SemanticMatchingEngine._normalize(field_name or field_label or "unknown")
+
 
 class KnowledgeRetrievalEngine:
     @staticmethod
@@ -128,13 +135,53 @@ class KnowledgeRetrievalEngine:
                 
         return candidates
 
+
 class SourceRankingEngine:
+    """Numpy-enhanced ranking engine for candidate values."""
+    
     @staticmethod
     def rank(candidates: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        # Sort by confidence descending, then by timestamp descending (most recent)
-        return sorted(candidates, key=lambda x: (x.get("confidence", 0), x.get("timestamp", 0)), reverse=True)
+        if not candidates:
+            return candidates
+        
+        if len(candidates) == 1:
+            return candidates
+        
+        # Use numpy for efficient multi-criteria ranking
+        confidences = np.array([c.get("confidence", 0) for c in candidates], dtype=np.float64)
+        
+        # Normalize timestamps to [0, 1] for combined scoring
+        timestamps = []
+        for c in candidates:
+            ts = c.get("timestamp", 0)
+            if hasattr(ts, 'timestamp'):
+                timestamps.append(ts.timestamp())
+            elif isinstance(ts, (int, float)):
+                timestamps.append(float(ts))
+            else:
+                timestamps.append(0.0)
+        
+        ts_arr = np.array(timestamps, dtype=np.float64)
+        
+        # Normalize: newer = higher score
+        ts_range = ts_arr.max() - ts_arr.min()
+        if ts_range > 0:
+            ts_normalized = (ts_arr - ts_arr.min()) / ts_range
+        else:
+            ts_normalized = np.ones_like(ts_arr)
+        
+        # Combined score: 70% confidence, 30% recency
+        combined_scores = (confidences * 0.7) + (ts_normalized * 30.0)
+        
+        # Sort by combined score descending
+        ranked_indices = np.argsort(-combined_scores)
+        
+        return [candidates[i] for i in ranked_indices]
+
 
 class ConflictDetectionEngine:
+    """Detect conflicting values from different data sources."""
+    
     @staticmethod
     def detect(candidates: List[Dict[str, Any]]) -> Optional[AutoFillConflict]:
         if not candidates:
@@ -161,6 +208,30 @@ class ConflictDetectionEngine:
             )
         return None
 
+
+class BatchAutoFillProcessor:
+    """Process multiple fields in batch using pandas DataFrames for analysis."""
+    
+    @staticmethod
+    def analyze_field_patterns(fields_data: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Analyze patterns across all fields using pandas."""
+        if not fields_data:
+            return {"pattern": "none", "fill_rate": 0.0}
+        
+        df = pd.DataFrame(fields_data)
+        
+        analysis = {
+            "total_fields": len(df),
+            "filled_count": int(df["has_value"].sum()) if "has_value" in df.columns else 0,
+            "fill_rate": float(df["has_value"].mean() * 100) if "has_value" in df.columns else 0.0,
+            "avg_confidence": float(df["confidence"].mean()) if "confidence" in df.columns and not df["confidence"].isna().all() else 0.0,
+            "high_confidence_count": int((df["confidence"] >= 90).sum()) if "confidence" in df.columns else 0,
+            "conflict_count": int(df["has_conflict"].sum()) if "has_conflict" in df.columns else 0,
+        }
+        
+        return analysis
+
+
 class SmartAutoFillEngine:
     @classmethod
     async def process(cls, req: AutoFillRequest) -> AutoFillResponse:
@@ -172,6 +243,7 @@ class SmartAutoFillEngine:
         section = AutoFillSection(name="default_section")
         
         stats = {"total": len(req.fields), "filled": 0, "missing": 0, "conflicts": 0}
+        fields_analysis_data = []
         
         for field_def in req.fields:
             name = field_def.get("name", "")
@@ -184,6 +256,7 @@ class SmartAutoFillEngine:
             conflict = ConflictDetectionEngine.detect(ranked)
             
             field = AutoFillField(name=name)
+            field_data = {"name": name, "has_value": False, "confidence": 0.0, "has_conflict": False}
             
             if ranked:
                 best = ranked[0]
@@ -191,6 +264,8 @@ class SmartAutoFillEngine:
                 field.confidence = best["confidence"]
                 field.data_source = best["source"]
                 stats["filled"] += 1
+                field_data["has_value"] = True
+                field_data["confidence"] = best["confidence"]
             else:
                 field.warnings.append("No historical data found for this field.")
                 stats["missing"] += 1
@@ -198,11 +273,16 @@ class SmartAutoFillEngine:
             if conflict:
                 field.conflict = conflict
                 stats["conflicts"] += 1
+                field_data["has_conflict"] = True
                 
             section.fields.append(field)
+            fields_analysis_data.append(field_data)
             
         form.sections.append(section)
         module.forms.append(form)
+        
+        # Batch analysis using pandas
+        batch_analysis = BatchAutoFillProcessor.analyze_field_patterns(fields_analysis_data)
         
         processing_time = int((time.time() - start_time) * 1000)
         

@@ -6,9 +6,9 @@ from typing import List, Dict, Any, Optional
 # ---------------------------------------------------------
 
 class StatusComponents(BaseModel):
-    mongodb: str
-    openrouter: str
-    ocr: str
+    mongodb: Optional[str] = None
+    openrouter: Optional[str] = None
+    ocr: Optional[str] = None
 
 class SystemStats(BaseModel):
     cpu_percent: Optional[float] = None
@@ -18,6 +18,11 @@ class SystemStats(BaseModel):
 class StatusResponse(BaseModel):
     status: str
     service: str
+    configured: bool = False
+    model: Optional[str] = None
+    fallbackModels: Optional[List[str]] = None
+    baseUrl: Optional[str] = None
+    maxFileSize: Optional[int] = None
     components: StatusComponents
     system: SystemStats
 
@@ -43,8 +48,8 @@ class ExtractedModule(BaseModel):
     fields: List[AutoFillFieldSchema]
 
 class DocumentMetadata(BaseModel):
-    format: str
-    fileName: str
+    format: Optional[str] = None
+    fileName: Optional[str] = None
     pages: Optional[int] = None
     paragraphs: Optional[int] = None
     sheets: Optional[int] = None
@@ -53,6 +58,10 @@ class DocumentMetadata(BaseModel):
     attachmentKind: Optional[str] = None
     truncated: Optional[bool] = None
     error: Optional[bool] = None
+    mimeType: Optional[str] = None
+    fileSize: Optional[int] = None
+    documentType: Optional[str] = None
+    extractionStatus: Optional[str] = None
 
 class ExtractedStructure(BaseModel):
     headings: Optional[List[Dict[str, Any]]] = None

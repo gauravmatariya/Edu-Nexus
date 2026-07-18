@@ -18,6 +18,7 @@ from app.api.middleware.metrics import MetricsMiddleware
 from app.api.middleware.limit_middleware import PayloadLimitMiddleware
 from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot
 from app.api.routes.v1.ocr import router as ocr_router
+from app.api.routes.status import router as status_router
 
 # Setup structured logging
 setup_logging(log_level=settings.LOG_LEVEL, enable_json_logs=True)
@@ -62,12 +63,16 @@ app.add_exception_handler(AIException, ai_exception_handler)
 # Include Routers
 # Note: Base health endpoints do not require API Key
 app.include_router(health.router, prefix=settings.API_V1_STR, tags=["health"])
+app.include_router(status_router, prefix=settings.API_V1_STR, tags=["status"])
 app.include_router(document.router, prefix=f"{settings.API_V1_STR}/document", tags=["document"])
 app.include_router(ocr_router, prefix=f"{settings.API_V1_STR}/document", tags=["ocr"])
 app.include_router(module.router, prefix=f"{settings.API_V1_STR}/module", tags=["module"])
 app.include_router(autofill.router, prefix=f"{settings.API_V1_STR}/autofill", tags=["autofill"])
 app.include_router(knowledge.router, prefix=f"{settings.API_V1_STR}/knowledge", tags=["knowledge"])
 app.include_router(copilot.router, prefix=f"{settings.API_V1_STR}/copilot", tags=["copilot"])
+
+# Status & Test routes (called by Node.js gateway for health checks)
+app.include_router(status_router, prefix=settings.API_V1_STR, tags=["status"])
 
 # NOTE: AI Logic routes (autofill, copilot) will be added here in future tasks
 

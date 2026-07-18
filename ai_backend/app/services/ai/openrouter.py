@@ -1,6 +1,9 @@
 import httpx
 import json
+import time
+from collections import deque
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from async_lru import alru_cache
 from app.core.config import settings
 from app.core.exceptions import AIException
 from app.core.logger import logging
@@ -8,20 +11,74 @@ from app.services.ai.provider import LLMProvider
 
 logger = logging.getLogger("ai_backend.openrouter")
 
+
+class TokenUsageTracker:
+    """Tracks token usage with a rolling window for analytics."""
+    
+    def __init__(self, window_size: int = 100):
+        self._window_size = window_size
+        self._history: deque = deque(maxlen=window_size)
+    
+    def record(self, prompt_tokens: int, completion_tokens: int, total_tokens: int, model: str):
+        self._history.append({
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens,
+            "model": model,
+            "timestamp": time.time()
+        })
+    
+    def get_stats(self) -> dict:
+        if not self._history:
+            return {"total_requests": 0}
+        
+        try:
+            import numpy as np
+            totals = [r["total_tokens"] for r in self._history]
+            arr = np.array(totals)
+            return {
+                "total_requests": len(self._history),
+                "avg_tokens": float(np.mean(arr)),
+                "median_tokens": float(np.median(arr)),
+                "p95_tokens": float(np.percentile(arr, 95)),
+                "max_tokens": int(np.max(arr)),
+                "total_tokens_used": int(np.sum(arr)),
+            }
+        except ImportError:
+            # Fallback without numpy
+            totals = [r["total_tokens"] for r in self._history]
+            return {
+                "total_requests": len(self._history),
+                "avg_tokens": sum(totals) / len(totals) if totals else 0,
+                "max_tokens": max(totals) if totals else 0,
+                "total_tokens_used": sum(totals),
+            }
+
+
 class OpenRouterProvider(LLMProvider):
     def __init__(self):
         self._http_client = None
+        self._token_tracker = TokenUsageTracker()
 
     def get_http_client(self) -> httpx.AsyncClient:
-        if self._http_client is None:
+        if self._http_client is None or self._http_client.is_closed:
             timeout = httpx.Timeout(settings.OPENAI_TIMEOUT_MS / 1000.0)
             limits = httpx.Limits(max_keepalive_connections=20, max_connections=100)
             self._http_client = httpx.AsyncClient(timeout=timeout, limits=limits)
         return self._http_client
 
+    async def close(self):
+        """Gracefully close the HTTP client."""
+        if self._http_client and not self._http_client.is_closed:
+            await self._http_client.aclose()
+            self._http_client = None
+
     def is_configured(self) -> bool:
         key = settings.OPENROUTER_API_KEY
         return bool(key and key.startswith("sk-or-"))
+
+    def get_token_stats(self) -> dict:
+        return self._token_tracker.get_stats()
 
     def build_user_content(self, user_message: str, attachments: list = None) -> list | str:
         if not attachments:
@@ -60,8 +117,15 @@ class OpenRouterProvider(LLMProvider):
             
         options = options or {}
         primary_model = settings.DEFAULT_MODEL
+        
+        # Build fallback chain: AI_MODEL_FALLBACKS (comma-separated) or AI_MODEL_FALLBACK
         fallbacks_str = settings.AI_MODEL_FALLBACKS
-        fallbacks = [s.strip() for s in fallbacks_str.split(",") if s.strip()]
+        if fallbacks_str:
+            fallbacks = [s.strip() for s in fallbacks_str.split(",") if s.strip()]
+        elif settings.AI_MODEL_FALLBACK:
+            fallbacks = [settings.AI_MODEL_FALLBACK]
+        else:
+            fallbacks = []
         
         models_to_try = [primary_model]
         for m in fallbacks:
@@ -101,13 +165,21 @@ class OpenRouterProvider(LLMProvider):
                 if response.status_code == 200:
                     data = response.json()
                     
-                    # Log token usage explicitly
+                    # Track token usage
                     usage = data.get("usage", {})
                     if usage:
+                        prompt_tokens = usage.get("prompt_tokens", 0)
+                        completion_tokens = usage.get("completion_tokens", 0)
+                        total_tokens = usage.get("total_tokens", 0)
+                        
+                        self._token_tracker.record(
+                            prompt_tokens, completion_tokens, total_tokens, model
+                        )
                         logger.info(
-                            f"OpenRouter Token Usage - Prompt: {usage.get('prompt_tokens', 0)}, "
-                            f"Completion: {usage.get('completion_tokens', 0)}, "
-                            f"Total: {usage.get('total_tokens', 0)}"
+                            f"OpenRouter Token Usage [{model}] — "
+                            f"Prompt: {prompt_tokens}, "
+                            f"Completion: {completion_tokens}, "
+                            f"Total: {total_tokens}"
                         )
                         
                     if data.get("choices") and len(data["choices"]) > 0:
@@ -148,8 +220,15 @@ class OpenRouterProvider(LLMProvider):
             raise last_error
         raise AIException("Failed to get response from any model", status_code=502)
 
+
 # Singleton export
 openrouter = OpenRouterProvider()
+
+
+def is_configured() -> bool:
+    """Module-level helper for status route and external checks."""
+    return openrouter.is_configured()
+
 
 async def chat_completion(system_prompt: str, user_message: str, options: dict = None) -> str:
     """Wrapper function to maintain backward compatibility with any existing imports."""

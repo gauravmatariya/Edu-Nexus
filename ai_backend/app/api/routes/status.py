@@ -1,15 +1,14 @@
 from fastapi import APIRouter
 from app.db.connection import get_db
-from app.services.ai.openrouter import get_http_client
+from app.services.ai.openrouter import openrouter
 from app.core.config import settings
 from app.schemas.responses import StatusResponse, TestConnectionResponse
 import psutil
-import pytesseract
 import time
 
 router = APIRouter()
 
-@router.get("/status", response_model=StatusResponse)
+@router.get("/status")
 async def health_check() -> dict:
     """
     Perform a comprehensive health check of the AI backend and its dependencies.
@@ -17,12 +16,17 @@ async def health_check() -> dict:
     Checks MongoDB connectivity, OpenRouter API key configuration, 
     Tesseract OCR availability, and host system resource usage.
     
-    Returns:
-        StatusResponse: A dictionary indicating the health of all components.
+    Returns a dict with `configured: true/false` which the Node.js backend checks
+    to determine if the AI service is online.
     """
     health = {
         "status": "ok", 
         "service": "ai_backend",
+        "configured": False,
+        "model": settings.AI_MODEL,
+        "fallbackModels": [m.strip() for m in settings.AI_MODEL_FALLBACKS.split(",") if m.strip()] if settings.AI_MODEL_FALLBACKS else [settings.AI_MODEL_FALLBACK],
+        "baseUrl": settings.OPENROUTER_BASE_URL,
+        "maxFileSize": settings.MAX_UPLOAD_SIZE,
         "components": {},
         "system": {}
     }
@@ -36,12 +40,11 @@ async def health_check() -> dict:
         health["components"]["mongodb"] = "error"
         health["status"] = "degraded"
         
-    # 2. OpenRouter Check
+    # 2. OpenRouter Check — use singleton's is_configured()
     try:
-        client = get_http_client()
-        # We just check connectivity to the base URL or simply that client is initialized
-        if settings.OPENROUTER_API_KEY:
+        if openrouter.is_configured():
             health["components"]["openrouter"] = "configured"
+            health["configured"] = True
         else:
             health["components"]["openrouter"] = "missing_key"
             health["status"] = "degraded"
@@ -49,12 +52,13 @@ async def health_check() -> dict:
         health["components"]["openrouter"] = "error"
         health["status"] = "degraded"
         
-    # 3. Tesseract Check
+    # 3. Tesseract Check (optional — don't fail if not installed)
     try:
+        import pytesseract
         tesseract_version = pytesseract.get_tesseract_version()
         health["components"]["ocr"] = "ok"
-    except Exception as e:
-        health["components"]["ocr"] = "missing"
+    except Exception:
+        health["components"]["ocr"] = "not_available"
         
     # 4. System Stats
     try:
@@ -66,19 +70,30 @@ async def health_check() -> dict:
         
     return health
 
-@router.get("/test", response_model=TestConnectionResponse)
+@router.get("/test")
 async def test_ai_connection() -> dict:
     """
     Test live connectivity to the upstream OpenRouter AI service.
     
-    Returns:
-        TestConnectionResponse: The success status and message from the connectivity test.
+    Returns the success status and message from the connectivity test.
     """
-    client = get_http_client()
+    if not openrouter.is_configured():
+        return {"success": False, "message": "OpenRouter API key is not configured."}
+
+    client = openrouter.get_http_client()
     try:
-        response = await client.get(f"{settings.OPENROUTER_BASE_URL}/models")
+        response = await client.get(
+            f"{settings.OPENROUTER_BASE_URL}/models",
+            headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"}
+        )
         if response.status_code == 200:
-            return {"success": True, "message": "Successfully connected to OpenRouter AI"}
+            data = response.json()
+            model_count = len(data.get("data", []))
+            return {
+                "success": True, 
+                "message": f"Successfully connected to OpenRouter AI. {model_count} models available.",
+                "model": settings.AI_MODEL
+            }
         return {"success": False, "message": f"OpenRouter returned {response.status_code}"}
     except Exception as e:
         return {"success": False, "message": f"Failed to connect to OpenRouter: {str(e)}"}

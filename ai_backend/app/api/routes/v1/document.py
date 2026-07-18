@@ -2,15 +2,19 @@ from fastapi import APIRouter, UploadFile, File, Depends
 from app.core.exceptions import AIException
 from app.services.ai.openrouter import openrouter
 from app.services.document_processing.factory import DocumentProcessingOrchestrator
+from app.services.ai.prompt_builder import build_prompt
 from app.core.config import settings
 from app.schemas.responses import AnalyzeDocumentResponse
 from app.core.security import verify_api_key
+from app.core.logger import logging
 import json
 import base64
 
 router = APIRouter()
+logger = logging.getLogger("ai_backend.document")
 
 def clean_json_response(text: str) -> str:
+    """Strip markdown code fences from LLM JSON responses."""
     text = text.strip()
     if text.startswith("```json"):
         text = text[7:]
@@ -43,11 +47,15 @@ async def parse_document(document: UploadFile = File(...)) -> dict:
     finally:
         document.file.close()
 
-@router.post("/analyze", response_model=AnalyzeDocumentResponse, dependencies=[Depends(verify_api_key)])
+@router.post("/analyze", dependencies=[Depends(verify_api_key)])
 async def analyze_document(document: UploadFile = File(...)) -> dict:
     """
-    Intelligently parse and extract modules from an uploaded document.
-    (Note: OCR is currently mocked. This tests the OpenRouter LLM pipeline.)
+    Full AI-powered document analysis pipeline:
+    1. Validate file size
+    2. Extract text via DocumentProcessingOrchestrator (real parsing, not mock)
+    3. Build structured prompt via prompt_builder
+    4. Send to OpenRouter (Gemini 2.5 Pro) for intelligent form extraction
+    5. Return structured module definitions
     """
     # 1. File Size Validation
     if document.size and document.size > (settings.MAX_FILE_SIZE_MB * 1024 * 1024):
@@ -55,41 +63,117 @@ async def analyze_document(document: UploadFile = File(...)) -> dict:
 
     mime_type = document.content_type
     file_name = document.filename
+    file_bytes = await document.read()
+    
+    logger.info(f"Analyzing document: {file_name} ({mime_type}, {len(file_bytes)} bytes)")
     
     try:
-        # MOCK OCR EXTRACTION (To be implemented properly in future task)
-        # We assume the document contains basic tabular data for testing the LLM.
-        mock_text = "MOCK PARSED TEXT: This document contains a student list with Name and GPA."
-        mock_metadata = {"pages": 1, "format": mime_type}
+        # 2. Extract text using the real document processing pipeline
+        import io
+        file_stream = io.BytesIO(file_bytes)
         
-        # 2. Build Prompt (Mocked inline since prompt_builder isn't fully migrated yet)
-        system_prompt = "You are an AI that extracts form structures. Return strict JSON."
-        user_message = f"Extract a module layout from this text. Respond ONLY with JSON containing a 'modules' array. Text: {mock_text}"
-        
-        # 3. Call OpenRouter
-        response_text = await openrouter.chat_completion(
-            system_prompt,
-            user_message,
-            {"response_format": {"type": "json_object"}}
+        extraction_result = await DocumentProcessingOrchestrator.process(
+            file_stream, file_name, mime_type, len(file_bytes)
         )
         
-        # 4. Parse response
+        extracted_text = extraction_result.get("text", "")
+        extraction_metadata = extraction_result.get("metadata", {})
+        
+        # Check if we need multimodal (images, scanned PDFs with no text)
+        needs_multimodal = False
+        attachments = []
+        
+        if not extracted_text or len(extracted_text.strip()) < 50:
+            needs_multimodal = True
+            extraction_metadata["needsMultimodal"] = True
+            
+            # Encode file for multimodal analysis
+            file_b64 = base64.b64encode(file_bytes).decode("utf-8")
+            
+            if mime_type and mime_type.startswith("image/"):
+                attachments.append({
+                    "kind": "image",
+                    "mimeType": mime_type,
+                    "fileName": file_name,
+                    "data": file_b64
+                })
+                extracted_text = f"[Image document: {file_name}] — Analyze all visible text, fields, tables, and layout in the attached image."
+            elif mime_type == "application/pdf":
+                attachments.append({
+                    "kind": "pdf",
+                    "mimeType": mime_type,
+                    "fileName": file_name,
+                    "data": file_b64
+                })
+                extracted_text = f"[Scanned PDF: {file_name}] — Analyze all visible text, fields, tables, and layout in the attached PDF."
+            else:
+                extracted_text = f"[Document: {file_name}] — Could not extract text. File type: {mime_type}. Create generic form fields."
+        
+        # Add format info to metadata
+        extraction_metadata["format"] = mime_type
+        extraction_metadata["fileName"] = file_name
+        
+        # 3. Build structured prompt using prompt_builder
+        prompt_data = build_prompt(extracted_text, extraction_metadata)
+        
+        # 4. Call OpenRouter (Gemini 2.5 Pro)
+        options = {
+            "response_format": {"type": "json_object"},
+            "temperature": 0.1,
+            "maxTokens": settings.OPENAI_MAX_TOKENS,
+        }
+        if attachments:
+            options["attachments"] = attachments
+        
+        logger.info(f"Sending to AI model for analysis (multimodal={needs_multimodal})...")
+        response_text = await openrouter.chat_completion(
+            prompt_data["systemPrompt"],
+            prompt_data["userMessage"],
+            options
+        )
+        
+        # 5. Parse AI response
         clean_text = clean_json_response(response_text)
         try:
             result = json.loads(clean_text)
-        except Exception:
-            raise AIException("AI returned unexpected results. Please retry.", status_code=502)
+        except json.JSONDecodeError as e:
+            logger.error(f"AI returned invalid JSON: {str(e)}\nResponse preview: {clean_text[:500]}")
+            raise AIException("AI returned invalid JSON. Please retry.", status_code=502)
             
-        if "modules" not in result or not result["modules"]:
-            # Fallback to an empty schema if the LLM hallucinated, though we could raise an error.
-            result["modules"] = []
+        # Validate modules exist
+        modules = result.get("modules", [])
+        if not modules:
+            logger.warning("AI returned no modules, generating fallback...")
+            modules = [{
+                "name": file_name.rsplit(".", 1)[0] if "." in file_name else file_name,
+                "icon": "📄",
+                "fields": [
+                    {"name": "title", "label": "Title", "type": "text", "required": True},
+                    {"name": "description", "label": "Description", "type": "textarea", "required": False},
+                    {"name": "content", "label": "Content", "type": "richtext", "required": False},
+                    {"name": "date", "label": "Date", "type": "date", "required": False},
+                    {"name": "notes", "label": "Notes", "type": "textarea", "required": False},
+                ]
+            }]
+        
+        # Ensure every module has at least one field
+        for mod in modules:
+            if not mod.get("fields"):
+                mod["fields"] = [
+                    {"name": "content", "label": "Content", "type": "text", "required": True}
+                ]
             
         return {
             "success": True,
-            "bundleName": result.get("bundleName", "Parsed Document"),
-            "modules": result["modules"],
-            "metadata": mock_metadata,
+            "bundleName": result.get("bundleName", file_name.rsplit(".", 1)[0] if "." in file_name else "Document"),
+            "modules": modules,
+            "metadata": extraction_metadata,
             "extractedStructure": result.get("extractedStructure")
         }
+    except AIException:
+        raise
+    except Exception as e:
+        logger.error(f"Document analysis failed: {str(e)}", exc_info=True)
+        raise AIException(f"Document analysis failed: {str(e)}", status_code=500)
     finally:
-        document.file.close()
+        await document.seek(0)
