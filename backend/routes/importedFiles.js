@@ -20,7 +20,10 @@ const path    = require("path");
 
 const ImportedFile = require("../models/ImportedFile");
 const { authenticateToken, authenticateDownload } = require("../middleware/auth");
-const { detectModules, cleanData } = require("../services/moduleDetector");
+const { cleanData, inferDataType } = require("../utils/dataCleaner");
+const axios = require("axios");
+
+const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1";
 
 // ── Multer for file uploads (memory storage) ───────────────────────────────
 
@@ -259,13 +262,65 @@ router.post("/upload", authenticateToken, (req, res, next) => {
     // 3. AI module detection
     let modules, columnTypes;
     try {
-      const detected = detectModules(cleanedHeaders, cleanedRows);
-      modules = detected.modules;
-      columnTypes = detected.columnTypes;
+      const response = await axios.post(`${PYTHON_AI_URL}/module/detect`, {
+        headers: cleanedHeaders,
+        rows: cleanedRows.slice(0, 5)
+      }, {
+        headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+      });
+      
+      const aiModules = response.data.modules;
+      modules = [];
+      columnTypes = {};
+      
+      for (const mod of aiModules) {
+         let moduleCols = [];
+         for (const form of (mod.forms || [])) {
+             for (const sec of (form.sections || [])) {
+                 for (const grp of (sec.groups || [])) {
+                     for (const field of (grp.fields || [])) {
+                         moduleCols.push(field.name);
+                     }
+                 }
+             }
+         }
+         
+         let matchedColumns = [];
+         let columnIndices = [];
+         for (const col of moduleCols) {
+             const idx = cleanedHeaders.findIndex(h => h.toLowerCase().includes(col.toLowerCase()) || col.toLowerCase().includes(h.toLowerCase()));
+             if (idx !== -1 && !columnIndices.includes(idx)) {
+                 matchedColumns.push(cleanedHeaders[idx]);
+                 columnIndices.push(idx);
+             }
+         }
+         
+         if (matchedColumns.length === 0) {
+             matchedColumns = cleanedHeaders;
+             columnIndices = cleanedHeaders.map((_, i) => i);
+         }
+         
+         modules.push({
+             name: mod.name,
+             icon: mod.icon || "📁",
+             columns: matchedColumns,
+             columnIndices: columnIndices,
+             rowCount: cleanedRows.length
+         });
+      }
+      
+      if (modules.length === 0) {
+          modules = [{ name: "Raw Data", icon: "📁", columns: cleanedHeaders, columnIndices: cleanedHeaders.map((_, i) => i), rowCount: cleanedRows.length }];
+      }
+
+      for (let ci = 0; ci < cleanedHeaders.length; ci++) {
+        const colValues = cleanedRows.map(row => row[ci]);
+        columnTypes[cleanedHeaders[ci]] = inferDataType(cleanedHeaders[ci], colValues);
+      }
     } catch (detectErr) {
       console.error("[AI Import] Detection error:", detectErr.message);
       // Non-fatal: fallback to raw module
-      modules = [{ name: "Raw Data", icon: "📁", columns: cleanedHeaders, rowCount: cleanedRows.length }];
+      modules = [{ name: "Raw Data", icon: "📁", columns: cleanedHeaders, columnIndices: cleanedHeaders.map((_, i) => i), rowCount: cleanedRows.length }];
       columnTypes = {};
     }
 
