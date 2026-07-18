@@ -11,8 +11,15 @@ class MongoDB:
 db_client = MongoDB()
 
 async def connect_to_mongo():
-    logger.info("Connecting to MongoDB...")
-    db_client.client = AsyncIOMotorClient(settings.MONGO_URI)
+    logger.info("Connecting to MongoDB with connection pooling...")
+    db_client.client = AsyncIOMotorClient(
+        settings.MONGO_URI,
+        minPoolSize=10,
+        maxPoolSize=100,
+        serverSelectionTimeoutMS=5000,
+        socketTimeoutMS=20000,
+        connectTimeoutMS=20000
+    )
     db_client.db = db_client.client[settings.MONGO_DB_NAME]
     logger.info("Connected to MongoDB successfully.")
 
@@ -21,3 +28,8 @@ async def close_mongo_connection():
     if db_client.client:
         db_client.client.close()
     logger.info("MongoDB connection closed.")
+
+def get_db():
+    if db_client.db is None:
+        raise Exception("Database not initialized. Ensure connect_to_mongo() was called.")
+    return db_client.db

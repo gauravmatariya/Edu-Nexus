@@ -11,8 +11,11 @@ from app.core.config import settings
 from app.core.logger import setup_logging
 from app.core.exceptions import AIException, global_exception_handler, ai_exception_handler
 from app.db.connection import connect_to_mongo, close_mongo_connection
+from prometheus_client import make_asgi_app
 from app.api.middleware.request_id import RequestIDMiddleware
 from app.api.middleware.logging_middleware import LoggingMiddleware
+from app.api.middleware.metrics import MetricsMiddleware
+from app.api.middleware.limit_middleware import PayloadLimitMiddleware
 from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot
 from app.api.routes.v1.ocr import router as ocr_router
 
@@ -43,8 +46,14 @@ app.add_middleware(
 )
 
 # Custom Middleware (Order matters: outermost is first in dispatch)
+app.add_middleware(PayloadLimitMiddleware, max_upload_size=50*1024*1024)
+app.add_middleware(MetricsMiddleware)
 app.add_middleware(LoggingMiddleware)
 app.add_middleware(RequestIDMiddleware)
+
+# Expose Prometheus Metrics
+metrics_app = make_asgi_app()
+app.mount("/metrics", metrics_app)
 
 # Exception Handlers
 app.add_exception_handler(Exception, global_exception_handler)

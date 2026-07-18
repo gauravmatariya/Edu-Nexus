@@ -4,7 +4,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime, timezone
 from rapidfuzz import fuzz
 
-from app.database.mongodb import get_db
+from app.db.connection import get_db
 from app.core.logger import logger
 from app.schemas.copilot_schemas import (
     CopilotContext, CopilotRecommendation, CopilotResponse

@@ -41,3 +41,5 @@ def setup_logging(log_level: str = "INFO", enable_json_logs: bool = True):
         
     logger.addHandler(handler)
     return logger
+
+logger = logging.getLogger("ai_backend")

@@ -4,7 +4,7 @@ from typing import List, Dict, Any, Optional
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from rapidfuzz import fuzz, process
 
-from app.database.mongodb import get_db
+from app.db.connection import get_db
 from app.core.logger import logger
 from app.schemas.autofill_schemas import (
     AutoFillRequest, AutoFillResponse, AutoFillModule, AutoFillForm,

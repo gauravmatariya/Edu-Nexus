@@ -5,7 +5,7 @@ from typing import List, Dict, Any, Optional
 from bson.objectid import ObjectId
 from rapidfuzz import fuzz
 
-from app.database.mongodb import get_db
+from app.db.connection import get_db
 from app.core.logger import logger
 from app.schemas.knowledge_schemas import (
     KnowledgeLearnRequest, KnowledgeMergeRequest, KnowledgeRollbackRequest,

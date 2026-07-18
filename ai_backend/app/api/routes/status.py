@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.database.mongodb import get_db
+from app.db.connection import get_db
 from app.services.ai.openrouter import get_http_client
 from app.core.config import settings
 from app.schemas.responses import StatusResponse, TestConnectionResponse
