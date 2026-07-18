@@ -39,13 +39,17 @@ def detect_format(mime_type: str, file_name: str) -> str:
 def parse_pdf(buffer: bytes, file_name: str) -> dict:
     text = ""
     pages = 0
-    with pdfplumber.open(io.BytesIO(buffer)) as pdf:
-        pages = len(pdf.pages)
-        for page in pdf.pages:
-            extracted = page.extract_text()
-            if extracted:
-                text += extracted + "\n"
-    
+    try:
+        with pdfplumber.open(io.BytesIO(buffer)) as pdf:
+            pages = len(pdf.pages)
+            for page in pdf.pages:
+                extracted = page.extract_text()
+                if extracted:
+                    text += extracted + "\n"
+    except Exception as e:
+        print(f"[PDF Parse Warning] Failed to extract text natively from '{file_name}': {e}")
+        text = ""
+
     is_scanned = not text.strip() or len(text.replace(" ", "")) < 50
     if is_scanned:
         text = f'This is a scanned PDF document named "{file_name}". The PDF contains {pages} page(s) but has little or no extractable text — it is likely a scanned image of a form or document. Please analyze the attached PDF visually and identify ALL: headings, labels, input fields, text areas, checkboxes, radio buttons, dropdown selections, date fields, signature lines, tables, and any other editable or data-entry areas. Create form fields for every editable area you can detect.'
@@ -62,16 +66,23 @@ def parse_pdf(buffer: bytes, file_name: str) -> dict:
     }
 
 def parse_docx(buffer: bytes, file_name: str) -> dict:
-    doc = docx.Document(io.BytesIO(buffer))
-    text = "\n".join([paragraph.text for paragraph in doc.paragraphs])
-    return {
-        "text": text,
-        "metadata": {
-            "format": "docx",
-            "paragraphs": len(doc.paragraphs),
-            "fileName": file_name
+    try:
+        doc = docx.Document(io.BytesIO(buffer))
+        text = "\n".join([paragraph.text for paragraph in doc.paragraphs])
+        return {
+            "text": text,
+            "metadata": {
+                "format": "docx",
+                "paragraphs": len(doc.paragraphs),
+                "fileName": file_name
+            }
         }
-    }
+    except Exception as e:
+        print(f"[DOCX Parse Warning] Failed to parse '{file_name}': {e}")
+        return {
+            "text": f"Error parsing DOCX file: {str(e)}",
+            "metadata": {"format": "docx", "paragraphs": 0, "fileName": file_name, "error": True}
+        }
 
 def parse_spreadsheet(buffer: bytes, file_name: str, mime_type: str) -> dict:
     parts = []

@@ -130,6 +130,14 @@ router.post(
       });
 
     } catch (err) {
+      if (err.code === "ECONNABORTED") {
+        console.error("[AI Route] AI Engine timed out analyzing document.");
+        return res.status(504).json({ error: "The document analysis timed out. The AI Engine took too long to respond." });
+      } else if (err.code === "ECONNREFUSED") {
+        console.error("[AI Route] AI Engine is unavailable or down.");
+        return res.status(503).json({ error: "The AI Engine is currently unavailable. Please try again later." });
+      }
+
       console.error("[AI Route] Analysis failed:", err.response?.data || err.message);
 
       if (err.response) {
@@ -173,6 +181,7 @@ router.post(
       const response = await axios.post(`${PYTHON_AI_URL}/analyze`, form, {
         headers: { ...form.getHeaders() },
         maxBodyLength: Infinity,
+        timeout: 90000, // 90 seconds timeout for large documents
       });
 
       const result = response.data;
@@ -234,6 +243,13 @@ router.post(
         templateVersion: template.version
       });
     } catch (err) {
+      if (err.code === "ECONNABORTED") {
+        console.error("[AI Route] AI Engine timed out analyzing document template.");
+        return res.status(504).json({ error: "The document analysis timed out. The AI Engine took too long to respond." });
+      } else if (err.code === "ECONNREFUSED") {
+        console.error("[AI Route] AI Engine is unavailable or down.");
+        return res.status(503).json({ error: "The AI Engine is currently unavailable. Please try again later." });
+      }
       console.error("[AI Route] Change template failed:", err.response?.data || err.message);
       if (err.response) {
         return res.status(err.response.status).json(err.response.data);

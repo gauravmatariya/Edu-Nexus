@@ -23,6 +23,30 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+import time
+import logging
+from fastapi import Request
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[logging.StreamHandler()]
+)
+logger = logging.getLogger("ai_backend")
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    start_time = time.time()
+    try:
+        response = await call_next(request)
+        process_time = (time.time() - start_time) * 1000
+        logger.info(f"Method: {request.method} Path: {request.url.path} Status: {response.status_code} Duration: {process_time:.2f}ms")
+        return response
+    except Exception as e:
+        process_time = (time.time() - start_time) * 1000
+        logger.error(f"Method: {request.method} Path: {request.url.path} Error: {str(e)} Duration: {process_time:.2f}ms")
+        raise e
+
 app.include_router(document.router, prefix="/api/ai", tags=["document"])
 app.include_router(autofill.router, prefix="/api/autofill", tags=["autofill"])
 app.include_router(status.router, prefix="/api/ai", tags=["status"])

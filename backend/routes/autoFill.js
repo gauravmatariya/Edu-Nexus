@@ -47,6 +47,8 @@ router.post("/analyze", authenticateToken, async (req, res) => {
       instituteId,
       moduleId,
       fields
+    }, {
+      timeout: 20000 // 20s timeout for auto-fill rapid requests
     });
 
     const result = response.data;
@@ -72,6 +74,13 @@ router.post("/analyze", authenticateToken, async (req, res) => {
 
     return res.json(result);
   } catch (err) {
+    if (err.code === "ECONNABORTED") {
+      console.error("[AutoFill Route] AI Engine timed out during auto-fill.");
+      return res.status(504).json({ success: false, error: "Auto-fill timed out. The AI Engine took too long to respond." });
+    } else if (err.code === "ECONNREFUSED") {
+      console.error("[AutoFill Route] AI Engine is unavailable or down.");
+      return res.status(503).json({ success: false, error: "The AI Engine is currently unavailable. Please try again later." });
+    }
     console.error("POST /api/autofill/analyze error:", err.response?.data || err.message);
     return res.status(500).json({
       success: false,
@@ -104,14 +113,20 @@ router.post("/learn", authenticateToken, async (req, res) => {
       instituteId,
       moduleId,
       entries
+    }, {
+      timeout: 10000 // 10s timeout for async learning ingestion
     });
 
     return res.json(response.data);
   } catch (err) {
+    if (err.code === "ECONNABORTED" || err.code === "ECONNREFUSED") {
+      console.warn("[AutoFill Route] AI Engine learning ingestion bypassed (connection failed).");
+      return res.json({ success: true, warning: "AI Engine unavailable; learning skipped." });
+    }
     console.error("POST /api/autofill/learn error:", err.response?.data || err.message);
     return res.status(500).json({
       success: false,
-      error: "Learning failed connecting to AI Engine.",
+      error: "Failed to connect to AI Engine for learning.",
     });
   }
 });
