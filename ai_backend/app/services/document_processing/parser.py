@@ -1,8 +1,12 @@
 import io
-import pdfplumber
 import docx
-import openpyxl
-import csv
+import pandas as pd
+import fitz  # PyMuPDF
+import pytesseract
+from pdf2image import convert_from_bytes
+from PIL import Image
+import cv2
+import numpy as np
 from app.core.logging import get_logger
 
 logger = get_logger("ai_backend.parser")
@@ -39,23 +43,58 @@ def detect_format(mime_type: str, file_name: str) -> str:
         return "image"
     return "text"
 
+def preprocess_image_for_ocr(image: Image.Image) -> Image.Image:
+    # Convert PIL Image to OpenCV format
+    open_cv_image = np.array(image.convert('RGB')) 
+    open_cv_image = open_cv_image[:, :, ::-1].copy() 
+
+    # Convert to grayscale
+    gray = cv2.cvtColor(open_cv_image, cv2.COLOR_BGR2GRAY)
+    
+    # Adaptive thresholding to handle uneven lighting
+    thresh = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2)
+    
+    # Convert back to PIL
+    return Image.fromarray(thresh)
+
+def extract_text_from_image(image: Image.Image) -> str:
+    try:
+        processed_img = preprocess_image_for_ocr(image)
+        text = pytesseract.image_to_string(processed_img)
+        return text.strip()
+    except Exception as e:
+        logger.warning(f"OCR failed: {e}")
+        return ""
+
 def parse_pdf(buffer: bytes, file_name: str) -> dict:
     text = ""
     pages = 0
     try:
-        with pdfplumber.open(io.BytesIO(buffer)) as pdf:
-            pages = len(pdf.pages)
-            for page in pdf.pages:
-                extracted = page.extract_text()
-                if extracted:
-                    text += extracted + "\n"
+        doc = fitz.open(stream=buffer, filetype="pdf")
+        pages = len(doc)
+        for page in doc:
+            extracted = page.get_text()
+            if extracted:
+                text += extracted + "\n"
     except Exception as e:
         logger.warning(f"Failed to extract text natively from '{file_name}': {e}")
         text = ""
 
     is_scanned = not text.strip() or len(text.replace(" ", "")) < 50
     if is_scanned:
-        text = f'This is a scanned PDF document named "{file_name}". The PDF contains {pages} page(s) but has little or no extractable text — it is likely a scanned image of a form or document. Please analyze the attached PDF visually and identify ALL: headings, labels, input fields, text areas, checkboxes, radio buttons, dropdown selections, date fields, signature lines, tables, and any other editable or data-entry areas. Create form fields for every editable area you can detect.'
+        logger.info(f"PDF '{file_name}' appears to be scanned. Falling back to OCR.")
+        try:
+            # Convert PDF pages to images
+            images = convert_from_bytes(buffer, dpi=200, fmt="jpeg")
+            ocr_text = ""
+            for img in images:
+                ocr_text += extract_text_from_image(img) + "\n"
+            text = ocr_text
+        except Exception as e:
+            logger.warning(f"Failed to perform OCR on PDF '{file_name}': {e}")
+        
+        # Even with OCR, we prompt the AI to look at it visually if it's a form
+        text += f'\n\nThis is a scanned PDF document named "{file_name}". The PDF contains {pages} page(s). Please analyze the attached PDF visually and identify ALL: headings, labels, input fields, text areas, checkboxes, radio buttons, dropdown selections, date fields, signature lines, tables, and any other editable or data-entry areas. Create form fields for every editable area you can detect.'
     
     return {
         "text": text,
@@ -88,48 +127,58 @@ def parse_docx(buffer: bytes, file_name: str) -> dict:
         }
 
 def parse_spreadsheet(buffer: bytes, file_name: str, mime_type: str) -> dict:
-    parts = []
-    total_rows = 0
-    
-    if "csv" in mime_type.lower() or file_name.lower().endswith(".csv"):
-        decoded = buffer.decode("utf-8", errors="ignore")
-        reader = csv.reader(io.StringIO(decoded))
-        rows = list(reader)
-        if rows:
-            parts.append(f"\n=== CSV DATA ===")
-            headers = [str(c).strip() for c in rows[0]]
-            parts.append(f"Columns: {' | '.join(headers)}")
-            parts.append(f"Total rows: {len(rows)-1}")
-            for row in rows[:50]:
-                parts.append(" | ".join([str(c)[:160] for c in row]))
-            total_rows = max(len(rows)-1, 0)
-        return {
-            "text": "\n".join(parts),
-            "metadata": {"format": "spreadsheet", "sheets": 1, "totalRows": total_rows, "fileName": file_name}
-        }
-
     try:
-        wb = openpyxl.load_workbook(io.BytesIO(buffer), data_only=True)
-        for sheet_name in wb.sheetnames:
-            sheet = wb[sheet_name]
-            parts.append(f"\n=== SHEET: {sheet_name} ===")
-            row_count = 0
-            for i, row in enumerate(sheet.iter_rows(values_only=True)):
-                if not any(row): continue
-                if row_count == 0:
-                    headers = [str(c or f"Column {j+1}").strip() for j, c in enumerate(row)]
-                    parts.append(f"Columns: {' | '.join(headers)}")
-                    parts.append("Table layout sample:")
-                if row_count < 50:
-                    parts.append(" | ".join([str(c)[:160] if c is not None else "" for c in row]))
-                row_count += 1
-            parts.insert(-min(row_count, 50)-1, f"Total rows: {max(row_count-1, 0)}")
-            total_rows += max(row_count-1, 0)
+        parts = []
+        total_rows = 0
         
-        return {
-            "text": "\n".join(parts),
-            "metadata": {"format": "spreadsheet", "sheets": len(wb.sheetnames), "totalRows": total_rows, "fileName": file_name}
-        }
+        if "csv" in mime_type.lower() or file_name.lower().endswith(".csv"):
+            df = pd.read_csv(io.BytesIO(buffer))
+            # Drop completely empty rows and columns
+            df.dropna(how="all", inplace=True)
+            df.dropna(axis=1, how="all", inplace=True)
+            
+            if not df.empty:
+                parts.append(f"\n=== CSV DATA ===")
+                parts.append(f"Columns: {' | '.join([str(c) for c in df.columns])}")
+                parts.append(f"Total rows: {len(df)}")
+                
+                # Sample up to 50 rows
+                sample_df = df.head(50)
+                # Convert rows to string separated by |
+                for _, row in sample_df.iterrows():
+                    parts.append(" | ".join([str(c)[:160] for c in row]))
+                    
+                total_rows = len(df)
+            
+            return {
+                "text": "\n".join(parts),
+                "metadata": {"format": "spreadsheet", "sheets": 1, "totalRows": total_rows, "fileName": file_name}
+            }
+        else:
+            xls = pd.ExcelFile(io.BytesIO(buffer))
+            for sheet_name in xls.sheet_names:
+                df = pd.read_excel(xls, sheet_name=sheet_name)
+                df.dropna(how="all", inplace=True)
+                df.dropna(axis=1, how="all", inplace=True)
+                
+                if df.empty:
+                    continue
+                    
+                parts.append(f"\n=== SHEET: {sheet_name} ===")
+                parts.append(f"Columns: {' | '.join([str(c) for c in df.columns])}")
+                parts.append(f"Total rows: {len(df)}")
+                
+                sample_df = df.head(50)
+                for _, row in sample_df.iterrows():
+                    parts.append(" | ".join([str(c)[:160] for c in row]))
+                    
+                total_rows += len(df)
+            
+            return {
+                "text": "\n".join(parts),
+                "metadata": {"format": "spreadsheet", "sheets": len(xls.sheet_names), "totalRows": total_rows, "fileName": file_name}
+            }
+            
     except Exception as e:
         logger.warning(f"Error parsing spreadsheet '{file_name}': {e}")
         return {
@@ -137,9 +186,18 @@ def parse_spreadsheet(buffer: bytes, file_name: str, mime_type: str) -> dict:
             "metadata": {"format": "spreadsheet", "error": str(e), "fileName": file_name}
         }
 
-def parse_image(file_name: str, mime_type: str) -> dict:
+def parse_image(buffer: bytes, file_name: str, mime_type: str) -> dict:
+    ocr_text = ""
+    try:
+        image = Image.open(io.BytesIO(buffer))
+        ocr_text = extract_text_from_image(image)
+    except Exception as e:
+        logger.warning(f"Failed to perform OCR on image '{file_name}': {e}")
+        
+    text = ocr_text + f'\n\nThis is an image document named "{file_name}". Please analyze the attached image visually and identify ALL: headings, labels, input fields, text areas, checkboxes, radio buttons, dropdown selections, date fields, signature lines, tables, and any other editable or data-entry areas. Create form fields for every editable area you can detect.'
+    
     return {
-        "text": f'This is an image document named "{file_name}". Please analyze the attached image visually and identify ALL: headings, labels, input fields, text areas, checkboxes, radio buttons, dropdown selections, date fields, signature lines, tables, and any other editable or data-entry areas. Create form fields for every editable area you can detect.',
+        "text": text,
         "metadata": {
             "format": "image",
             "fileName": file_name,
@@ -168,7 +226,7 @@ async def parse_document(buffer: bytes, file_name: str, mime_type: str) -> dict:
     elif format_type == "spreadsheet":
         result = parse_spreadsheet(buffer, file_name, mime_type)
     elif format_type == "image":
-        result = parse_image(file_name, mime_type)
+        result = parse_image(buffer, file_name, mime_type)
     else:
         result = parse_text(buffer, file_name)
         

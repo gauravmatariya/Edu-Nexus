@@ -8,6 +8,16 @@ from app.core.logging import get_logger
 
 logger = get_logger("ai_backend.openrouter")
 
+_http_client: httpx.AsyncClient = None
+
+def get_http_client() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None:
+        timeout = httpx.Timeout(settings.OPENAI_TIMEOUT_MS / 1000.0)
+        limits = httpx.Limits(max_keepalive_connections=20, max_connections=100)
+        _http_client = httpx.AsyncClient(timeout=timeout, limits=limits)
+    return _http_client
+
 def is_configured():
     key = settings.OPENROUTER_API_KEY
     return bool(key and key.startswith("sk-or-"))
@@ -70,37 +80,36 @@ async def chat_completion(system_prompt: str, user_message: str, options: dict =
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": build_user_content(user_message, options.get("attachments", []))}
     ]
-    
-    timeout = httpx.Timeout(settings.OPENAI_TIMEOUT_MS / 1000.0)
 
     last_error = None
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        for model in models_to_try:
-            payload = {
-                "model": model,
-                "messages": messages,
-                "temperature": options.get("temperature", 0.1),
-                "max_tokens": options.get("maxTokens", 16384)
-            }
-            if "response_format" in options:
-                payload["response_format"] = options["response_format"]
-                
-            try:
-                response = await client.post(url, headers=headers, json=payload)
-                if response.status_code == 200:
-                    data = response.json()
-                    if data.get("choices") and len(data["choices"]) > 0:
-                        return data["choices"][0]["message"]["content"]
-                
-                text = response.text
-                logger.error(f"OpenRouter API error {response.status_code}: {text}")
-                if response.status_code == 401:
-                    raise AIException("AI service authentication failed. Check API key.", status_code=401)
-                raise AIException(f"OpenRouter API error {response.status_code}")
-            except Exception as e:
-                last_error = e
-                logger.warning(f"Model {model} failed: {str(e)}")
-                # Continue to next model fallback
+    client = get_http_client()
+    
+    for model in models_to_try:
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": options.get("temperature", 0.1),
+            "max_tokens": options.get("maxTokens", 16384)
+        }
+        if "response_format" in options:
+            payload["response_format"] = options["response_format"]
+            
+        try:
+            response = await client.post(url, headers=headers, json=payload)
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("choices") and len(data["choices"]) > 0:
+                    return data["choices"][0]["message"]["content"]
+            
+            text = response.text
+            logger.error(f"OpenRouter API error {response.status_code}: {text}")
+            if response.status_code == 401:
+                raise AIException("AI service authentication failed. Check API key.", status_code=401)
+            raise AIException(f"OpenRouter API error {response.status_code}")
+        except Exception as e:
+            last_error = e
+            logger.warning(f"Model {model} failed: {str(e)}")
+            # Continue to next model fallback
     
     if last_error:
         raise last_error
