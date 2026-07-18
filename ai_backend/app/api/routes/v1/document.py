@@ -1,6 +1,7 @@
 from fastapi import APIRouter, UploadFile, File, Depends
 from app.core.exceptions import AIException
 from app.services.ai.openrouter import openrouter
+from app.services.document_processing.factory import DocumentProcessingOrchestrator
 from app.core.config import settings
 from app.schemas.responses import AnalyzeDocumentResponse
 from app.core.security import verify_api_key
@@ -19,6 +20,28 @@ def clean_json_response(text: str) -> str:
     if text.endswith("```"):
         text = text[:-3]
     return text.strip()
+
+@router.post("/parse", dependencies=[Depends(verify_api_key)])
+async def parse_document(document: UploadFile = File(...)) -> dict:
+    """
+    Production-ready document processing pipeline.
+    Extracts text, metadata, and detected structure from a variety of file formats.
+    """
+    mime_type = document.content_type
+    file_name = document.filename
+    size = document.size or 0
+    
+    try:
+        # Pass to the Orchestrator for full processing pipeline
+        result = await DocumentProcessingOrchestrator.process(
+            document.file, 
+            file_name, 
+            mime_type, 
+            size
+        )
+        return result
+    finally:
+        document.file.close()
 
 @router.post("/analyze", response_model=AnalyzeDocumentResponse, dependencies=[Depends(verify_api_key)])
 async def analyze_document(document: UploadFile = File(...)) -> dict:
