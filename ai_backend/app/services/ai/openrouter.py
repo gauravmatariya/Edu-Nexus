@@ -107,9 +107,9 @@ class OpenRouterProvider(LLMProvider):
         return content
 
     @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=2, max=10),
-        retry=retry_if_exception_type((httpx.RequestError, AIException))
+        stop=stop_after_attempt(2),
+        wait=wait_exponential(multiplier=1, min=1, max=5),
+        retry=retry_if_exception_type(httpx.RequestError)
     )
     async def chat_completion(self, system_prompt: str, user_message: str, options: dict = None) -> str:
         if not self.is_configured():
@@ -154,7 +154,7 @@ class OpenRouterProvider(LLMProvider):
                 "model": model,
                 "messages": messages,
                 "temperature": options.get("temperature", 0.1),
-                "max_tokens": options.get("maxTokens", 16384)
+                "max_tokens": options.get("maxTokens", 4096)
             }
             if "response_format" in options:
                 payload["response_format"] = options["response_format"]
@@ -185,36 +185,40 @@ class OpenRouterProvider(LLMProvider):
                     if data.get("choices") and len(data["choices"]) > 0:
                         return data["choices"][0]["message"]["content"]
                 
-                # Standardized Error Mapping
+                # Non-200: log and try next model for recoverable errors
                 text = response.text
-                logger.error(f"OpenRouter API error {response.status_code}: {text}")
+                logger.warning(f"OpenRouter model {model} returned {response.status_code}: {text[:300]}")
                 
+                # Fatal errors that won't be fixed by trying another model
                 if response.status_code == 401:
                     raise AIException("AI service authentication failed (401). Check API key.", status_code=401)
-                elif response.status_code == 403:
-                    raise AIException("AI service forbidden (403). Check account balance or permissions.", status_code=403)
-                elif response.status_code == 404:
-                    raise AIException(f"AI Model '{model}' not found (404).", status_code=404)
-                elif response.status_code == 408:
-                    raise AIException("AI service request timeout (408).", status_code=408)
-                elif response.status_code == 413:
-                    raise AIException("Payload too large for AI service (413).", status_code=413)
-                elif response.status_code == 422:
-                    raise AIException("Unprocessable Entity (422). Prompt format may be invalid.", status_code=422)
-                elif response.status_code == 429:
-                    raise AIException("AI service rate limit exceeded (429).", status_code=429)
+                
+                # Recoverable errors — try next model in fallback chain
+                if response.status_code in (402, 404, 429):
+                    last_error = AIException(
+                        f"Model '{model}' unavailable ({response.status_code}). Trying fallback...", 
+                        status_code=response.status_code
+                    )
+                    continue
+                
+                if response.status_code == 403:
+                    last_error = AIException("AI service forbidden (403).", status_code=403)
+                    continue
                 elif response.status_code >= 500:
-                    raise AIException(f"AI service internal error ({response.status_code}).", status_code=502)
+                    last_error = AIException(f"AI service error ({response.status_code}).", status_code=502)
+                    continue
                 else:
-                    raise AIException(f"OpenRouter API error {response.status_code}")
+                    last_error = AIException(f"OpenRouter API error {response.status_code}", status_code=response.status_code)
+                    continue
                     
             except httpx.TimeoutException:
-                last_error = AIException("AI service request timed out during network call.", status_code=504)
+                last_error = AIException("AI service request timed out.", status_code=504)
                 logger.warning(f"Model {model} network timeout")
+            except AIException:
+                raise  # Don't wrap AIExceptions
             except Exception as e:
-                last_error = e if isinstance(e, AIException) else AIException(f"Unexpected error: {str(e)}", status_code=500)
+                last_error = AIException(f"Unexpected error: {str(e)}", status_code=500)
                 logger.warning(f"Model {model} failed: {str(e)}")
-                # Continue to next model fallback
         
         if last_error:
             raise last_error
