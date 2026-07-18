@@ -149,7 +149,7 @@ router.post(
         
         switch(status) {
           case 401:
-            return res.status(401).json({ error: "AI Engine authentication failed. Verify API Key.", ...data });
+            return res.status(502).json({ error: "AI Engine authentication failed. Verify Internal API Key.", ...data });
           case 403:
             return res.status(403).json({ error: "AI Engine access forbidden.", ...data });
           case 404:
@@ -288,7 +288,7 @@ router.post(
         
         switch(status) {
           case 401:
-            return res.status(401).json({ error: "AI Engine authentication failed. Verify API Key.", ...data });
+            return res.status(502).json({ error: "AI Engine authentication failed. Verify Internal API Key.", ...data });
           case 403:
             return res.status(403).json({ error: "AI Engine access forbidden.", ...data });
           case 404:

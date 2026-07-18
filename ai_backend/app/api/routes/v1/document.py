@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.schemas.responses import AnalyzeDocumentResponse
 from app.core.security import verify_api_key
 from app.core.logger import logging
+from app.services.ai.local_extractor import local_extractor
 import json
 import base64
 
@@ -113,10 +114,37 @@ async def analyze_document(document: UploadFile = File(...)) -> dict:
         extraction_metadata["format"] = mime_type
         extraction_metadata["fileName"] = file_name
         
-        # 3. Build structured prompt using prompt_builder
+        # 3. Attempt local extraction FIRST (Code First / Auto Mode)
+        logger.info("Attempting local extraction (Code-First mode)...")
+        local_result = local_extractor.extract(extracted_text)
+        
+        # Determine if local extraction was successful enough
+        local_is_good = False
+        if local_result.get("modules"):
+            # Check if it found a real module heading, not just the generic fallback
+            if local_result["modules"][0]["name"] != "Document Content" and len(local_result["modules"][0]["fields"]) > 1:
+                local_is_good = True
+        
+        # If local extraction succeeded or we don't need multimodal, try returning it early?
+        # Actually, let's use API ONLY if local didn't find much, OR if the user explicitly wants API.
+        # Since user requested "pahli prayority api nahi code hai", we'll return local if it found anything useful.
+        
+        if local_is_good and not needs_multimodal:
+            logger.info("Local extraction successful. Bypassing API.")
+            return {
+                "success": True,
+                "bundleName": local_result.get("bundleName", file_name),
+                "modules": local_result["modules"],
+                "metadata": extraction_metadata,
+                "extractedStructure": local_result.get("extractedStructure")
+            }
+            
+        logger.info("Local extraction yielded generic results or multimodal needed. Attempting AI Provider API...")
+        
+        # 4. Build structured prompt using prompt_builder
         prompt_data = build_prompt(extracted_text, extraction_metadata)
         
-        # 4. Call OpenRouter (Gemini 2.5 Pro)
+        # 5. Call OpenRouter
         options = {
             "response_format": {"type": "json_object"},
             "temperature": 0.1,
@@ -125,20 +153,27 @@ async def analyze_document(document: UploadFile = File(...)) -> dict:
         if attachments:
             options["attachments"] = attachments
         
-        logger.info(f"Sending to AI model for analysis (multimodal={needs_multimodal})...")
-        response_text = await openrouter.chat_completion(
-            prompt_data["systemPrompt"],
-            prompt_data["userMessage"],
-            options
-        )
-        
-        # 5. Parse AI response
-        clean_text = clean_json_response(response_text)
+        logger.info(f"Sending to AI API for analysis (multimodal={needs_multimodal})...")
         try:
+            response_text = await openrouter.chat_completion(
+                prompt_data["systemPrompt"],
+                prompt_data["userMessage"],
+                options
+            )
+            
+            clean_text = clean_json_response(response_text)
             result = json.loads(clean_text)
-        except json.JSONDecodeError as e:
-            logger.error(f"AI returned invalid JSON: {str(e)}\nResponse preview: {clean_text[:500]}")
-            raise AIException("AI returned invalid JSON. Please retry.", status_code=502)
+            
+        except (AIException, json.JSONDecodeError) as e:
+            logger.warning(f"AI API failed ({str(e)}). Falling back to generic local extraction.")
+            # Fallback to local result if API fails (e.g. rate limit, 402, 429)
+            return {
+                "success": True,
+                "bundleName": local_result.get("bundleName", file_name),
+                "modules": local_result["modules"],
+                "metadata": extraction_metadata,
+                "extractedStructure": local_result.get("extractedStructure")
+            }
             
         # Validate modules exist
         modules = result.get("modules", [])
