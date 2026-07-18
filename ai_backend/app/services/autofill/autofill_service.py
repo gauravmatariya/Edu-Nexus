@@ -1,4 +1,4 @@
-from utils.database import get_db
+from app.database.mongodb import get_db
 from rapidfuzz import fuzz, process
 import time
 import re
@@ -159,11 +159,7 @@ async def search_best_value(user_id: str, institute_id: str, field: dict, mappin
     
     return None
 
-async def analyze_fields(params: dict):
-    user_id = params.get("userId")
-    institute_id = params.get("instituteId")
-    fields = params.get("fields", [])
-    
+async def analyze_fields(user_id: str, institute_id: str, fields: list):
     results = []
     stats = {"total": len(fields), "filled": 0, "missing": 0, "conflicts": 0, "sources": {}}
     
@@ -200,12 +196,7 @@ async def analyze_fields(params: dict):
         
     return {"fields": results, "stats": stats}
 
-async def learn_values(params: dict):
-    user_id = params.get("userId")
-    institute_id = params.get("instituteId")
-    module_id = params.get("moduleId")
-    entries = params.get("entries", [])
-    
+async def learn_values(user_id: str, institute_id: str, module_id: str, entries: list):
     db = get_db()
     learned = 0
     

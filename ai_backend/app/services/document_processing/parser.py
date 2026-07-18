@@ -3,6 +3,9 @@ import pdfplumber
 import docx
 import openpyxl
 import csv
+from app.core.logging import get_logger
+
+logger = get_logger("ai_backend.parser")
 
 MAX_TEXT_LENGTH = 80000
 
@@ -47,7 +50,7 @@ def parse_pdf(buffer: bytes, file_name: str) -> dict:
                 if extracted:
                     text += extracted + "\n"
     except Exception as e:
-        print(f"[PDF Parse Warning] Failed to extract text natively from '{file_name}': {e}")
+        logger.warning(f"Failed to extract text natively from '{file_name}': {e}")
         text = ""
 
     is_scanned = not text.strip() or len(text.replace(" ", "")) < 50
@@ -78,7 +81,7 @@ def parse_docx(buffer: bytes, file_name: str) -> dict:
             }
         }
     except Exception as e:
-        print(f"[DOCX Parse Warning] Failed to parse '{file_name}': {e}")
+        logger.warning(f"Failed to parse '{file_name}': {e}")
         return {
             "text": f"Error parsing DOCX file: {str(e)}",
             "metadata": {"format": "docx", "paragraphs": 0, "fileName": file_name, "error": True}
@@ -128,6 +131,7 @@ def parse_spreadsheet(buffer: bytes, file_name: str, mime_type: str) -> dict:
             "metadata": {"format": "spreadsheet", "sheets": len(wb.sheetnames), "totalRows": total_rows, "fileName": file_name}
         }
     except Exception as e:
+        logger.warning(f"Error parsing spreadsheet '{file_name}': {e}")
         return {
             "text": f"Error parsing spreadsheet: {str(e)}",
             "metadata": {"format": "spreadsheet", "error": str(e), "fileName": file_name}

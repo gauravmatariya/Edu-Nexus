@@ -1,8 +1,15 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
-from routers import document, autofill, status
-from utils.database import connect_to_mongo, close_mongo_connection
+from app.core.config import settings
+from app.core.logging import setup_logging
+from app.core.exceptions import AIException, global_exception_handler, ai_exception_handler
+from app.database.mongodb import connect_to_mongo, close_mongo_connection
+from app.middleware.logging_middleware import log_requests
+from app.api.routes import document, autofill, status
+
+# Setup logging
+setup_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -12,9 +19,9 @@ async def lifespan(app: FastAPI):
     # Shutdown
     await close_mongo_connection()
 
-app = FastAPI(title="Edunexus AI Engine", lifespan=lifespan)
+app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 
-# Allow requests from Node.js orchestrator
+# CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -23,38 +30,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-import time
-import logging
-from fastapi import Request
+# Exception handlers
+app.add_exception_handler(Exception, global_exception_handler)
+app.add_exception_handler(AIException, ai_exception_handler)
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[logging.StreamHandler()]
-)
-logger = logging.getLogger("ai_backend")
+# Custom middlewares
+app.middleware("http")(log_requests)
 
-@app.middleware("http")
-async def log_requests(request: Request, call_next):
-    start_time = time.time()
-    try:
-        response = await call_next(request)
-        process_time = (time.time() - start_time) * 1000
-        logger.info(f"Method: {request.method} Path: {request.url.path} Status: {response.status_code} Duration: {process_time:.2f}ms")
-        return response
-    except Exception as e:
-        process_time = (time.time() - start_time) * 1000
-        logger.error(f"Method: {request.method} Path: {request.url.path} Error: {str(e)} Duration: {process_time:.2f}ms")
-        raise e
-
-app.include_router(document.router, prefix="/api/ai", tags=["document"])
-app.include_router(autofill.router, prefix="/api/autofill", tags=["autofill"])
-app.include_router(status.router, prefix="/api/ai", tags=["status"])
+# Include routers
+app.include_router(document.router, prefix=f"{settings.API_V1_STR}/ai", tags=["document"])
+app.include_router(autofill.router, prefix=f"{settings.API_V1_STR}/autofill", tags=["autofill"])
+app.include_router(status.router, prefix=f"{settings.API_V1_STR}/ai", tags=["status"])
 
 # Phase 2+ Copilot module
-from copilot.routes.copilotRoutes import router as copilot_router
-app.include_router(copilot_router, prefix="/api/ai", tags=["copilot"])
+try:
+    from copilot.routes.copilotRoutes import router as copilot_router
+    app.include_router(copilot_router, prefix=f"{settings.API_V1_STR}/ai", tags=["copilot"])
+except ImportError:
+    pass
 
 @app.get("/")
 def read_root():
-    return {"message": "Edunexus Python AI Backend Running"}
+    return {"message": f"{settings.PROJECT_NAME} Running"}
