@@ -20,9 +20,9 @@ class Settings(BaseSettings):
     # OpenRouter
     OPENROUTER_API_KEY: str = ""
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
-    AI_MODEL: str = "google/gemini-2.5-pro"
-    DEFAULT_MODEL: str = "google/gemini-2.5-pro"
-    AI_MODEL_FALLBACK: str = "google/gemini-2.5-flash"
+    AI_MODEL: str = "google/gemma-4-31b-it:free"
+    DEFAULT_MODEL: str = "google/gemma-4-31b-it:free"
+    AI_MODEL_FALLBACK: str = "meta-llama/llama-3.3-70b-instruct:free"
     AI_MODEL_FALLBACKS: str = ""
     OPENAI_TIMEOUT_MS: int = 120000
     OPENAI_MAX_TOKENS: int = 4096
