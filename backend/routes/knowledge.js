@@ -11,9 +11,12 @@
 const express = require("express");
 const router = express.Router();
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+const axios = require("axios");
 const KnowledgeRecord = require("../models/KnowledgeRecord");
 const KnowledgeAudit  = require("../models/KnowledgeAudit");
 const knowledge = require("../services/knowledge");
+
+const KNOWLEDGE_AI_URL = process.env.KNOWLEDGE_AI_URL || "http://127.0.0.1:8000/api/v1/knowledge";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/knowledge/search
@@ -271,6 +274,81 @@ router.get("/record-knowledge/:recordId", authenticateToken, async (req, res) =>
   } catch (err) {
     console.error("GET /api/knowledge/record-knowledge error:", err.message);
     res.status(500).json({ error: "Failed to fetch knowledge: " + err.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NEW PROXIES TO PYTHON KNOWLEDGE LEARNING ENGINE
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.post("/merge", authenticateToken, authorizeRoles("super_admin", "university_admin"), async (req, res) => {
+  try {
+    const { recordIds } = req.body;
+    const userId = req.user.userId;
+    const instituteId = req.user.instituteName;
+
+    const response = await axios.post(`${KNOWLEDGE_AI_URL}/merge`, {
+      record_ids: recordIds,
+      user_id: userId,
+      institute_id: instituteId
+    }, {
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+    });
+
+    res.json(response.data);
+  } catch (err) {
+    console.error("POST /api/knowledge/merge error:", err.response?.data || err.message);
+    res.status(500).json({ success: false, error: "Failed to connect to AI Engine." });
+  }
+});
+
+router.post("/rollback", authenticateToken, authorizeRoles("super_admin", "university_admin"), async (req, res) => {
+  try {
+    const { recordId, versionId } = req.body;
+    const userId = req.user.userId;
+    const instituteId = req.user.instituteName;
+
+    const response = await axios.post(`${KNOWLEDGE_AI_URL}/rollback`, {
+      record_id: recordId,
+      version_id: versionId,
+      user_id: userId,
+      institute_id: instituteId
+    }, {
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+    });
+
+    res.json(response.data);
+  } catch (err) {
+    console.error("POST /api/knowledge/rollback error:", err.response?.data || err.message);
+    res.status(500).json({ success: false, error: "Failed to connect to AI Engine." });
+  }
+});
+
+router.get("/history", authenticateToken, async (req, res) => {
+  try {
+    const { recordId } = req.query;
+    const response = await axios.get(`${KNOWLEDGE_AI_URL}/history`, {
+      params: { record_id: recordId },
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+    });
+    res.json(response.data);
+  } catch (err) {
+    console.error("GET /api/knowledge/history error:", err.response?.data || err.message);
+    res.status(500).json({ success: false, error: "Failed to connect to AI Engine." });
+  }
+});
+
+router.get("/statistics", authenticateToken, authorizeRoles("super_admin", "university_admin"), async (req, res) => {
+  try {
+    const instituteId = req.user.instituteName;
+    const response = await axios.get(`${KNOWLEDGE_AI_URL}/statistics`, {
+      params: { institute_id: instituteId },
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+    });
+    res.json(response.data);
+  } catch (err) {
+    console.error("GET /api/knowledge/statistics error:", err.response?.data || err.message);
+    res.status(500).json({ success: false, error: "Failed to connect to AI Engine." });
   }
 });
 

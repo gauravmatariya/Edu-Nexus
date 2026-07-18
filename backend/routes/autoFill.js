@@ -15,6 +15,7 @@ const { logAuditAsync } = require("../services/auditService");
 const { notifyAutoFillComplete, notifyMissingData } = require("../services/notificationService");
 
 const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1/autofill";
+const KNOWLEDGE_AI_URL = process.env.KNOWLEDGE_AI_URL || "http://127.0.0.1:8000/api/v1/knowledge";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/autofill/analyze
@@ -147,11 +148,16 @@ router.post("/learn", authenticateToken, async (req, res) => {
       return res.status(400).json({ success: false, error: "Institute context required." });
     }
 
-    const response = await axios.post(`${PYTHON_AI_URL}/learn`, {
-      userId,
-      instituteId,
-      moduleId,
-      entries
+    const response = await axios.post(`${KNOWLEDGE_AI_URL}/learn`, {
+      user_id: userId,
+      institute_id: instituteId,
+      module_id: moduleId,
+      entries: entries.map(e => ({
+        field_name: e.fieldName,
+        value: e.value,
+        confidence: e.confidence || 100,
+        source: e.source || "user_confirmed"
+      }))
     }, {
       headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },
       timeout: 10000 // 10s timeout for async learning ingestion
