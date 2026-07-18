@@ -19,7 +19,7 @@ const router   = express.Router();
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 const cache = require("../config/cache");
 
-const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/ai";
+const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1";
 
 // ── Multer config for AI document uploads ──────────────────────────────────
 const AI_ALLOWED_MIMES = new Set([
@@ -94,7 +94,7 @@ router.post(
       });
 
       // Run analysis pipeline via Python backend
-      const response = await axios.post(`${PYTHON_AI_URL}/analyze`, form, {
+      const response = await axios.post(`${PYTHON_AI_URL}/document/analyze`, form, {
         headers: { 
             ...form.getHeaders(),
             "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key"
@@ -144,7 +144,31 @@ router.post(
       console.error("[AI Route] Analysis failed:", err.response?.data || err.message);
 
       if (err.response) {
-        return res.status(err.response.status).json(err.response.data);
+        const status = err.response.status;
+        const data = err.response.data;
+        
+        switch(status) {
+          case 401:
+            return res.status(401).json({ error: "AI Engine authentication failed. Verify API Key.", ...data });
+          case 403:
+            return res.status(403).json({ error: "AI Engine access forbidden.", ...data });
+          case 404:
+            return res.status(404).json({ error: "AI Engine endpoint or model not found.", ...data });
+          case 408:
+            return res.status(408).json({ error: "AI Engine request timeout.", ...data });
+          case 413:
+            return res.status(413).json({ error: "Document payload too large for AI Engine.", ...data });
+          case 422:
+            return res.status(422).json({ error: "AI Engine could not process document format.", ...data });
+          case 429:
+            return res.status(429).json({ error: "AI Engine rate limit exceeded. Please wait.", ...data });
+          case 502:
+          case 503:
+          case 504:
+            return res.status(status).json({ error: "AI Provider (OpenRouter) is down or failing.", ...data });
+          default:
+            return res.status(status).json({ error: "AI Engine returned an error.", ...data });
+        }
       }
       return res.status(500).json({ error: "Failed to connect to Python AI Engine." });
     }
@@ -181,7 +205,7 @@ router.post(
       });
 
       // Analyze new document via Python backend
-      const response = await axios.post(`${PYTHON_AI_URL}/analyze`, form, {
+      const response = await axios.post(`${PYTHON_AI_URL}/document/analyze`, form, {
         headers: { 
             ...form.getHeaders(),
             "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key"
@@ -257,8 +281,33 @@ router.post(
         return res.status(503).json({ error: "The AI Engine is currently unavailable. Please try again later." });
       }
       console.error("[AI Route] Change template failed:", err.response?.data || err.message);
+      
       if (err.response) {
-        return res.status(err.response.status).json(err.response.data);
+        const status = err.response.status;
+        const data = err.response.data;
+        
+        switch(status) {
+          case 401:
+            return res.status(401).json({ error: "AI Engine authentication failed. Verify API Key.", ...data });
+          case 403:
+            return res.status(403).json({ error: "AI Engine access forbidden.", ...data });
+          case 404:
+            return res.status(404).json({ error: "AI Engine endpoint or model not found.", ...data });
+          case 408:
+            return res.status(408).json({ error: "AI Engine request timeout.", ...data });
+          case 413:
+            return res.status(413).json({ error: "Document payload too large for AI Engine.", ...data });
+          case 422:
+            return res.status(422).json({ error: "AI Engine could not process document format.", ...data });
+          case 429:
+            return res.status(429).json({ error: "AI Engine rate limit exceeded. Please wait.", ...data });
+          case 502:
+          case 503:
+          case 504:
+            return res.status(status).json({ error: "AI Provider (OpenRouter) is down or failing.", ...data });
+          default:
+            return res.status(status).json({ error: "AI Engine returned an error.", ...data });
+        }
       }
       return res.status(500).json({ error: "Template change failed connecting to AI Engine." });
     }

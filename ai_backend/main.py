@@ -13,7 +13,7 @@ from app.core.exceptions import AIException, global_exception_handler, ai_except
 from app.db.connection import connect_to_mongo, close_mongo_connection
 from app.api.middleware.request_id import RequestIDMiddleware
 from app.api.middleware.logging_middleware import LoggingMiddleware
-from app.api.routes.v1 import health
+from app.api.routes.v1 import health, document
 
 # Setup structured logging
 setup_logging(log_level=settings.LOG_LEVEL, enable_json_logs=True)
@@ -52,9 +52,9 @@ app.add_exception_handler(AIException, ai_exception_handler)
 # Include Routers
 # Note: Base health endpoints do not require API Key
 app.include_router(health.router, prefix=settings.API_V1_STR, tags=["health"])
+app.include_router(document.router, prefix=f"{settings.API_V1_STR}/document", tags=["document"])
 
-# NOTE: AI Logic routes (document, autofill, copilot) will be added here in future tasks
-# app.include_router(document.router, prefix=f"{settings.API_V1_STR}/document", tags=["document"], dependencies=[Depends(verify_api_key)])
+# NOTE: AI Logic routes (autofill, copilot) will be added here in future tasks
 
 @app.get("/")
 def read_root():
