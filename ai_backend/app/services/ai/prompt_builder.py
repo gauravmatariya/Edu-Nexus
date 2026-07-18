@@ -62,6 +62,16 @@ CRITICAL RULES:
 
 
 def build_user_message(document_text: str, metadata: dict) -> str:
+    """
+    Build the user message payload for the LLM based on extracted document context.
+    
+    Args:
+        document_text (str): The raw text extracted from the document.
+        metadata (dict): Metadata describing the document structure and characteristics.
+        
+    Returns:
+        str: The structured user prompt for the LLM.
+    """
     file_name = metadata.get("fileName", "")
     clean_name = re.sub(r'\.[^.]+$', '', file_name)
     clean_name = re.sub(r'[_-]+', ' ', clean_name).strip() or "Uploaded Document"
@@ -98,6 +108,16 @@ IMPORTANT REMINDERS:
 
 
 def build_prompt(document_text: str, metadata: dict) -> dict:
+    """
+    Construct the final system and user prompt dictionary.
+    
+    Args:
+        document_text (str): The extracted text.
+        metadata (dict): The document metadata.
+        
+    Returns:
+        dict: A dictionary containing 'systemPrompt' and 'userMessage' keys.
+    """
     return {
         "systemPrompt": SYSTEM_PROMPT,
         "userMessage": build_user_message(document_text, metadata)

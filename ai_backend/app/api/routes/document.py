@@ -1,9 +1,10 @@
 from fastapi import APIRouter, UploadFile, File
 from app.core.exceptions import AIException
-from app.services.document_processing.parser import parse_document
+from app.services.document_processing.main_parser import parse_document
 from app.services.ai.prompt_builder import build_prompt
 from app.services.ai.openrouter import chat_completion
 from app.core.config import settings
+from app.schemas.responses import AnalyzeDocumentResponse
 import json
 import base64
 
@@ -20,8 +21,21 @@ def clean_json_response(text: str) -> str:
         text = text[:-3]
     return text.strip()
 
-@router.post("/analyze")
-async def analyze_document(document: UploadFile = File(...)):
+@router.post("/analyze", response_model=AnalyzeDocumentResponse)
+async def analyze_document(document: UploadFile = File(...)) -> dict:
+    """
+    Intelligently parse and extract modules from an uploaded document.
+    
+    This endpoint parses various document types (PDF, Word, Excel, Images),
+    extracts the raw text and metadata, and leverages the OpenRouter LLM 
+    to extract structured form fields and document schema mapping.
+    
+    Args:
+        document (UploadFile): The file to analyze (max 50MB).
+        
+    Returns:
+        AnalyzeDocumentResponse: The structured modules and fields extracted.
+    """
     # Validate file size
     if document.size and document.size > settings.MAX_UPLOAD_SIZE:
         raise AIException("File exceeds maximum upload size (50MB).", status_code=413)

@@ -18,11 +18,27 @@ def get_http_client() -> httpx.AsyncClient:
         _http_client = httpx.AsyncClient(timeout=timeout, limits=limits)
     return _http_client
 
-def is_configured():
+def is_configured() -> bool:
+    """
+    Check if the OpenRouter API key is configured.
+    
+    Returns:
+        bool: True if configured, False otherwise.
+    """
     key = settings.OPENROUTER_API_KEY
     return bool(key and key.startswith("sk-or-"))
 
-def build_user_content(user_message, attachments=None):
+def build_user_content(user_message: str, attachments: list = None) -> list | str:
+    """
+    Construct the user message payload with optional multimodal attachments.
+    
+    Args:
+        user_message (str): The primary text message.
+        attachments (list, optional): List of attachment dictionaries containing base64 data.
+        
+    Returns:
+        list | str: Either a raw string or a structured content array.
+    """
     if not attachments:
         return user_message
 
@@ -54,6 +70,20 @@ def build_user_content(user_message, attachments=None):
     retry=retry_if_exception_type((httpx.RequestError, AIException))
 )
 async def chat_completion(system_prompt: str, user_message: str, options: dict = None) -> str:
+    """
+    Execute a chat completion request to OpenRouter with automatic failover and retries.
+    
+    Args:
+        system_prompt (str): The system prompt defining behavior.
+        user_message (str): The user input message.
+        options (dict, optional): Additional options like temperature or attachments.
+        
+    Raises:
+        AIException: If authentication fails or all models fail.
+        
+    Returns:
+        str: The AI's response text.
+    """
     if not is_configured():
         raise AIException("OPENROUTER_API_KEY is not configured", status_code=503)
         

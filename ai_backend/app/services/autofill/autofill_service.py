@@ -1,11 +1,18 @@
 from app.database.mongodb import get_db
 from rapidfuzz import fuzz, process
 from async_lru import alru_cache
+from typing import Dict, Any, List, Optional
 import time
 import re
 
 @alru_cache(maxsize=1, ttl=300)
-async def get_fuzzy_mappings():
+async def get_fuzzy_mappings() -> Dict[str, Any]:
+    """
+    Fetch and cache standard mapping schemas from the database.
+    
+    Returns:
+        Dict[str, Any]: A dictionary containing reverse lookups and mappings.
+    """
     db = get_db()
     cursor = db.fieldmappings.find({})
     mappings = await cursor.to_list(length=None)
@@ -29,7 +36,17 @@ async def get_fuzzy_mappings():
         "mappings": mappings
     }
 
-async def compute_field_similarity(field_label: str, field_name: str) -> dict:
+async def compute_field_similarity(field_label: str, field_name: str) -> Dict[str, Any]:
+    """
+    Compute the semantic similarity of an input field against the standard dictionary.
+    
+    Args:
+        field_label (str): The display label of the field.
+        field_name (str): The programmatic name of the field.
+        
+    Returns:
+        Dict[str, Any]: The best standardKey match, confidence score, and matchType.
+    """
     cache = await get_fuzzy_mappings()
     reverse_lookup = cache["reverse_lookup"]
 
@@ -149,7 +166,18 @@ async def search_best_value(user_id: str, institute_id: str, field: dict, mappin
     
     return None
 
-async def analyze_fields(user_id: str, institute_id: str, fields: list):
+async def analyze_fields(user_id: str, institute_id: str, fields: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Analyze document fields and match them to known values in the knowledge base.
+    
+    Args:
+        user_id (str): The ID of the user.
+        institute_id (str): The ID of the institute.
+        fields (List[Dict[str, Any]]): The raw extracted fields.
+        
+    Returns:
+        Dict[str, Any]: Auto-filled fields and statistics.
+    """
     results = []
     stats = {"total": len(fields), "filled": 0, "missing": 0, "conflicts": 0, "sources": {}}
     
@@ -186,7 +214,19 @@ async def analyze_fields(user_id: str, institute_id: str, fields: list):
         
     return {"fields": results, "stats": stats}
 
-async def learn_values(user_id: str, institute_id: str, module_id: str, entries: list):
+async def learn_values(user_id: str, institute_id: str, module_id: str, entries: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Ingest user-filled document data into the knowledge base.
+    
+    Args:
+        user_id (str): The ID of the user.
+        institute_id (str): The ID of the institute.
+        module_id (str): The context module ID.
+        entries (List[Dict[str, Any]]): Filled form data entries.
+        
+    Returns:
+        Dict[str, Any]: The result of the learning operation.
+    """
     db = get_db()
     learned = 0
     

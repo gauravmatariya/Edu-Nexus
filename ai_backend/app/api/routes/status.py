@@ -2,14 +2,24 @@ from fastapi import APIRouter
 from app.database.mongodb import get_db
 from app.services.ai.openrouter import get_http_client
 from app.core.config import settings
+from app.schemas.responses import StatusResponse, TestConnectionResponse
 import psutil
 import pytesseract
 import time
 
 router = APIRouter()
 
-@router.get("/status")
-async def health_check():
+@router.get("/status", response_model=StatusResponse)
+async def health_check() -> dict:
+    """
+    Perform a comprehensive health check of the AI backend and its dependencies.
+    
+    Checks MongoDB connectivity, OpenRouter API key configuration, 
+    Tesseract OCR availability, and host system resource usage.
+    
+    Returns:
+        StatusResponse: A dictionary indicating the health of all components.
+    """
     health = {
         "status": "ok", 
         "service": "ai_backend",
@@ -56,12 +66,16 @@ async def health_check():
         
     return health
 
-@router.get("/test")
-async def test_ai_connection():
-    # Simple check to verify connectivity to OpenRouter
+@router.get("/test", response_model=TestConnectionResponse)
+async def test_ai_connection() -> dict:
+    """
+    Test live connectivity to the upstream OpenRouter AI service.
+    
+    Returns:
+        TestConnectionResponse: The success status and message from the connectivity test.
+    """
     client = get_http_client()
     try:
-        # Pinging OpenRouter to see if it responds
         response = await client.get(f"{settings.OPENROUTER_BASE_URL}/models")
         if response.status_code == 200:
             return {"success": True, "message": "Successfully connected to OpenRouter AI"}
