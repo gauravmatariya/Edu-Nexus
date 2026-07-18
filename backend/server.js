@@ -203,8 +203,9 @@ app.use("/api/insights", insightsRoutes);
 
 // ── Global error handler ───────────────────────────────────────────────────
 app.use((err, req, res, next) => {
-  console.error("🔥 Unhandled Error:", err.message);
-  res.status(500).json({ error: "Internal Server Error", details: err.message });
+  console.error("🚨 Unhandled Error:", err.message);
+  const status = err.status || err.statusCode || 500;
+  res.status(status).json({ error: status === 500 ? "Internal Server Error" : err.type || "Error", details: err.message });
 });
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────
