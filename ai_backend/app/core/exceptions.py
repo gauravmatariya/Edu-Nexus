@@ -1,8 +1,8 @@
 from fastapi import Request
 from fastapi.responses import JSONResponse
-from app.core.logging import get_logger
+from app.core.logger import logging
 
-logger = get_logger("ai_backend.exceptions")
+logger = logging.getLogger("ai_backend.exceptions")
 
 class AIException(Exception):
     def __init__(self, message: str, status_code: int = 500):
