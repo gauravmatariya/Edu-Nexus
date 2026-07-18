@@ -1,8 +1,10 @@
 /**
  * routes/aiManager.js — AI Manager API routes.
  *
- * POST /analyze-document — Upload a document for AI-powered analysis.
- *   Returns structured module definitions ready for bundle creation.
+ * POST /analyze-document — Proxy document upload to Python AI backend.
+ * POST /change-template/:moduleId — Proxy document upload to Python AI backend.
+ * GET /status — Proxy status check to Python AI backend.
+ * GET /test — Proxy test check to Python AI backend.
  *
  * Protected by JWT auth + role authorization.
  * File upload via multer (memory storage, 50MB limit).
@@ -10,11 +12,14 @@
 
 const express  = require("express");
 const multer   = require("multer");
+const axios    = require("axios");
+const FormData = require("form-data");
 const router   = express.Router();
 
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
-const { analyzeDocument, isConfigured }     = require("../services/ai");
 const cache = require("../config/cache");
+
+const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/ai";
 
 // ── Multer config for AI document uploads ──────────────────────────────────
 const AI_ALLOWED_MIMES = new Set([
@@ -73,14 +78,6 @@ router.post(
   },
   async (req, res) => {
     try {
-      // Check if AI is configured
-      if (!isConfigured()) {
-        return res.status(503).json({
-          error: "AI service is not configured. Please set OPENROUTER_API_KEY in the server environment.",
-        });
-      }
-
-      // Validate file
       if (!req.file) {
         return res.status(400).json({ error: "No document uploaded." });
       }
@@ -90,8 +87,21 @@ router.post(
       console.log("[AI Route] Document analysis requested by user %s: %s (%s, %d bytes)",
         req.user.userId, originalname, mimetype, buffer.length);
 
-      // Run analysis pipeline
-      const result = await analyzeDocument(buffer, originalname, mimetype);
+      const form = new FormData();
+      form.append("document", buffer, {
+        filename: originalname,
+        contentType: mimetype,
+      });
+
+      // Run analysis pipeline via Python backend
+      const response = await axios.post(`${PYTHON_AI_URL}/analyze`, form, {
+        headers: { ...form.getHeaders() },
+        maxBodyLength: Infinity,
+        timeout: 90000, // 90 seconds timeout for large documents
+      });
+
+      console.log(`[AI Route] Document analysis complete for user ${req.user.userId}`);
+      const result = response.data;
 
       // Save Template Memory (Phase 3)
       const ModuleTemplate = require("../models/ModuleTemplate");
@@ -120,29 +130,12 @@ router.post(
       });
 
     } catch (err) {
-      console.error("[AI Route] Analysis failed:", err.message);
+      console.error("[AI Route] Analysis failed:", err.response?.data || err.message);
 
-      // Map known errors to appropriate HTTP codes
-      if (err.message.includes("OPENROUTER_API_KEY")) {
-        return res.status(503).json({ error: "AI service not configured. Contact administrator." });
+      if (err.response) {
+        return res.status(err.response.status).json(err.response.data);
       }
-      if (err.message.includes("authentication failed") || err.message.includes("API key")) {
-        return res.status(401).json({ error: "AI service authentication failed. Check API key." });
-      }
-      if (err.message.includes("timeout") || err.message.includes("timed out")) {
-        return res.status(504).json({ error: "AI analysis timed out. Try a smaller document." });
-      }
-      if (err.message.includes("rate limit") || err.message.includes("Rate limit")) {
-        return res.status(429).json({ error: "AI service is busy. Please try again in a moment." });
-      }
-      if (err.message.includes("No text content")) {
-        return res.status(400).json({ error: err.message });
-      }
-      if (err.message.includes("invalid JSON") || err.message.includes("no valid modules")) {
-        return res.status(502).json({ error: "AI returned unexpected results. Please retry." });
-      }
-
-      return res.status(500).json({ error: err.message || "Document analysis failed." });
+      return res.status(500).json({ error: "Failed to connect to Python AI Engine." });
     }
   }
 );
@@ -170,8 +163,19 @@ router.post(
 
       const { buffer, originalname, mimetype } = req.file;
 
-      // Analyze new document to extract fields & structure
-      const result = await analyzeDocument(buffer, originalname, mimetype);
+      const form = new FormData();
+      form.append("document", buffer, {
+        filename: originalname,
+        contentType: mimetype,
+      });
+
+      // Analyze new document via Python backend
+      const response = await axios.post(`${PYTHON_AI_URL}/analyze`, form, {
+        headers: { ...form.getHeaders() },
+        maxBodyLength: Infinity,
+      });
+
+      const result = response.data;
       if (!result || !result.modules || result.modules.length === 0) {
         return res.status(400).json({ error: "Could not extract module structure from this template." });
       }
@@ -230,8 +234,11 @@ router.post(
         templateVersion: template.version
       });
     } catch (err) {
-      console.error("[AI Route] Change template failed:", err.message);
-      return res.status(500).json({ error: err.message || "Template change failed." });
+      console.error("[AI Route] Change template failed:", err.response?.data || err.message);
+      if (err.response) {
+        return res.status(err.response.status).json(err.response.data);
+      }
+      return res.status(500).json({ error: "Template change failed connecting to AI Engine." });
     }
   }
 );
@@ -240,16 +247,20 @@ router.post(
 router.get(
   "/status",
   authenticateToken,
-  (req, res) => {
-    const fallbacks = (process.env.AI_MODEL_FALLBACK || process.env.AI_MODEL_FALLBACKS || "")
-      .split(",").map(s => s.trim()).filter(Boolean);
-    res.json({
-      configured: isConfigured(),
-      model: process.env.AI_MODEL || "google/gemini-2.0-flash-001",
-      fallbackModels: fallbacks,
-      baseUrl: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
-      maxFileSize: 50 * 1024 * 1024,
-    });
+  async (req, res) => {
+    try {
+      const response = await axios.get(`${PYTHON_AI_URL}/status`);
+      return res.json(response.data);
+    } catch (err) {
+      console.error("[AI Route] Status check failed:", err.message);
+      return res.json({
+        configured: false,
+        model: "offline",
+        fallbackModels: [],
+        baseUrl: "offline",
+        maxFileSize: 50 * 1024 * 1024,
+      });
+    }
   }
 );
 
@@ -260,30 +271,14 @@ router.get(
   authorizeRoles("admin", "super_admin"),
   async (req, res) => {
     try {
-      if (!isConfigured()) {
-        return res.status(503).json({ error: "AI service is not configured." });
-      }
-
-      // Re-import the client directly to use chatCompletion for testing
-      const { chatCompletion } = require("../services/ai/openRouterClient");
-      
-      const responseText = await chatCompletion(
-        "You are a helpful assistant.",
-        "Hello! Please respond with a valid JSON object containing a 'message' and the 'model' you are using (which should be Gemini 2.0 Flash Free).",
-        { response_format: { type: "json_object" } }
-      );
-
-      let parsed;
-      try {
-        parsed = JSON.parse(responseText);
-      } catch (err) {
-        parsed = { rawText: responseText };
-      }
-
-      res.json({ success: true, response: parsed });
+      const response = await axios.get(`${PYTHON_AI_URL}/test`);
+      return res.json(response.data);
     } catch (err) {
-      console.error("[AI Route] Test failed:", err.message);
-      res.status(500).json({ error: err.message || "Test failed" });
+      console.error("[AI Route] Test failed:", err.response?.data || err.message);
+      if (err.response) {
+        return res.status(err.response.status).json(err.response.data);
+      }
+      return res.status(500).json({ error: "Test failed connecting to AI Engine." });
     }
   }
 );

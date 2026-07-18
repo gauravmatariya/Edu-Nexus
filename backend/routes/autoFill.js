@@ -1,23 +1,24 @@
 /**
  * routes/autoFill.js — AI Smart Auto Fill API endpoints.
  *
- * POST /api/autofill/analyze  — Analyze fields and return auto-fill suggestions
- * POST /api/autofill/learn    — Save confirmed values back to Knowledge Base
+ * POST /api/autofill/analyze  — Proxy to Python AI Backend
+ * POST /api/autofill/learn    — Proxy to Python AI Backend
  *
  * Both endpoints are institute-isolated and JWT-protected.
  */
 
 const express = require("express");
+const axios   = require("axios");
 const router  = express.Router();
 const { authenticateToken } = require("../middleware/auth");
-const { analyzeFields, learnValues } = require("../services/knowledge/autoFillService");
-const { User } = require("../models/User");
 const { logAuditAsync } = require("../services/auditService");
-const { notifyAutoFillComplete, notifyMissingData, notifyKnowledgeUpdated } = require("../services/notificationService");
+const { notifyAutoFillComplete, notifyMissingData } = require("../services/notificationService");
+
+const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/autofill";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/autofill/analyze
-// Analyze module fields and return auto-fill suggestions with confidence scores
+// Proxy to Python Backend
 // ─────────────────────────────────────────────────────────────────────────────
 router.post("/analyze", authenticateToken, async (req, res) => {
   try {
@@ -40,126 +41,77 @@ router.post("/analyze", authenticateToken, async (req, res) => {
       });
     }
 
-    // Lookup user department
-    let department = "";
-    try {
-      const user = await User.findOne(
-        { userId },
-        { department: 1 }
-      ).lean();
-      department = user?.department || "";
-    } catch (lookupErr) {
-      console.error("[AutoFill] User lookup error:", lookupErr.message);
-    }
-
-    const result = await analyzeFields({
+    // Call Python Backend
+    const response = await axios.post(`${PYTHON_AI_URL}/analyze`, {
       userId,
       instituteId,
       moduleId,
-      department,
-      fields,
+      fields
     });
 
+    const result = response.data;
+
     // Audit log (fire-and-forget)
-    const fillPct = result.stats.total > 0
-      ? Math.round((result.stats.filled / result.stats.total) * 100)
+    const stats = result.stats || { total: 0, filled: 0, missing: 0 };
+    const fillPct = stats.total > 0
+      ? Math.round((stats.filled / stats.total) * 100)
       : 0;
     logAuditAsync("auto_fill", userId, instituteId,
-      `Auto-filled ${result.stats.filled}/${result.stats.total} fields for module ${moduleId}`,
-      { moduleId, fillPercentage: fillPct, ...result.stats },
+      `Auto-filled ${stats.filled}/${stats.total} fields for module ${moduleId}`,
+      { moduleId, fillPercentage: fillPct, ...stats },
       { username: req.user.username || req.user.name, role: req.user.role, durationMs: 0 }
     );
 
     // Notifications (fire-and-forget)
-    if (result.stats.filled > 0) {
-      notifyAutoFillComplete(userId, instituteId, moduleId, result.stats.filled, result.stats.total);
+    if (stats.filled > 0) {
+      notifyAutoFillComplete(userId, instituteId, moduleId, stats.filled, stats.total);
     }
-    if (result.stats.missing > 0) {
-      notifyMissingData(userId, instituteId, moduleId, result.stats.missing);
+    if (stats.missing > 0) {
+      notifyMissingData(userId, instituteId, moduleId, stats.missing);
     }
 
-    return res.json({
-      success: true,
-      ...result,
-    });
+    return res.json(result);
   } catch (err) {
-    console.error("POST /api/autofill/analyze error:", err.message);
+    console.error("POST /api/autofill/analyze error:", err.response?.data || err.message);
     return res.status(500).json({
       success: false,
-      error: "Auto-fill analysis failed: " + err.message,
+      error: "Auto-fill analysis failed connecting to AI Engine.",
     });
   }
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/autofill/learn
-// Save confirmed auto-fill values back to the Knowledge Base
+// Proxy to Python Backend
 // ─────────────────────────────────────────────────────────────────────────────
 router.post("/learn", authenticateToken, async (req, res) => {
   try {
     const { entries, moduleId } = req.body;
 
-    if (!Array.isArray(entries) || entries.length === 0) {
-      return res.status(400).json({
-        success: false,
-        error: "entries array is required.",
-      });
+    if (!Array.isArray(entries) || entries.length === 0 || !moduleId) {
+      return res.status(400).json({ success: false, error: "Invalid data for learning." });
     }
 
     const userId      = req.user.userId;
     const instituteId = req.user.instituteName || "";
-    const username    = req.user.username || req.user.name || "";
 
     if (!instituteId) {
-      return res.status(400).json({
-        success: false,
-        error: "Institute context is required for learning.",
-      });
+      return res.status(400).json({ success: false, error: "Institute context required." });
     }
 
-    // Lookup user department
-    let department = "";
-    try {
-      const user = await User.findOne(
-        { userId },
-        { department: 1 }
-      ).lean();
-      department = user?.department || "";
-    } catch (lookupErr) {
-      console.error("[AutoFill] User lookup error:", lookupErr.message);
-    }
-
-    const result = await learnValues({
+    const response = await axios.post(`${PYTHON_AI_URL}/learn`, {
       userId,
       instituteId,
-      moduleId: moduleId || "auto_fill",
-      department,
-      username,
-      entries,
+      moduleId,
+      entries
     });
 
-    // Audit log (fire-and-forget)
-    logAuditAsync("knowledge_update", userId, instituteId,
-      `Learned ${result.learned} values from auto-fill (${result.skipped} skipped)`,
-      { moduleId: moduleId || "auto_fill", learned: result.learned, skipped: result.skipped },
-      { username: req.user.username || req.user.name, role: req.user.role }
-    );
-
-    // Notification (fire-and-forget)
-    if (result.learned > 0) {
-      notifyKnowledgeUpdated(userId, instituteId, result.learned);
-    }
-
-    return res.json({
-      success: true,
-      ...result,
-      message: `Learned ${result.learned} new value${result.learned !== 1 ? "s" : ""}. ${result.skipped} already known.`,
-    });
+    return res.json(response.data);
   } catch (err) {
-    console.error("POST /api/autofill/learn error:", err.message);
+    console.error("POST /api/autofill/learn error:", err.response?.data || err.message);
     return res.status(500).json({
       success: false,
-      error: "Learning failed: " + err.message,
+      error: "Learning failed connecting to AI Engine.",
     });
   }
 });
