@@ -8,7 +8,7 @@ import time
 
 router = APIRouter()
 
-@router.get("/health")
+@router.get("/status")
 async def health_check():
     health = {
         "status": "ok", 
@@ -55,3 +55,16 @@ async def health_check():
         pass
         
     return health
+
+@router.get("/test")
+async def test_ai_connection():
+    # Simple check to verify connectivity to OpenRouter
+    client = get_http_client()
+    try:
+        # Pinging OpenRouter to see if it responds
+        response = await client.get(f"{settings.OPENROUTER_BASE_URL}/models")
+        if response.status_code == 200:
+            return {"success": True, "message": "Successfully connected to OpenRouter AI"}
+        return {"success": False, "message": f"OpenRouter returned {response.status_code}"}
+    except Exception as e:
+        return {"success": False, "message": f"Failed to connect to OpenRouter: {str(e)}"}

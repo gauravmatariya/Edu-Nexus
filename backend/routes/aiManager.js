@@ -95,7 +95,10 @@ router.post(
 
       // Run analysis pipeline via Python backend
       const response = await axios.post(`${PYTHON_AI_URL}/analyze`, form, {
-        headers: { ...form.getHeaders() },
+        headers: { 
+            ...form.getHeaders(),
+            "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key"
+        },
         maxBodyLength: Infinity,
         timeout: 90000, // 90 seconds timeout for large documents
       });
@@ -179,7 +182,10 @@ router.post(
 
       // Analyze new document via Python backend
       const response = await axios.post(`${PYTHON_AI_URL}/analyze`, form, {
-        headers: { ...form.getHeaders() },
+        headers: { 
+            ...form.getHeaders(),
+            "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key"
+        },
         maxBodyLength: Infinity,
         timeout: 90000, // 90 seconds timeout for large documents
       });
@@ -265,7 +271,9 @@ router.get(
   authenticateToken,
   async (req, res) => {
     try {
-      const response = await axios.get(`${PYTHON_AI_URL}/status`);
+      const response = await axios.get(`${PYTHON_AI_URL}/status`, {
+        headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+      });
       return res.json(response.data);
     } catch (err) {
       console.error("[AI Route] Status check failed:", err.message);
@@ -287,7 +295,9 @@ router.get(
   authorizeRoles("admin", "super_admin"),
   async (req, res) => {
     try {
-      const response = await axios.get(`${PYTHON_AI_URL}/test`);
+      const response = await axios.get(`${PYTHON_AI_URL}/test`, {
+        headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+      });
       return res.json(response.data);
     } catch (err) {
       console.error("[AI Route] Test failed:", err.response?.data || err.message);

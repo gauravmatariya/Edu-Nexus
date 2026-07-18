@@ -48,6 +48,7 @@ router.post("/analyze", authenticateToken, async (req, res) => {
       moduleId,
       fields
     }, {
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },
       timeout: 20000 // 20s timeout for auto-fill rapid requests
     });
 
@@ -114,6 +115,7 @@ router.post("/learn", authenticateToken, async (req, res) => {
       moduleId,
       entries
     }, {
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },
       timeout: 10000 // 10s timeout for async learning ingestion
     });
 

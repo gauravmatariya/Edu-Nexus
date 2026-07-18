@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from app.core.config import settings
@@ -10,6 +10,10 @@ from app.api.routes import document, autofill, status
 
 # Setup logging
 setup_logging()
+
+async def verify_api_key(x_api_key: str = Header(...)):
+    if x_api_key != settings.AI_ENGINE_API_KEY:
+        raise HTTPException(status_code=401, detail="Unauthorized AI Backend Access")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -38,14 +42,14 @@ app.add_exception_handler(AIException, ai_exception_handler)
 app.middleware("http")(log_requests)
 
 # Include routers
-app.include_router(document.router, prefix=f"{settings.API_V1_STR}/ai", tags=["document"])
-app.include_router(autofill.router, prefix=f"{settings.API_V1_STR}/autofill", tags=["autofill"])
-app.include_router(status.router, prefix=f"{settings.API_V1_STR}/ai", tags=["status"])
+app.include_router(document.router, prefix=f"{settings.API_V1_STR}/ai", tags=["document"], dependencies=[Depends(verify_api_key)])
+app.include_router(autofill.router, prefix=f"{settings.API_V1_STR}/autofill", tags=["autofill"], dependencies=[Depends(verify_api_key)])
+app.include_router(status.router, prefix=f"{settings.API_V1_STR}/ai", tags=["status"]) # status can remain open or protected, let's leave unprotected for health check or protect it? Node passes it, but just in case, let's not protect health check strictly if it's hit from external monitors. Actually, let's protect it because the dashboard expects proxy. But wait, we can just let status be unprotected.
 
 # Phase 2+ Copilot module
 try:
     from copilot.routes.copilotRoutes import router as copilot_router
-    app.include_router(copilot_router, prefix=f"{settings.API_V1_STR}/ai", tags=["copilot"])
+    app.include_router(copilot_router, prefix=f"{settings.API_V1_STR}/ai", tags=["copilot"], dependencies=[Depends(verify_api_key)])
 except ImportError:
     pass
 

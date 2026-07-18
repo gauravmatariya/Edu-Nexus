@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     OPENAI_TIMEOUT_MS: int = 120000
     
     # Security/Environment
+    AI_ENGINE_API_KEY: str = "super_secret_internal_key" # Replace in prod
     FRONTEND_URL: str = "http://localhost:3000"
     MAX_UPLOAD_SIZE: int = 52428800  # 50 MB
     
