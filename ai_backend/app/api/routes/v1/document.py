@@ -176,4 +176,4 @@ async def analyze_document(document: UploadFile = File(...)) -> dict:
         logger.error(f"Document analysis failed: {str(e)}", exc_info=True)
         raise AIException(f"Document analysis failed: {str(e)}", status_code=500)
     finally:
-        await document.seek(0)
+        await document.close()

@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     AI_MODEL_FALLBACK: str = "google/gemini-2.5-flash"
     AI_MODEL_FALLBACKS: str = ""
     OPENAI_TIMEOUT_MS: int = 120000
+    OPENAI_MAX_TOKENS: int = 4096
     
     # Security/Environment
     API_KEY: str = "super_secret_internal_key" # Replace in prod
