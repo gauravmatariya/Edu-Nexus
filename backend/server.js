@@ -166,6 +166,10 @@ app.use("/api/modules", templateExportRoutes);
 const knowledgeRoutes = require("./routes/knowledge");
 app.use("/api/knowledge", knowledgeRoutes);
 
+// AI Smart Auto Fill Engine (Phase 3)
+const autoFillRoutes = require("./routes/autoFill");
+app.use("/api/autofill", autoFillRoutes);
+
 
 // ── Global error handler ───────────────────────────────────────────────────
 app.use((err, req, res, next) => {

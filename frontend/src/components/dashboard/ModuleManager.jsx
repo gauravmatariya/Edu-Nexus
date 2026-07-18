@@ -3,7 +3,12 @@ import React, { useState, useEffect, useCallback } from "react";
 import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment, changeModuleTemplate, duplicateModule } from "../../services/api";
 import { autoSelectIcon } from "../../utils/iconService";
 import AIManager from "./AIManager";
-
+import AutoFillDialog    from "./AutoFillDialog";
+import AutoFillProgress  from "./AutoFillProgress";
+import AutoFillPreview   from "./AutoFillPreview";
+import MissingFieldsPopup from "./MissingFieldsPopup";
+import ConflictResolver  from "./ConflictResolver";
+import { analyzeAutoFill, learnAutoFill } from "../../services/api";
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
 function CheckIcon() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>; }
@@ -594,12 +599,28 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
 
   const userId = localStorage.getItem("auth_userId");
 
+  // ── Auto Fill State ──────────────────────────────────────────────────
+  const [autoFillPhase, setAutoFillPhase] = useState("loading"); // "loading" | "dialog" | "progress" | "preview" | "form"
+  const [autoFillData, setAutoFillData]   = useState(null);
+  const [autoFillRunning, setAutoFillRunning] = useState(false);
+  const [showMissing, setShowMissing]     = useState(false);
+  const [showConflicts, setShowConflicts] = useState(false);
+  const [autoFillApplied, setAutoFillApplied] = useState(false);
+
   useEffect(() => {
     fetchUserData(userId).then(data => {
+      let hasData = false;
       if (data.modules && data.modules[module.name]) {
-        setValues(data.modules[module.name]);
+        const savedVals = data.modules[module.name];
+        setValues(savedVals);
+        // check if at least one value is non-empty
+        hasData = Object.values(savedVals).some(v => v !== null && v !== undefined && String(v).trim() !== "");
       }
-    }).catch(console.error);
+      setAutoFillPhase(hasData ? "form" : "dialog");
+    }).catch(err => {
+      console.error(err);
+      setAutoFillPhase("form");
+    });
   }, [module.name, userId]);
 
   const [showFieldBuilder, setShowFieldBuilder] = useState(false);
@@ -608,6 +629,64 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
 
   const handleChange = (name, val) => {
     setValues(prev => ({ ...prev, [name]: val }));
+  };
+
+  // ── Auto Fill: Start Analysis ──────────────────────────────────────
+  const handleAutoFill = async () => {
+    setAutoFillPhase("progress");
+    setAutoFillRunning(true);
+    try {
+      const result = await analyzeAutoFill(
+        module.moduleId || module.name,
+        fields.map(f => ({ name: f.name, label: f.label, type: f.type }))
+      );
+      setAutoFillData(result);
+
+      if (result.autoFilled && result.autoFilled.length > 0) {
+        const newValues = { ...values };
+        for (const af of result.autoFilled) {
+          if (af.value !== undefined && af.value !== null && af.value !== "") {
+            newValues[af.fieldName] = af.value;
+          }
+        }
+        setValues(newValues);
+      }
+    } catch (err) {
+      console.error("Auto-fill error:", err);
+      alert("Auto-fill analysis failed. You can fill the form manually.");
+      setAutoFillPhase("form");
+    }
+    setAutoFillRunning(false);
+  };
+
+  const handleProgressComplete = () => {
+    if (autoFillData) {
+      setAutoFillPhase("preview");
+    } else {
+      setTimeout(() => {
+        if (autoFillData) setAutoFillPhase("preview");
+        else setAutoFillPhase("form");
+      }, 1000);
+    }
+  };
+
+  const handleApplyAutoFill = () => {
+    setAutoFillApplied(true);
+    setAutoFillPhase("form");
+    if (autoFillData?.missing?.length > 0) setShowMissing(true);
+    if (autoFillData?.conflicts?.length > 0) setShowConflicts(true);
+  };
+
+  const handleResolveConflict = (fieldName, selectedValue) => {
+    setValues(prev => ({ ...prev, [fieldName]: selectedValue }));
+    if (autoFillData) {
+      setAutoFillData(prev => ({
+        ...prev,
+        conflicts: prev.conflicts.filter(c => c.fieldName !== fieldName),
+      }));
+    }
+    const remaining = autoFillData?.conflicts?.filter(c => c.fieldName !== fieldName) || [];
+    if (remaining.length === 0) setShowConflicts(false);
   };
 
   const handleSubmit = async (e) => {
@@ -633,28 +712,45 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
       });
 
       await onSave(trimmedValues, fields);
+
+      // Learn confirmed values back to Knowledge Base
+      if (autoFillApplied) {
+        try {
+          const entries = fields
+            .filter(f => trimmedValues[f.name] !== undefined && trimmedValues[f.name] !== null && trimmedValues[f.name] !== "")
+            .map(f => {
+              const af = autoFillData?.autoFilled?.find(a => a.fieldName === f.name);
+              return {
+                fieldName: f.name,
+                fieldLabel: f.label || f.name,
+                value: trimmedValues[f.name],
+                standardKey: af?.standardKey || "",
+                fieldType: f.type || "text",
+              };
+            });
+          await learnAutoFill(entries, module.moduleId || module.name);
+        } catch (learnErr) {
+          console.error("Auto-fill learning error:", learnErr);
+        }
+      }
+
     } catch(err) {
       console.error("Save error:", err);
     }
   };
 
-
   const handleReset = async () => {
     if (window.confirm("Clear all data in this form? It will be deleted permanently.")) {
       try {
         await clearUserData(userId, module.name);
-        // Reset local form state to empty so re-opening the form shows blank fields
         const emptyValues = {};
         module.fields.forEach(f => {
           emptyValues[f.name] = f.type === "select" && f.options?.length ? f.options[0] : "";
         });
         setValues(emptyValues);
-        // Notify Data Manager to remove this module's card immediately
         window.dispatchEvent(new CustomEvent("records_changed", { detail: { cleared: module.name } }));
         console.log(`✅ Module '${module.name}' data cleared — Data Manager notified.`);
-        // Also notify parent to remove this module from filledModules tracking
         onClear?.();
-        // Navigate back to the module list (don't leave user on empty form)
         onCancel?.();
       } catch (err) {
         console.error("Clear error:", err);
@@ -704,6 +800,50 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
     setShowFieldBuilder(false);
   };
 
+  if (autoFillPhase === "loading") {
+    return <div className="dashboard-loading"><span className="spinner"/><p>Loading form data...</p></div>;
+  }
+
+  if (autoFillPhase === "dialog") {
+    return (
+      <AutoFillDialog
+        moduleName={module.name}
+        moduleIcon={module.icon}
+        fieldCount={fields.length}
+        onAutoFill={handleAutoFill}
+        onManual={() => setAutoFillPhase("form")}
+        onClose={onCancel}
+      />
+    );
+  }
+
+  if (autoFillPhase === "progress") {
+    return (
+      <div className="dashboard-view animate-fade-in" style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "60vh" }}>
+        <AutoFillProgress
+          isRunning={autoFillRunning || !autoFillData}
+          onComplete={handleProgressComplete}
+        />
+      </div>
+    );
+  }
+
+  if (autoFillPhase === "preview" && autoFillData) {
+    return (
+      <div className="dashboard-view animate-fade-in">
+        <AutoFillPreview
+          fields={fields}
+          values={values}
+          autoFilledData={autoFillData}
+          onValuesChange={setValues}
+          onConfirm={handleApplyAutoFill}
+          onBack={() => setAutoFillPhase("dialog")}
+          stats={autoFillData.stats}
+        />
+      </div>
+    );
+  }
+
   return (
     <form className="glass-form module-form animate-slide-up" onSubmit={handleSubmit} style={{marginTop:"16px", position: "relative"}}>
       <div className="module-form-header">
@@ -715,6 +855,22 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
           </button>
         </div>
       </div>
+
+      {autoFillApplied && autoFillData && (
+        <div className="autofill-success-banner" style={{ margin: "0 16px 16px", padding: "12px 16px" }}>
+          <span className="autofill-success-icon">✨</span>
+          <span>
+            AI Auto-filled <strong>{autoFillData.stats?.filled || 0}</strong> of{" "}
+            <strong>{autoFillData.stats?.total || 0}</strong> fields
+            {autoFillData.stats?.highConfidence > 0 && (
+              <> • <span style={{ color: "#10b981" }}>{autoFillData.stats.highConfidence} high confidence</span></>
+            )}
+            {autoFillData.stats?.missing > 0 && (
+              <> • <span style={{ color: "#f59e0b" }}>{autoFillData.stats.missing} need your input</span></>
+            )}
+          </span>
+        </div>
+      )}
 
       {showFieldBuilder && (
         <div style={{marginBottom: "20px", padding: "16px", background: "var(--bg-secondary)", border: "1px dashed var(--surface-border)", borderRadius: "var(--radius-md)", animation: "slideUp 0.2s ease"}}>
@@ -765,78 +921,93 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
       )}
 
       <div className="input-grid">
-        {fields.map((field, i) => (
-          <div className="input-field" key={field.name + i}>
-            <label style={{display: "flex", justifyContent: "space-between", alignItems: "center"}}>
-              <span>{field.label} {field.required && <span style={{color:"var(--error)"}}>*</span>}</span>
+        {fields.map((field, i) => {
+          const af = autoFillApplied && autoFillData?.autoFilled?.find(a => a.fieldName === field.name);
+          const isMissing = autoFillApplied && autoFillData?.missing?.some(m => m.fieldName === field.name);
+          const fieldHighlight = af
+            ? (af.confidence >= 95 ? "autofill-highlight-auto" : "autofill-highlight-confirm")
+            : (isMissing ? "autofill-highlight-missing" : "");
+
+          return (
+            <div className={`input-field ${fieldHighlight}`} key={field.name + i}>
+              <label style={{display: "flex", justifyContent: "space-between", alignItems: "center"}}>
+                <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  {field.label} {field.required && <span style={{color:"var(--error)"}}>*</span>}
+                  {af && (
+                    <span className="autofill-confidence-badge" title={`AI confidence: ${af.confidence}% • Source: ${af.source}`}>
+                      {af.confidence}%
+                    </span>
+                  )}
+                </span>
                 <div style={{display: "flex", gap: "6px", opacity: 0.8}}>
                   <button type="button" onClick={() => openEditBuilder(i, field)} title="Edit Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>✏️</button>
                   <button type="button" onClick={() => deleteField(i)} title="Delete Field" style={{background: "none", border: "none", cursor: "pointer", fontSize: "0.85rem", color: "var(--text-secondary)"}}>❌</button>
                 </div>
-            </label>
-            {field.type === "section" ? (
-              <div style={{borderBottom:"2px solid var(--surface-border)",paddingBottom:"4px",marginTop:"8px",marginBottom:"4px"}}>
-                <span style={{fontSize:"0.8rem",color:"var(--text-muted)",textTransform:"uppercase",letterSpacing:"0.05em"}}>{field.label}</span>
-              </div>
-            ) : field.type === "textarea" || field.type === "richtext" ? (
-              <textarea value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} rows={field.type === "richtext" ? 5 : 3} className="mm-textarea" placeholder={field.type === "richtext" ? "Enter formatted text..." : field.label} />
-            ) : field.type === "table" ? (
-              <textarea value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} rows={4} className="mm-textarea" placeholder="Enter table data (one row per line, separate columns with | )" style={{fontFamily:"monospace",fontSize:"0.85rem"}} />
-            ) : field.type === "select" ? (
-              <select value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)}>
-                <option value="">Select option...</option>
-                {(field.options || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-              </select>
-            ) : field.type === "checklist" ? (
-              <div className="checklist-group" style={{display:"flex", gap:"10px", flexWrap:"wrap"}}>
-                {(field.options || []).map(opt => {
-                  const items = typeof values[field.name] === "string" ? values[field.name].split(',').filter(Boolean) : (values[field.name] || []);
-                  return (
-                    <label key={opt} style={{display:"flex", alignItems:"center", gap:"4px"}}>
-                      <input type="checkbox" checked={items.includes(opt)} onChange={(e) => {
-                        let newArray;
-                        if (e.target.checked) newArray = [...items, opt];
-                        else newArray = items.filter(v => v !== opt);
-                        handleChange(field.name, newArray.join(','));
-                      }} />
+              </label>
+              {field.type === "section" ? (
+                <div style={{borderBottom:"2px solid var(--surface-border)",paddingBottom:"4px",marginTop:"8px",marginBottom:"4px"}}>
+                  <span style={{fontSize:"0.8rem",color:"var(--text-muted)",textTransform:"uppercase",letterSpacing:"0.05em"}}>{field.label}</span>
+                </div>
+              ) : field.type === "textarea" || field.type === "richtext" ? (
+                <textarea value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} rows={field.type === "richtext" ? 5 : 3} className="mm-textarea" placeholder={field.type === "richtext" ? "Enter formatted text..." : field.label} />
+              ) : field.type === "table" ? (
+                <textarea value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} rows={4} className="mm-textarea" placeholder="Enter table data (one row per line, separate columns with | )" style={{fontFamily:"monospace",fontSize:"0.85rem"}} />
+              ) : field.type === "select" ? (
+                <select value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)}>
+                  <option value="">Select option...</option>
+                  {(field.options || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                </select>
+              ) : field.type === "checklist" ? (
+                <div className="checklist-group" style={{display:"flex", gap:"10px", flexWrap:"wrap"}}>
+                  {(field.options || []).map(opt => {
+                    const items = typeof values[field.name] === "string" ? values[field.name].split(',').filter(Boolean) : (values[field.name] || []);
+                    return (
+                      <label key={opt} style={{display:"flex", alignItems:"center", gap:"4px"}}>
+                        <input type="checkbox" checked={items.includes(opt)} onChange={(e) => {
+                          let newArray;
+                          if (e.target.checked) newArray = [...items, opt];
+                          else newArray = items.filter(v => v !== opt);
+                          handleChange(field.name, newArray.join(','));
+                        }} />
+                        {opt}
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : field.type === "file" ? (
+                <input type="file" onChange={e => handleChange(field.name, e.target.files[0] ? e.target.files[0].name : "")} />
+              ) : field.type === "year" ? (
+                <input type="number" min="1900" max="2100" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder={field.label} />
+              ) : field.type === "phone" ? (
+                <input type="tel" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder="e.g. +91 9876543210" />
+              ) : field.type === "checkbox" ? (
+                <label style={{display:"flex",alignItems:"center",gap:"8px",cursor:"pointer"}}>
+                  <input type="checkbox" checked={values[field.name] === "true" || values[field.name] === true} onChange={e => handleChange(field.name, e.target.checked ? "true" : "false")} style={{width:"18px",height:"18px"}} />
+                  <span style={{fontSize:"0.9rem",color:"var(--text-secondary)"}}>{values[field.name] === "true" ? "Yes" : "No"}</span>
+                </label>
+              ) : field.type === "radio" ? (
+                <div style={{display:"flex",gap:"12px",flexWrap:"wrap"}}>
+                  {(field.options || ["Yes","No"]).map(opt => (
+                    <label key={opt} style={{display:"flex",alignItems:"center",gap:"4px",cursor:"pointer"}}>
+                      <input type="radio" name={field.name} value={opt} checked={values[field.name] === opt} onChange={e => handleChange(field.name, e.target.value)} />
                       {opt}
                     </label>
-                  );
-                })}
-              </div>
-            ) : field.type === "file" ? (
-              <input type="file" onChange={e => handleChange(field.name, e.target.files[0] ? e.target.files[0].name : "")} />
-            ) : field.type === "year" ? (
-              <input type="number" min="1900" max="2100" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder={field.label} />
-            ) : field.type === "phone" ? (
-              <input type="tel" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder="e.g. +91 9876543210" />
-            ) : field.type === "checkbox" ? (
-              <label style={{display:"flex",alignItems:"center",gap:"8px",cursor:"pointer"}}>
-                <input type="checkbox" checked={values[field.name] === "true" || values[field.name] === true} onChange={e => handleChange(field.name, e.target.checked ? "true" : "false")} style={{width:"18px",height:"18px"}} />
-                <span style={{fontSize:"0.9rem",color:"var(--text-secondary)"}}>{values[field.name] === "true" ? "Yes" : "No"}</span>
-              </label>
-            ) : field.type === "radio" ? (
-              <div style={{display:"flex",gap:"12px",flexWrap:"wrap"}}>
-                {(field.options || ["Yes","No"]).map(opt => (
-                  <label key={opt} style={{display:"flex",alignItems:"center",gap:"4px",cursor:"pointer"}}>
-                    <input type="radio" name={field.name} value={opt} checked={values[field.name] === opt} onChange={e => handleChange(field.name, e.target.value)} />
-                    {opt}
-                  </label>
-                ))}
-              </div>
-            ) : field.type === "signature" ? (
-              <div style={{border:"2px dashed var(--surface-border)",borderRadius:"var(--radius-md)",padding:"20px",textAlign:"center",color:"var(--text-muted)",fontSize:"0.85rem"}}>
-                <input type="text" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder="Type your full name as signature" style={{textAlign:"center",fontFamily:"'Dancing Script', cursive",fontSize:"1.2rem"}} />
-              </div>
-            ) : field.type === "time" ? (
-              <input type="time" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} />
-            ) : (
-              <input type={field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "month" ? "month" : field.type === "url" ? "url" : field.type === "email" ? "email" : "text"}
-                value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)}
-                placeholder={field.label} />
-            )}
-          </div>
-        ))}
+                  ))}
+                </div>
+              ) : field.type === "signature" ? (
+                <div style={{border:"2px dashed var(--surface-border)",borderRadius:"var(--radius-md)",padding:"20px",textAlign:"center",color:"var(--text-muted)",fontSize:"0.85rem"}}>
+                  <input type="text" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} placeholder="Type your full name as signature" style={{textAlign:"center",fontFamily:"'Dancing Script', cursive",fontSize:"1.2rem"}} />
+                </div>
+              ) : field.type === "time" ? (
+                <input type="time" value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)} />
+              ) : (
+                <input type={field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "month" ? "month" : field.type === "url" ? "url" : field.type === "email" ? "email" : "text"}
+                  value={values[field.name] || ""} onChange={e => handleChange(field.name, e.target.value)}
+                  placeholder={field.label} />
+              )}
+            </div>
+          );
+        })}
       </div>
       <div className="module-form-actions">
         <div style={{ display: "flex", gap: "10px" }}>
@@ -846,7 +1017,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
           <input
             type="file"
-            id={`change-template-${module.moduleId}`}
+            id={`change-template-${module.moduleId || module.name}`}
             style={{ display: "none" }}
             accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ods,.txt,.rtf,.ppt,.pptx,.odt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff"
             onChange={async (e) => {
@@ -859,7 +1030,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
                 const formData = new FormData();
                 formData.append("document", e.target.files[0]);
                 const { changeModuleTemplate } = await import("../../services/api");
-                const res = await changeModuleTemplate(module.moduleId, formData);
+                const res = await changeModuleTemplate(module.moduleId || module.name, formData);
                 if (res.success && res.newFields) {
                   setFields(res.newFields.map(f => ({
                     ...f,
@@ -887,7 +1058,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
             type="button"
             className="btn small-btn aim-trigger-btn"
             style={{ padding: "6px 14px", fontSize: "0.85rem", boxShadow: "none" }}
-            onClick={() => document.getElementById(`change-template-${module.moduleId}`).click()}
+            onClick={() => document.getElementById(`change-template-${module.moduleId || module.name}`).click()}
           >
             📎 Change Template
           </button>
@@ -896,6 +1067,24 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
           </button>
         </div>
       </div>
+
+      {showMissing && autoFillData?.missing?.length > 0 && (
+        <MissingFieldsPopup
+          missingFields={autoFillData.missing}
+          values={values}
+          onValueChange={(fieldName, val) => setValues(prev => ({...prev, [fieldName]: val}))}
+          onClose={() => setShowMissing(false)}
+          onDone={() => setShowMissing(false)}
+        />
+      )}
+
+      {showConflicts && autoFillData?.conflicts?.length > 0 && (
+        <ConflictResolver
+          conflicts={autoFillData.conflicts}
+          onResolve={handleResolveConflict}
+          onClose={() => setShowConflicts(false)}
+        />
+      )}
     </form>
   );
 }

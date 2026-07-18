@@ -22,6 +22,14 @@ import {
   postAnnouncement,
 } from "../../services/api";
 
+// ── Auto Fill Components ─────────────────────────────────────────────────
+import AutoFillDialog    from "./AutoFillDialog";
+import AutoFillProgress  from "./AutoFillProgress";
+import AutoFillPreview   from "./AutoFillPreview";
+import MissingFieldsPopup from "./MissingFieldsPopup";
+import ConflictResolver  from "./ConflictResolver";
+import { analyzeAutoFill, learnAutoFill } from "../../services/api";
+
 // ── Icons ──────────────────────────────────────────────────────────────────
 function BackIcon()    { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>; }
 function SendIcon()    { return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>; }
@@ -58,7 +66,101 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
   const [submitting, setSubmitting] = useState(false);
   const isSubmitted = assignment.status === "submitted";
 
+  // ── Auto Fill State ──────────────────────────────────────────────────
+  const [autoFillPhase, setAutoFillPhase] = useState(
+    isSubmitted || assignment.status === "in_progress" ? "form" : "dialog"
+  ); // "dialog" | "progress" | "preview" | "form"
+  const [autoFillData, setAutoFillData]   = useState(null);
+  const [autoFillRunning, setAutoFillRunning] = useState(false);
+  const [showMissing, setShowMissing]     = useState(false);
+  const [showConflicts, setShowConflicts] = useState(false);
+  const [autoFillApplied, setAutoFillApplied] = useState(false);
+
   const handleChange = (name, val) => setValues(prev => ({ ...prev, [name]: val }));
+
+  // ── Auto Fill: Start Analysis ──────────────────────────────────────
+  const handleAutoFill = async () => {
+    setAutoFillPhase("progress");
+    setAutoFillRunning(true);
+    try {
+      const result = await analyzeAutoFill(
+        assignment.moduleId,
+        fields.map(f => ({ name: f.name, label: f.label, type: f.type }))
+      );
+      setAutoFillData(result);
+
+      // Pre-populate values from auto-fill results
+      if (result.autoFilled && result.autoFilled.length > 0) {
+        const newValues = { ...values };
+        for (const af of result.autoFilled) {
+          if (af.value !== undefined && af.value !== null && af.value !== "") {
+            newValues[af.fieldName] = af.value;
+          }
+        }
+        setValues(newValues);
+      }
+    } catch (err) {
+      console.error("Auto-fill error:", err);
+      showToast?.("Auto-fill analysis failed. You can fill the form manually.", "error");
+      setAutoFillPhase("form");
+    }
+    setAutoFillRunning(false);
+  };
+
+  // ── Auto Fill: Progress Complete Callback ──────────────────────────
+  const handleProgressComplete = () => {
+    if (autoFillData) {
+      setAutoFillPhase("preview");
+    } else {
+      // If data hasn't arrived yet, wait a bit
+      setTimeout(() => {
+        if (autoFillData) {
+          setAutoFillPhase("preview");
+        } else {
+          setAutoFillPhase("form");
+        }
+      }, 1000);
+    }
+  };
+
+  // ── Auto Fill: Apply from Preview ──────────────────────────────────
+  const handleApplyAutoFill = () => {
+    setAutoFillApplied(true);
+    setAutoFillPhase("form");
+    // Show missing fields popup if there are missing fields
+    if (autoFillData?.missing?.length > 0) {
+      setShowMissing(true);
+    }
+    // Show conflicts if any
+    if (autoFillData?.conflicts?.length > 0) {
+      setShowConflicts(true);
+    }
+    const filled = autoFillData?.stats?.filled || 0;
+    const total = autoFillData?.stats?.total || 0;
+    showToast?.(`✨ AI Auto-filled ${filled}/${total} fields successfully!`);
+  };
+
+  // ── Auto Fill: Resolve Conflict ────────────────────────────────────
+  const handleResolveConflict = (fieldName, selectedValue) => {
+    setValues(prev => ({ ...prev, [fieldName]: selectedValue }));
+    // Remove resolved conflict from data
+    if (autoFillData) {
+      setAutoFillData(prev => ({
+        ...prev,
+        conflicts: prev.conflicts.filter(c => c.fieldName !== fieldName),
+      }));
+    }
+    // Close popup if no more conflicts
+    const remainingConflicts = autoFillData?.conflicts?.filter(c => c.fieldName !== fieldName) || [];
+    if (remainingConflicts.length === 0) {
+      setShowConflicts(false);
+    }
+  };
+
+  // ── Auto Fill: Missing Field Value Change ──────────────────────────
+  const handleMissingValueChange = (fieldName, value) => {
+    setValues(prev => ({ ...prev, [fieldName]: value }));
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -87,6 +189,28 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
     setSubmitting(true);
     try {
       await submitAssignedModule(assignment._id, values);
+
+      // Learn confirmed values back to Knowledge Base (non-blocking)
+      if (autoFillApplied) {
+        try {
+          const entries = fields
+            .filter(f => values[f.name] !== undefined && values[f.name] !== null && String(values[f.name]).trim() !== "")
+            .map(f => {
+              const af = autoFillData?.autoFilled?.find(a => a.fieldName === f.name);
+              return {
+                fieldName: f.name,
+                fieldLabel: f.label || f.name,
+                value: values[f.name],
+                standardKey: af?.standardKey || "",
+                fieldType: f.type || "text",
+              };
+            });
+          await learnAutoFill(entries, assignment.moduleId);
+        } catch (learnErr) {
+          console.error("Auto-fill learning error (non-blocking):", learnErr);
+        }
+      }
+
       showToast?.("🎉 Module submitted successfully!");
       onRefresh?.();
       onBack();
@@ -97,6 +221,55 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
     }
   };
 
+  // ── Auto Fill Dialog Phase ────────────────────────────────────────
+  if (autoFillPhase === "dialog") {
+    return (
+      <AutoFillDialog
+        moduleName={assignment.moduleName}
+        moduleIcon={assignment.moduleIcon}
+        fieldCount={fields.length}
+        onAutoFill={handleAutoFill}
+        onManual={() => setAutoFillPhase("form")}
+        onClose={onBack}
+      />
+    );
+  }
+
+  // ── Auto Fill Progress Phase ──────────────────────────────────────
+  if (autoFillPhase === "progress") {
+    return (
+      <div className="dashboard-view animate-fade-in" style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "60vh" }}>
+        <AutoFillProgress
+          isRunning={autoFillRunning || !autoFillData}
+          onComplete={handleProgressComplete}
+        />
+      </div>
+    );
+  }
+
+  // ── Auto Fill Preview Phase ───────────────────────────────────────
+  if (autoFillPhase === "preview" && autoFillData) {
+    return (
+      <div className="dashboard-view animate-fade-in">
+        <div className="form-header-bar">
+          <button className="btn icon-btn" onClick={onBack}><BackIcon /> Back to My Modules</button>
+          <h2>{assignment.moduleIcon} {assignment.moduleName}</h2>
+          <StatusBadge status={assignment.status} />
+        </div>
+        <AutoFillPreview
+          fields={fields}
+          values={values}
+          autoFilledData={autoFillData}
+          onValuesChange={setValues}
+          onConfirm={handleApplyAutoFill}
+          onBack={() => setAutoFillPhase("dialog")}
+          stats={autoFillData.stats}
+        />
+      </div>
+    );
+  }
+
+  // ── Normal Form Phase (with auto-fill highlights) ─────────────────
   return (
     <div className="dashboard-view animate-fade-in">
       <div className="form-header-bar">
@@ -117,6 +290,23 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
         </div>
       )}
 
+      {/* Auto Fill Success Banner */}
+      {autoFillApplied && autoFillData && (
+        <div className="autofill-success-banner">
+          <span className="autofill-success-icon">✨</span>
+          <span>
+            AI Auto-filled <strong>{autoFillData.stats?.filled || 0}</strong> of{" "}
+            <strong>{autoFillData.stats?.total || 0}</strong> fields
+            {autoFillData.stats?.highConfidence > 0 && (
+              <> • <span style={{ color: "#10b981" }}>{autoFillData.stats.highConfidence} high confidence</span></>
+            )}
+            {autoFillData.stats?.missing > 0 && (
+              <> • <span style={{ color: "#f59e0b" }}>{autoFillData.stats.missing} need your input</span></>
+            )}
+          </span>
+        </div>
+      )}
+
       <form className="glass-form module-form animate-slide-up" onSubmit={handleSubmit}
         style={{ marginTop: "16px" }}>
         <div className="module-form-header">
@@ -128,70 +318,86 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
         </div>
 
         <div className="input-grid">
-          {fields.map((field, i) => (
-            <div className="input-field" key={field.name + i}>
-              <label>
-                {field.label}
-                {field.required && <span style={{ color: "var(--error)" }}> *</span>}
-              </label>
+          {fields.map((field, i) => {
+            // Determine if this field was auto-filled
+            const af = autoFillApplied && autoFillData?.autoFilled?.find(a => a.fieldName === field.name);
+            const isMissing = autoFillApplied && autoFillData?.missing?.some(m => m.fieldName === field.name);
+            const fieldHighlight = af
+              ? (af.confidence >= 95 ? "autofill-highlight-auto" : "autofill-highlight-confirm")
+              : (isMissing ? "autofill-highlight-missing" : "");
 
-              {field.type === "textarea" ? (
-                <textarea
-                  value={values[field.name] || ""}
-                  onChange={e => handleChange(field.name, e.target.value)}
-                  rows={3} className="mm-textarea" disabled={isSubmitted}
-                />
-              ) : field.type === "select" ? (
-                <select
-                  value={values[field.name] || ""}
-                  onChange={e => handleChange(field.name, e.target.value)}
-                  disabled={isSubmitted}
-                >
-                  <option value="">Select option...</option>
-                  {(field.options || []).map(opt => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
-              ) : field.type === "checklist" ? (
-                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-                  {(field.options || []).map(opt => {
-                    const items = typeof values[field.name] === "string"
-                      ? values[field.name].split(",").filter(Boolean)
-                      : (values[field.name] || []);
-                    return (
-                      <label key={opt} style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                        <input
-                          type="checkbox"
-                          checked={items.includes(opt)}
-                          disabled={isSubmitted}
-                          onChange={e => {
-                            const arr = e.target.checked ? [...items, opt] : items.filter(v => v !== opt);
-                            handleChange(field.name, arr.join(","));
-                          }}
-                        />
-                        {opt}
-                      </label>
-                    );
-                  })}
-                </div>
-              ) : (
-                <input
-                  type={
-                    field.type === "number" ? "number"
-                    : field.type === "date" ? "date"
-                    : field.type === "month" ? "month"
-                    : field.type === "url" ? "url"
-                    : field.type === "email" ? "email"
-                    : "text"
-                  }
-                  value={values[field.name] || ""}
-                  onChange={e => handleChange(field.name, e.target.value)}
-                  placeholder={field.label}
-                  disabled={isSubmitted}
-                />
-              )}
-            </div>
-          ))}
+            return (
+              <div className={`input-field ${fieldHighlight}`} key={field.name + i}>
+                <label>
+                  <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    {field.label}
+                    {field.required && <span style={{ color: "var(--error)" }}> *</span>}
+                    {af && (
+                      <span className="autofill-confidence-badge" title={`AI confidence: ${af.confidence}% • Source: ${af.source}`}>
+                        {af.confidence}%
+                      </span>
+                    )}
+                  </span>
+                </label>
+
+                {field.type === "textarea" ? (
+                  <textarea
+                    value={values[field.name] || ""}
+                    onChange={e => handleChange(field.name, e.target.value)}
+                    rows={3} className="mm-textarea" disabled={isSubmitted}
+                  />
+                ) : field.type === "select" ? (
+                  <select
+                    value={values[field.name] || ""}
+                    onChange={e => handleChange(field.name, e.target.value)}
+                    disabled={isSubmitted}
+                  >
+                    <option value="">Select option...</option>
+                    {(field.options || []).map(opt => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                ) : field.type === "checklist" ? (
+                  <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                    {(field.options || []).map(opt => {
+                      const items = typeof values[field.name] === "string"
+                        ? values[field.name].split(",").filter(Boolean)
+                        : (values[field.name] || []);
+                      return (
+                        <label key={opt} style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                          <input
+                            type="checkbox"
+                            checked={items.includes(opt)}
+                            disabled={isSubmitted}
+                            onChange={e => {
+                              const arr = e.target.checked ? [...items, opt] : items.filter(v => v !== opt);
+                              handleChange(field.name, arr.join(","));
+                            }}
+                          />
+                          {opt}
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <input
+                    type={
+                      field.type === "number" ? "number"
+                      : field.type === "date" ? "date"
+                      : field.type === "month" ? "month"
+                      : field.type === "url" ? "url"
+                      : field.type === "email" ? "email"
+                      : "text"
+                    }
+                    value={values[field.name] || ""}
+                    onChange={e => handleChange(field.name, e.target.value)}
+                    placeholder={field.label}
+                    disabled={isSubmitted}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {!isSubmitted && (
@@ -221,6 +427,26 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
           </div>
         )}
       </form>
+
+      {/* Missing Fields Popup */}
+      {showMissing && autoFillData?.missing?.length > 0 && (
+        <MissingFieldsPopup
+          missingFields={autoFillData.missing}
+          values={values}
+          onValueChange={handleMissingValueChange}
+          onClose={() => setShowMissing(false)}
+          onDone={() => setShowMissing(false)}
+        />
+      )}
+
+      {/* Conflict Resolver */}
+      {showConflicts && autoFillData?.conflicts?.length > 0 && (
+        <ConflictResolver
+          conflicts={autoFillData.conflicts}
+          onResolve={handleResolveConflict}
+          onClose={() => setShowConflicts(false)}
+        />
+      )}
     </div>
   );
 }

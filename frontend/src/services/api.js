@@ -380,4 +380,11 @@ export const fetchKnowledgeStats = () =>
 export const purgeKnowledge = (knowledgeId) =>
   backendApi.delete(`/api/knowledge/purge/${knowledgeId}`).then((r) => r.data);
 
+// ── AI Smart Auto Fill Engine ─────────────────────────────────────────────
+export const analyzeAutoFill = (moduleId, fields) =>
+  backendApi.post("/api/autofill/analyze", { moduleId, fields }).then((r) => r.data);
+
+export const learnAutoFill = (entries, moduleId) =>
+  backendApi.post("/api/autofill/learn", { entries, moduleId }).then((r) => r.data);
+
 export default backendApi;
