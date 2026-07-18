@@ -23,6 +23,8 @@ const AuditLog       = require("../models/AuditLog");
 const ProcessingJob  = require("../models/ProcessingJob");
 const KnowledgeRecord = require("../models/KnowledgeRecord");
 const ModuleTemplate = require("../models/ModuleTemplate");
+const { User }       = require("../models/User");
+const AssignedModule = require("../models/AssignedModule");
 
 // ── GET /api/enterprise/stats ────────────────────────────────────────────
 router.get(
@@ -52,6 +54,9 @@ router.get(
         failedJobs,
         retryQueue,
         queueCompleted,
+        totalUsers,
+        completeUsers,
+        popularModules
       ] = await Promise.all([
         // AI Success Rate — count of auto_fill audits
         AuditLog.countDocuments({ ...baseQuery, action: "auto_fill" }),
@@ -96,6 +101,24 @@ router.get(
 
         // Completed jobs (for processing time)
         ProcessingJob.countDocuments({ ...baseQuery, status: "completed" }),
+
+        // Completeness: Total users vs Users with complete profiles
+        User.countDocuments({ ...baseQuery, role: { $in: ["faculty", "student"] } }),
+        User.countDocuments({
+          ...baseQuery,
+          role: { $in: ["faculty", "student"] },
+          department: { $exists: true, $ne: "" },
+          phone: { $exists: true, $ne: "" },
+          designation: { $exists: true, $ne: "" }
+        }),
+
+        // Most used modules
+        AssignedModule.aggregate([
+          { $match: { status: "submitted", ...(instituteId ? { instituteId } : {}) } },
+          { $group: { _id: "$moduleName", count: { $sum: 1 } } },
+          { $sort: { count: -1 } },
+          { $limit: 3 }
+        ])
       ]);
 
       // Calculate average auto fill percentage
@@ -120,6 +143,10 @@ router.get(
         failedJobs,
         retryQueue,
         completedJobs: queueCompleted,
+        usersTotal: totalUsers,
+        usersComplete: completeUsers,
+        profileCompletenessPct: totalUsers > 0 ? Math.round((completeUsers / totalUsers) * 100) : 0,
+        popularModules: popularModules.map(m => ({ name: m._id, count: m.count }))
       };
 
       cache.set(cacheKey, stats, 120); // Cache for 2 min

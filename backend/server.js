@@ -178,6 +178,30 @@ app.use("/api/queue", queueRoutes);
 const enterpriseStatsRoutes = require("./routes/enterpriseStats");
 app.use("/api/enterprise", enterpriseStatsRoutes);
 
+// AI Digital Employee — Suggestions (Final Phase)
+const suggestionsRoutes = require("./routes/suggestions");
+app.use("/api/suggestions", suggestionsRoutes);
+
+// Smart Recommendations (Final Phase)
+const recommendationsRoutes = require("./routes/recommendations");
+app.use("/api/recommendations", recommendationsRoutes);
+
+// AI Search Engine (Final Phase)
+const searchRoutes = require("./routes/search");
+app.use("/api/search", searchRoutes);
+
+// AI Report Generator (Final Phase)
+const reportRoutes = require("./routes/reportGenerator");
+app.use("/api/reports", reportRoutes);
+
+// Backup & Recovery (Final Phase)
+const backupRoutes = require("./routes/backup");
+app.use("/api/backup", backupRoutes);
+
+// Background Insights (Final Phase)
+const insightsRoutes = require("./routes/insights");
+app.use("/api/insights", insightsRoutes);
+
 
 // ── Global error handler ───────────────────────────────────────────────────
 app.use((err, req, res, next) => {
@@ -190,6 +214,7 @@ app.use((err, req, res, next) => {
 const { seedDefaultModules } = require("./models/Module");
 const { seedDefaultMappings } = require("./models/FieldMapping");
 const { startWorker: startQueueWorker } = require("./services/queueService");
+const { startBackgroundService } = require("./services/backgroundService");
 
 // Start listening FIRST so Render always sees a running server.
 // MongoDB connection happens after — routes that need the DB will fail
@@ -222,8 +247,9 @@ app.listen(PORT, () => {
       seedDefaultMappings(),
     ]);
     console.log("✅ Database ready and default data seeded.");
-    // Start background queue worker after DB is ready
+    // Start background workers after DB is ready
     startQueueWorker();
+    startBackgroundService();
   } catch (err) {
     console.error("❌ DB init error (server still running):", err.message);
   }

@@ -16,6 +16,7 @@ const ExcelJS  = require("exceljs");
 const AssignedModule = require("../models/AssignedModule");
 const { User } = require("../models/User");
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
+const { validateSubmission } = require("../services/validationService");
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -588,7 +589,21 @@ router.put("/:id/submit", authenticateToken, async (req, res) => {
     assignment.submittedAt = new Date();
     await assignment.save();
 
-    res.json({ success: true, message: "Module submitted successfully.", assignment });
+    // ── Intelligent Validation ────────────────────────────────────────────────
+    let warnings = [];
+    try {
+      const instituteId = req.user.instituteName || "";
+      warnings = await validateSubmission(
+        assignment.formData,
+        assignment.moduleFields || [],
+        instituteId,
+        req.user.userId
+      );
+    } catch (valErr) {
+      console.error("Validation error (non-blocking):", valErr);
+    }
+
+    res.json({ success: true, message: "Module submitted successfully.", assignment, warnings });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
