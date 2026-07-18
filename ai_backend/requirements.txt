@@ -16,3 +16,5 @@ tenacity==8.2.3
 python-multipart==0.0.9
 requests==2.31.0
 httpx==0.27.0
+psutil>=5.9.0
+async_lru>=2.0.4

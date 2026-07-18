@@ -66,11 +66,12 @@ def extract_text_from_image(image: Image.Image) -> str:
         logger.warning(f"OCR failed: {e}")
         return ""
 
-def parse_pdf(buffer: bytes, file_name: str) -> dict:
+def parse_pdf(file_stream, file_name: str) -> dict:
     text = ""
     pages = 0
     try:
-        doc = fitz.open(stream=buffer, filetype="pdf")
+        file_stream.seek(0)
+        doc = fitz.open(stream=file_stream.read(), filetype="pdf")
         pages = len(doc)
         for page in doc:
             extracted = page.get_text()
@@ -84,8 +85,8 @@ def parse_pdf(buffer: bytes, file_name: str) -> dict:
     if is_scanned:
         logger.info(f"PDF '{file_name}' appears to be scanned. Falling back to OCR.")
         try:
-            # Convert PDF pages to images
-            images = convert_from_bytes(buffer, dpi=200, fmt="jpeg")
+            file_stream.seek(0)
+            images = convert_from_bytes(file_stream.read(), dpi=200, fmt="jpeg")
             ocr_text = ""
             for img in images:
                 ocr_text += extract_text_from_image(img) + "\n"
@@ -93,7 +94,6 @@ def parse_pdf(buffer: bytes, file_name: str) -> dict:
         except Exception as e:
             logger.warning(f"Failed to perform OCR on PDF '{file_name}': {e}")
         
-        # Even with OCR, we prompt the AI to look at it visually if it's a form
         text += f'\n\nThis is a scanned PDF document named "{file_name}". The PDF contains {pages} page(s). Please analyze the attached PDF visually and identify ALL: headings, labels, input fields, text areas, checkboxes, radio buttons, dropdown selections, date fields, signature lines, tables, and any other editable or data-entry areas. Create form fields for every editable area you can detect.'
     
     return {
@@ -107,9 +107,10 @@ def parse_pdf(buffer: bytes, file_name: str) -> dict:
         }
     }
 
-def parse_docx(buffer: bytes, file_name: str) -> dict:
+def parse_docx(file_stream, file_name: str) -> dict:
     try:
-        doc = docx.Document(io.BytesIO(buffer))
+        file_stream.seek(0)
+        doc = docx.Document(file_stream)
         text = "\n".join([paragraph.text for paragraph in doc.paragraphs])
         return {
             "text": text,
@@ -126,14 +127,14 @@ def parse_docx(buffer: bytes, file_name: str) -> dict:
             "metadata": {"format": "docx", "paragraphs": 0, "fileName": file_name, "error": True}
         }
 
-def parse_spreadsheet(buffer: bytes, file_name: str, mime_type: str) -> dict:
+def parse_spreadsheet(file_stream, file_name: str, mime_type: str) -> dict:
     try:
         parts = []
         total_rows = 0
+        file_stream.seek(0)
         
         if "csv" in mime_type.lower() or file_name.lower().endswith(".csv"):
-            df = pd.read_csv(io.BytesIO(buffer))
-            # Drop completely empty rows and columns
+            df = pd.read_csv(file_stream)
             df.dropna(how="all", inplace=True)
             df.dropna(axis=1, how="all", inplace=True)
             
@@ -142,9 +143,7 @@ def parse_spreadsheet(buffer: bytes, file_name: str, mime_type: str) -> dict:
                 parts.append(f"Columns: {' | '.join([str(c) for c in df.columns])}")
                 parts.append(f"Total rows: {len(df)}")
                 
-                # Sample up to 50 rows
                 sample_df = df.head(50)
-                # Convert rows to string separated by |
                 for _, row in sample_df.iterrows():
                     parts.append(" | ".join([str(c)[:160] for c in row]))
                     
@@ -155,7 +154,7 @@ def parse_spreadsheet(buffer: bytes, file_name: str, mime_type: str) -> dict:
                 "metadata": {"format": "spreadsheet", "sheets": 1, "totalRows": total_rows, "fileName": file_name}
             }
         else:
-            xls = pd.ExcelFile(io.BytesIO(buffer))
+            xls = pd.ExcelFile(file_stream)
             for sheet_name in xls.sheet_names:
                 df = pd.read_excel(xls, sheet_name=sheet_name)
                 df.dropna(how="all", inplace=True)
@@ -186,10 +185,11 @@ def parse_spreadsheet(buffer: bytes, file_name: str, mime_type: str) -> dict:
             "metadata": {"format": "spreadsheet", "error": str(e), "fileName": file_name}
         }
 
-def parse_image(buffer: bytes, file_name: str, mime_type: str) -> dict:
+def parse_image(file_stream, file_name: str, mime_type: str) -> dict:
     ocr_text = ""
     try:
-        image = Image.open(io.BytesIO(buffer))
+        file_stream.seek(0)
+        image = Image.open(file_stream)
         ocr_text = extract_text_from_image(image)
     except Exception as e:
         logger.warning(f"Failed to perform OCR on image '{file_name}': {e}")
@@ -206,8 +206,9 @@ def parse_image(buffer: bytes, file_name: str, mime_type: str) -> dict:
         }
     }
 
-def parse_text(buffer: bytes, file_name: str) -> dict:
-    text = buffer.decode("utf-8", errors="ignore")
+def parse_text(file_stream, file_name: str) -> dict:
+    file_stream.seek(0)
+    text = file_stream.read().decode("utf-8", errors="ignore")
     return {
         "text": text,
         "metadata": {
@@ -216,19 +217,20 @@ def parse_text(buffer: bytes, file_name: str) -> dict:
         }
     }
 
-async def parse_document(buffer: bytes, file_name: str, mime_type: str) -> dict:
+async def parse_document(file_stream, file_name: str, mime_type: str) -> dict:
+    import asyncio
     format_type = detect_format(mime_type, file_name)
     
     if format_type == "pdf":
-        result = parse_pdf(buffer, file_name)
+        result = await asyncio.to_thread(parse_pdf, file_stream, file_name)
     elif format_type == "docx":
-        result = parse_docx(buffer, file_name)
+        result = await asyncio.to_thread(parse_docx, file_stream, file_name)
     elif format_type == "spreadsheet":
-        result = parse_spreadsheet(buffer, file_name, mime_type)
+        result = await asyncio.to_thread(parse_spreadsheet, file_stream, file_name, mime_type)
     elif format_type == "image":
-        result = parse_image(buffer, file_name, mime_type)
+        result = await asyncio.to_thread(parse_image, file_stream, file_name, mime_type)
     else:
-        result = parse_text(buffer, file_name)
+        result = await asyncio.to_thread(parse_text, file_stream, file_name)
         
     if len(result["text"]) > MAX_TEXT_LENGTH:
         result["text"] = result["text"][:MAX_TEXT_LENGTH] + "\n\n...[TEXT TRUNCATED DUE TO LENGTH]..."

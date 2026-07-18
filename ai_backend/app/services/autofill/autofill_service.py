@@ -1,19 +1,11 @@
 from app.database.mongodb import get_db
 from rapidfuzz import fuzz, process
+from async_lru import alru_cache
 import time
 import re
 
-FUZZY_CACHE_TTL = 300  # 5 minutes
-_fuzzy_cache = None
-_fuzzy_cache_time = 0
-
+@alru_cache(maxsize=1, ttl=300)
 async def get_fuzzy_mappings():
-    global _fuzzy_cache, _fuzzy_cache_time
-    now = time.time()
-    
-    if _fuzzy_cache and (now - _fuzzy_cache_time) < FUZZY_CACHE_TTL:
-        return _fuzzy_cache
-
     db = get_db()
     cursor = db.fieldmappings.find({})
     mappings = await cursor.to_list(length=None)
@@ -31,13 +23,11 @@ async def get_fuzzy_mappings():
         for orig in m.get("originalNames", []):
             reverse_lookup[orig.lower().strip()] = std_key
 
-    _fuzzy_cache = {
+    return {
         "reverse_lookup": reverse_lookup,
         "standard_to_display": standard_to_display,
         "mappings": mappings
     }
-    _fuzzy_cache_time = now
-    return _fuzzy_cache
 
 async def compute_field_similarity(field_label: str, field_name: str) -> dict:
     cache = await get_fuzzy_mappings()
