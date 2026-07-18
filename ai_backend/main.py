@@ -14,6 +14,7 @@ from app.db.connection import connect_to_mongo, close_mongo_connection
 from app.api.middleware.request_id import RequestIDMiddleware
 from app.api.middleware.logging_middleware import LoggingMiddleware
 from app.api.routes.v1 import health, document
+from app.api.routes.v1.ocr import router as ocr_router
 
 # Setup structured logging
 setup_logging(log_level=settings.LOG_LEVEL, enable_json_logs=True)
@@ -53,6 +54,7 @@ app.add_exception_handler(AIException, ai_exception_handler)
 # Note: Base health endpoints do not require API Key
 app.include_router(health.router, prefix=settings.API_V1_STR, tags=["health"])
 app.include_router(document.router, prefix=f"{settings.API_V1_STR}/document", tags=["document"])
+app.include_router(ocr_router, prefix=f"{settings.API_V1_STR}/document", tags=["ocr"])
 
 # NOTE: AI Logic routes (autofill, copilot) will be added here in future tasks
 
