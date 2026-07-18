@@ -12,6 +12,8 @@ const router  = express.Router();
 const { authenticateToken } = require("../middleware/auth");
 const { analyzeFields, learnValues } = require("../services/knowledge/autoFillService");
 const { User } = require("../models/User");
+const { logAuditAsync } = require("../services/auditService");
+const { notifyAutoFillComplete, notifyMissingData, notifyKnowledgeUpdated } = require("../services/notificationService");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/autofill/analyze
@@ -57,6 +59,24 @@ router.post("/analyze", authenticateToken, async (req, res) => {
       department,
       fields,
     });
+
+    // Audit log (fire-and-forget)
+    const fillPct = result.stats.total > 0
+      ? Math.round((result.stats.filled / result.stats.total) * 100)
+      : 0;
+    logAuditAsync("auto_fill", userId, instituteId,
+      `Auto-filled ${result.stats.filled}/${result.stats.total} fields for module ${moduleId}`,
+      { moduleId, fillPercentage: fillPct, ...result.stats },
+      { username: req.user.username || req.user.name, role: req.user.role, durationMs: 0 }
+    );
+
+    // Notifications (fire-and-forget)
+    if (result.stats.filled > 0) {
+      notifyAutoFillComplete(userId, instituteId, moduleId, result.stats.filled, result.stats.total);
+    }
+    if (result.stats.missing > 0) {
+      notifyMissingData(userId, instituteId, moduleId, result.stats.missing);
+    }
 
     return res.json({
       success: true,
@@ -117,6 +137,18 @@ router.post("/learn", authenticateToken, async (req, res) => {
       username,
       entries,
     });
+
+    // Audit log (fire-and-forget)
+    logAuditAsync("knowledge_update", userId, instituteId,
+      `Learned ${result.learned} values from auto-fill (${result.skipped} skipped)`,
+      { moduleId: moduleId || "auto_fill", learned: result.learned, skipped: result.skipped },
+      { username: req.user.username || req.user.name, role: req.user.role }
+    );
+
+    // Notification (fire-and-forget)
+    if (result.learned > 0) {
+      notifyKnowledgeUpdated(userId, instituteId, result.learned);
+    }
 
     return res.json({
       success: true,

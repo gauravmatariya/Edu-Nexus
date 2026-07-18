@@ -387,4 +387,24 @@ export const analyzeAutoFill = (moduleId, fields) =>
 export const learnAutoFill = (entries, moduleId) =>
   backendApi.post("/api/autofill/learn", { entries, moduleId }).then((r) => r.data);
 
+// ── Enterprise AI Analytics (Phase 5) ─────────────────────────────────────
+export const fetchEnterpriseStats = () =>
+  backendApi.get("/api/enterprise/stats").then((r) => r.data);
+
+// ── Processing Queue (Phase 5) ───────────────────────────────────────────
+export const fetchQueue = (status) =>
+  backendApi.get("/api/queue", { params: status ? { status } : {} }).then((r) => r.data);
+
+export const fetchQueueStats = () =>
+  backendApi.get("/api/queue/stats").then((r) => r.data);
+
+export const fetchQueueJob = (id) =>
+  backendApi.get(`/api/queue/${id}`).then((r) => r.data);
+
+export const retryQueueJob = (id) =>
+  backendApi.post(`/api/queue/${id}/retry`).then((r) => r.data);
+
+export const cancelQueueJob = (id) =>
+  backendApi.delete(`/api/queue/${id}`).then((r) => r.data);
+
 export default backendApi;

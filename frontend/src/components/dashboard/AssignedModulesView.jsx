@@ -54,7 +54,21 @@ function StatusBadge({ status }) {
 // ═══════════════════════════════════════════════════════════════════════════
 function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
   const fields    = assignment.moduleFields || [];
+  const recoveryKey = `autofill_recovery_${assignment._id}`;
+
+  // ── Session Recovery: Load saved progress ───────────────────────────
   const [values,  setValues]   = useState(() => {
+    // Try to recover saved progress
+    try {
+      const saved = localStorage.getItem(recoveryKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.values && Object.keys(parsed.values).length > 0) {
+          return parsed.values;
+        }
+      }
+    } catch (e) { /* ignore corrupted data */ }
+
     const init = {};
     fields.forEach(f => {
       init[f.name] = assignment.formData?.[f.name] ??
@@ -67,14 +81,55 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
   const isSubmitted = assignment.status === "submitted";
 
   // ── Auto Fill State ──────────────────────────────────────────────────
-  const [autoFillPhase, setAutoFillPhase] = useState(
-    isSubmitted || assignment.status === "in_progress" ? "form" : "dialog"
-  ); // "dialog" | "progress" | "preview" | "form"
-  const [autoFillData, setAutoFillData]   = useState(null);
+  const [autoFillPhase, setAutoFillPhase] = useState(() => {
+    if (isSubmitted || assignment.status === "in_progress") return "form";
+    // Check for recovered auto-fill state
+    try {
+      const saved = localStorage.getItem(recoveryKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.autoFillApplied) return "form";
+      }
+    } catch (e) { /* ignore */ }
+    return "dialog";
+  }); // "dialog" | "progress" | "preview" | "form"
+  const [autoFillData, setAutoFillData]   = useState(() => {
+    try {
+      const saved = localStorage.getItem(recoveryKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return parsed.autoFillData || null;
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  });
   const [autoFillRunning, setAutoFillRunning] = useState(false);
   const [showMissing, setShowMissing]     = useState(false);
   const [showConflicts, setShowConflicts] = useState(false);
-  const [autoFillApplied, setAutoFillApplied] = useState(false);
+  const [autoFillApplied, setAutoFillApplied] = useState(() => {
+    try {
+      const saved = localStorage.getItem(recoveryKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return !!parsed.autoFillApplied;
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  });
+
+  // ── Session Recovery: Save progress on changes ──────────────────────
+  useEffect(() => {
+    if (isSubmitted) return; // Don't save recovery for submitted forms
+    try {
+      const recoveryData = {
+        values,
+        autoFillApplied,
+        autoFillData: autoFillApplied ? autoFillData : null,
+        savedAt: Date.now(),
+      };
+      localStorage.setItem(recoveryKey, JSON.stringify(recoveryData));
+    } catch (e) { /* quota exceeded — ignore */ }
+  }, [values, autoFillApplied, autoFillData, recoveryKey, isSubmitted]);
 
   const handleChange = (name, val) => setValues(prev => ({ ...prev, [name]: val }));
 
@@ -212,6 +267,8 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
       }
 
       showToast?.("🎉 Module submitted successfully!");
+      // Clear session recovery data on successful submit
+      try { localStorage.removeItem(recoveryKey); } catch (e) { /* ignore */ }
       onRefresh?.();
       onBack();
     } catch (e) {

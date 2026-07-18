@@ -170,6 +170,14 @@ app.use("/api/knowledge", knowledgeRoutes);
 const autoFillRoutes = require("./routes/autoFill");
 app.use("/api/autofill", autoFillRoutes);
 
+// Processing Queue (Phase 5)
+const queueRoutes = require("./routes/queue");
+app.use("/api/queue", queueRoutes);
+
+// Enterprise AI Analytics (Phase 5)
+const enterpriseStatsRoutes = require("./routes/enterpriseStats");
+app.use("/api/enterprise", enterpriseStatsRoutes);
+
 
 // ── Global error handler ───────────────────────────────────────────────────
 app.use((err, req, res, next) => {
@@ -181,6 +189,7 @@ app.use((err, req, res, next) => {
 
 const { seedDefaultModules } = require("./models/Module");
 const { seedDefaultMappings } = require("./models/FieldMapping");
+const { startWorker: startQueueWorker } = require("./services/queueService");
 
 // Start listening FIRST so Render always sees a running server.
 // MongoDB connection happens after — routes that need the DB will fail
@@ -213,7 +222,10 @@ app.listen(PORT, () => {
       seedDefaultMappings(),
     ]);
     console.log("✅ Database ready and default data seeded.");
+    // Start background queue worker after DB is ready
+    startQueueWorker();
   } catch (err) {
     console.error("❌ DB init error (server still running):", err.message);
   }
 })();
+

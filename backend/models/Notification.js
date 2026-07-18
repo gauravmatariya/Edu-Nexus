@@ -4,7 +4,7 @@ const notificationSchema = new mongoose.Schema(
   {
     userId:        { type: String, required: true, index: true },
     instituteName: { type: String, default: "" },          // institute isolation
-    type:          { type: String, enum: ["module_assigned", "announcement"], default: "announcement" },
+    type:          { type: String, enum: ["module_assigned", "announcement", "auto_fill_complete", "missing_data", "export_ready", "template_updated", "knowledge_updated", "module_generated"], default: "announcement" },
     title:         { type: String, default: "" },
     message:       { type: String, required: true },
     moduleId:      { type: String, default: "" },          // moduleId (for single module_assigned)

@@ -55,6 +55,9 @@ const UserManagement = React.lazy(() => import("./components/admin/UserManagemen
 // Assigned Modules (Lazy loaded)
 const AssignedModulesView = React.lazy(() => import("./components/dashboard/AssignedModulesView"));
 
+// Queue Dashboard (Lazy loaded)
+const QueueDashboard = React.lazy(() => import("./components/dashboard/QueueDashboard"));
+
 function getDefaultView(role) {
   if (role === "super_admin" || role === "admin" || role === "university_admin" || role === "institute_admin") return "adminDashboard";
   if (role === "faculty") return "facultyDashboard";
@@ -63,10 +66,10 @@ function getDefaultView(role) {
 }
 
 const ALLOWED_VIEWS = {
-  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
-  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
-  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
-  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
+  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard"],
+  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard"],
+  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard"],
+  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard"],
   faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules"],
   student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules"],
 };
@@ -345,6 +348,18 @@ function App() {
                     initialAssignmentId={selectedAssignmentId}
                     initialBatchId={selectedBatchId}
                   />
+                </motion.div>
+              )}
+
+              {/* ── Queue Dashboard ── */}
+              {currentView === "queueDashboard" && (
+                <motion.div key="queueDashboard" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
+                  <div className="dashboard-view animate-fade-in" style={{ padding: "0" }}>
+                    <div className="form-header-bar" style={{ padding: "20px 32px" }}>
+                      <button type="button" className="btn icon-btn" onClick={() => safeSetCurrentView("adminDashboard")}>← Dashboard</button>
+                    </div>
+                    <QueueDashboard showToast={showToast} />
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
