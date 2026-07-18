@@ -14,7 +14,7 @@ const { authenticateToken } = require("../middleware/auth");
 const { logAuditAsync } = require("../services/auditService");
 const { notifyAutoFillComplete, notifyMissingData } = require("../services/notificationService");
 
-const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/autofill";
+const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1/autofill";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/autofill/analyze
@@ -43,16 +43,54 @@ router.post("/analyze", authenticateToken, async (req, res) => {
 
     // Call Python Backend
     const response = await axios.post(`${PYTHON_AI_URL}/analyze`, {
-      userId,
-      instituteId,
-      moduleId,
-      fields
+      user_id: userId,
+      institute_id: instituteId,
+      module_id: moduleId,
+      fields: fields
     }, {
       headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },
       timeout: 20000 // 20s timeout for auto-fill rapid requests
     });
 
     const result = response.data;
+    
+    // Flatten deep hierarchy from Python to match frontend expectations
+    const autoFilled = [];
+    const missing = [];
+    const conflicts = [];
+    
+    if (result.module && result.module.forms) {
+      for (const form of result.module.forms) {
+        for (const section of (form.sections || [])) {
+          for (const field of (section.fields || [])) {
+            if (field.suggested_value !== null && field.suggested_value !== undefined) {
+              autoFilled.push({
+                fieldName: field.name,
+                suggestedValue: field.suggested_value,
+                confidence: field.confidence,
+                source: field.data_source,
+                sourceModule: "Knowledge Base"
+              });
+            } else {
+              missing.push({ fieldName: field.name });
+            }
+            if (field.conflict) {
+              conflicts.push({
+                fieldName: field.name,
+                conflict: field.conflict
+              });
+            }
+          }
+        }
+      }
+    }
+    
+    const adaptedResult = {
+      autoFilled,
+      missing,
+      conflicts,
+      stats: result.stats || { total: 0, filled: 0, missing: 0 }
+    };
 
     // Audit log (fire-and-forget)
     const stats = result.stats || { total: 0, filled: 0, missing: 0 };
@@ -73,7 +111,7 @@ router.post("/analyze", authenticateToken, async (req, res) => {
       notifyMissingData(userId, instituteId, moduleId, stats.missing);
     }
 
-    return res.json(result);
+    return res.json(adaptedResult);
   } catch (err) {
     if (err.code === "ECONNABORTED") {
       console.error("[AutoFill Route] AI Engine timed out during auto-fill.");
