@@ -182,13 +182,7 @@ app.use("/api/queue", queueRoutes);
 const enterpriseStatsRoutes = require("./routes/enterpriseStats");
 app.use("/api/enterprise", enterpriseStatsRoutes);
 
-// AI Digital Employee — Suggestions (Final Phase)
-const suggestionsRoutes = require("./routes/suggestions");
-app.use("/api/suggestions", suggestionsRoutes);
-
-// Smart Recommendations (Final Phase)
-const recommendationsRoutes = require("./routes/recommendations");
-app.use("/api/recommendations", recommendationsRoutes);
+// (Legacy AI routes removed)
 
 // AI Search Engine (Final Phase)
 const searchRoutes = require("./routes/search");
