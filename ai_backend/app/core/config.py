@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     )
     MONGO_DB_NAME: str = "edunexus_ai"
     
+    @property
+    def effective_mongo_uri(self) -> str:
+        return self.MONGO_URI
+    
     # OpenRouter
     OPENROUTER_API_KEY: str = ""
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
