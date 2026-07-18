@@ -1,9 +1,12 @@
-import React, { useRef, useState } from "react";
-import { createModule, analyzeDocumentAI } from "../../services/api";
+import React, { useRef, useState, useEffect, useCallback } from "react";
+import { createModule, analyzeDocumentAI, checkAIStatus, testAIConnection, fetchKnowledgeStats, fetchModules } from "../../services/api";
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   ICONS
+═══════════════════════════════════════════════════════════════════════════ */
 function UploadCloudIcon() {
   return (
-    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M16 16l-4-4-4 4" /><line x1="12" y1="12" x2="12" y2="21" />
       <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
       <polyline points="16 16 12 12 8 16" />
@@ -19,9 +22,9 @@ function CloseIcon() {
   );
 }
 
-function CheckCircleIcon() {
+function CheckCircleIcon({ size = 56, color = "#10b981" }) {
   return (
-    <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
     </svg>
   );
@@ -35,7 +38,26 @@ function TrashSmIcon() {
   );
 }
 
-const STEPS = ["upload", "analyzing", "review", "generating", "done"];
+function SparkleIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3l1.912 5.813a2 2 0 001.275 1.275L21 12l-5.813 1.912a2 2 0 00-1.275 1.275L12 21l-1.912-5.813a2 2 0 00-1.275-1.275L3 12l5.813-1.912a2 2 0 001.275-1.275L12 3z" />
+    </svg>
+  );
+}
+
+function AlertTriangleIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+      <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
+    </svg>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CONSTANTS
+═══════════════════════════════════════════════════════════════════════════ */
 const ACCEPTED_EXTENSIONS = [
   ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ods", ".txt", ".rtf", ".tsv",
   ".ppt", ".pptx", ".odt", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff",
@@ -46,19 +68,27 @@ const FIELD_TYPES = [
   "date", "time", "signature", "file", "table", "section", "richtext", "month", "year", "url", "checklist",
 ];
 
-const ANALYSIS_PHASES = [
-  "Uploading Document",
-  "Reading Document",
-  "Extracting Structure",
-  "Analyzing with AI",
-  "Generating Module",
-  "Creating Forms",
+const PROCESSING_STEPS = [
+  { label: "Uploading document", icon: "📤", duration: 800 },
+  { label: "Reading document", icon: "📖", duration: 600 },
+  { label: "Understanding structure", icon: "🏗️", duration: 700 },
+  { label: "Detecting editable fields", icon: "🔍", duration: 600 },
+  { label: "Analyzing layout", icon: "📐", duration: 500 },
+  { label: "Searching Knowledge Base", icon: "🧠", duration: 700 },
+  { label: "Comparing previous records", icon: "📊", duration: 600 },
+  { label: "Matching existing data", icon: "🔗", duration: 500 },
+  { label: "Generating module", icon: "⚙️", duration: 800 },
+  { label: "Generating forms", icon: "📋", duration: 700 },
+  { label: "Auto filling fields", icon: "✨", duration: 600 },
+  { label: "Validating results", icon: "✅", duration: 400 },
+  { label: "Saving knowledge", icon: "💾", duration: 400 },
+  { label: "Preparing preview", icon: "👁️", duration: 300 },
 ];
 
-const GENERATION_PHASES = [
-  "Saving Module",
-  "Synchronizing Data Manager",
-  "Completed",
+const GENERATION_STEPS = [
+  { label: "Saving module", icon: "💾", duration: 600 },
+  { label: "Synchronizing Data Manager", icon: "🔄", duration: 800 },
+  { label: "Finalizing", icon: "🎉", duration: 400 },
 ];
 
 const BUNDLE_GRADIENTS = [
@@ -69,6 +99,9 @@ const BUNDLE_GRADIENTS = [
   { grad: "linear-gradient(135deg,#14b8a6,#22d3ee)", color: "#14b8a6" },
 ];
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════════════════════════════════════════ */
 function cleanFileModuleName(fileName) {
   return fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() || "Uploaded Document";
 }
@@ -89,6 +122,15 @@ function normalizeField(field, index) {
   };
 }
 
+function formatTimeRemaining(seconds) {
+  if (seconds <= 0) return "Almost done...";
+  if (seconds < 60) return `~${Math.ceil(seconds)}s remaining`;
+  return `~${Math.ceil(seconds / 60)}m remaining`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MAIN COMPONENT
+═══════════════════════════════════════════════════════════════════════════ */
 export default function AIManager({
   onClose,
   createBundle,
@@ -96,62 +138,165 @@ export default function AIManager({
   onModulesCreated,
   showToast,
 }) {
-  const [step, setStep] = useState("upload");
+  // ── View states: "idle" | "processing" | "review" | "generating" | "done" | "error"
+  const [view, setView] = useState("idle");
   const [isDragging, setIsDragging] = useState(false);
   const [fileName, setFileName] = useState("");
-  const [progress, setProgress] = useState(0);
-  const [currentPhase, setCurrentPhase] = useState("");
-  const [analysisResult, setAnalysisResult] = useState(null);
   const [bundleName, setBundleName] = useState("");
-  const [error, setError] = useState("");
+  const [analysisResult, setAnalysisResult] = useState(null);
+  const [error, setError] = useState(null); // { type, message, details }
+  const [processingMode, setProcessingMode] = useState("auto"); // "auto" | "manual"
+
+  // ── AI Status
+  const [aiStatus, setAiStatus] = useState(null); // { configured, model, ... }
+  const [aiStatusLoading, setAiStatusLoading] = useState(true);
+  const [testingConnection, setTestingConnection] = useState(false);
+
+  // ── Knowledge Status
+  const [knowledgeStats, setKnowledgeStats] = useState(null);
+
+  // ── Recent Activity
+  const [recentModules, setRecentModules] = useState([]);
+
+  // ── Processing Animation
+  const [currentStepIdx, setCurrentStepIdx] = useState(0);
+  const [overallProgress, setOverallProgress] = useState(0);
+  const [estimatedRemaining, setEstimatedRemaining] = useState(0);
+  const [completedSteps, setCompletedSteps] = useState([]);
+
   const fileInputRef = useRef(null);
-  const progressRef = useRef(null);
+  const processingTimerRef = useRef(null);
+  const processingStartRef = useRef(null);
 
-  const stopProgress = () => {
-    if (progressRef.current) {
-      clearInterval(progressRef.current);
-      progressRef.current = null;
+  // ── Pre-flight: Check AI status on mount
+  useEffect(() => {
+    let cancelled = false;
+    async function checkStatus() {
+      setAiStatusLoading(true);
+      try {
+        const status = await checkAIStatus();
+        if (!cancelled) setAiStatus(status);
+      } catch {
+        if (!cancelled) setAiStatus({ configured: false, model: null });
+      }
+      if (!cancelled) setAiStatusLoading(false);
     }
-  };
+    checkStatus();
 
-  const startProgress = (phases, maxProgress) => {
-    stopProgress();
-    let phaseIndex = 0;
-    let value = 0;
-    setCurrentPhase(phases[0]);
-    setProgress(0);
-    progressRef.current = setInterval(() => {
-      value = Math.min(maxProgress, value + 4 + Math.random() * 5);
-      phaseIndex = Math.min(phases.length - 1, Math.floor((value / maxProgress) * phases.length));
-      setProgress(value);
-      setCurrentPhase(phases[phaseIndex]);
-    }, 450);
-  };
+    // Load knowledge stats
+    fetchKnowledgeStats()
+      .then((stats) => { if (!cancelled) setKnowledgeStats(stats); })
+      .catch(() => {});
 
+    // Load recent modules
+    fetchModules()
+      .then((data) => {
+        if (!cancelled) {
+          const mods = Array.isArray(data) ? data : (data.modules || []);
+          setRecentModules(mods.slice(-5).reverse());
+        }
+      })
+      .catch(() => {});
+
+    return () => { cancelled = true; };
+  }, []);
+
+  // ── Processing animation driver
+  const startProcessingAnimation = useCallback((steps) => {
+    const totalDuration = steps.reduce((s, st) => s + st.duration, 0);
+    processingStartRef.current = Date.now();
+    setCompletedSteps([]);
+    setCurrentStepIdx(0);
+    setOverallProgress(0);
+
+    let stepIdx = 0;
+    let elapsed = 0;
+
+    const tick = () => {
+      const now = Date.now();
+      const realElapsed = now - processingStartRef.current;
+      const fakeElapsed = realElapsed * 0.7; // animation runs at 70% speed so real API catches up
+
+      elapsed = fakeElapsed;
+      let cumulativeDuration = 0;
+      let newStepIdx = 0;
+      for (let i = 0; i < steps.length; i++) {
+        cumulativeDuration += steps[i].duration;
+        if (elapsed < cumulativeDuration) { newStepIdx = i; break; }
+        if (i === steps.length - 1) newStepIdx = steps.length - 1;
+      }
+
+      if (newStepIdx > stepIdx) {
+        const completed = [];
+        for (let i = 0; i <= newStepIdx - 1; i++) completed.push(i);
+        setCompletedSteps(completed);
+        stepIdx = newStepIdx;
+      }
+
+      setCurrentStepIdx(newStepIdx);
+      const progress = Math.min(92, (elapsed / totalDuration) * 92);
+      setOverallProgress(progress);
+
+      const remaining = Math.max(0, (totalDuration - elapsed) / 1000);
+      setEstimatedRemaining(remaining);
+
+      if (progress < 92) {
+        processingTimerRef.current = requestAnimationFrame(tick);
+      }
+    };
+
+    processingTimerRef.current = requestAnimationFrame(tick);
+  }, []);
+
+  const stopProcessingAnimation = useCallback(() => {
+    if (processingTimerRef.current) {
+      cancelAnimationFrame(processingTimerRef.current);
+      processingTimerRef.current = null;
+    }
+  }, []);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => stopProcessingAnimation();
+  }, [stopProcessingAnimation]);
+
+  // ── Handle file processing
   const processFile = async (file) => {
     if (!file) return;
 
     const ext = `.${file.name.split(".").pop().toLowerCase()}`;
     if (!ACCEPTED_EXTENSIONS.includes(ext)) {
-      setError(`Unsupported file type: ${ext}. Accepted: ${ACCEPTED_EXTENSIONS.join(", ")}`);
+      setError({ type: "file", message: `Unsupported file type: ${ext}`, details: `Accepted formats: ${ACCEPTED_EXTENSIONS.join(", ")}` });
+      setView("error");
       return;
     }
     if (file.size > 50 * 1024 * 1024) {
-      setError("File too large. Maximum size is 50MB.");
+      setError({ type: "file", message: "File too large", details: "Maximum file size is 50MB. Try splitting the document." });
+      setView("error");
+      return;
+    }
+
+    // Check AI readiness
+    if (!aiStatus?.configured) {
+      setError({
+        type: "config",
+        message: "AI service is not configured",
+        details: "Administrator action required.\n\nMissing: OPENROUTER_API_KEY",
+      });
+      setView("error");
       return;
     }
 
     const cleanName = cleanFileModuleName(file.name);
-    setError("");
     setFileName(file.name);
-    setStep("analyzing");
-    setAnalysisResult(null);
     setBundleName(cleanName);
-    startProgress(ANALYSIS_PHASES, 88);
+    setAnalysisResult(null);
+    setView("processing");
+    startProcessingAnimation(PROCESSING_STEPS);
 
     try {
       const aiResult = await analyzeDocumentAI(file);
-      stopProgress();
+      stopProcessingAnimation();
 
       if (!aiResult.success || !Array.isArray(aiResult.modules) || aiResult.modules.length === 0) {
         throw new Error("AI did not return any modules for this document.");
@@ -171,30 +316,42 @@ export default function AIManager({
         throw new Error("AI could not detect editable fields in this document.");
       }
 
-      setCurrentPhase("Creating Forms");
-      setProgress(100);
+      // Complete all processing steps
+      setCompletedSteps(PROCESSING_STEPS.map((_, i) => i));
+      setCurrentStepIdx(PROCESSING_STEPS.length - 1);
+      setOverallProgress(100);
+      setEstimatedRemaining(0);
+
       setAnalysisResult({
         bundleName: cleanName,
         modules,
         templateId: aiResult.templateId,
       });
-      setBundleName(cleanName);
-      setTimeout(() => setStep("review"), 350);
+
+      setTimeout(() => setView("review"), 600);
     } catch (err) {
-      stopProgress();
+      stopProcessingAnimation();
       const message = err.response?.data?.error || err.message || "Failed to analyze the document.";
-      setError(message);
-      setStep("upload");
-      setProgress(0);
-      setCurrentPhase("");
+
+      let type = "unknown";
+      if (message.includes("OPENROUTER_API_KEY") || message.includes("not configured")) type = "config";
+      else if (message.includes("authentication") || message.includes("API key")) type = "auth";
+      else if (message.includes("timeout") || message.includes("timed out")) type = "timeout";
+      else if (message.includes("rate limit") || message.includes("Rate limit")) type = "rate_limit";
+      else if (message.includes("network") || message.includes("ECONNREFUSED")) type = "network";
+
+      setError({ type, message, details: null });
+      setView("error");
     }
   };
 
+  // ── Drag & Drop handlers
   const handleDrop = (e) => { e.preventDefault(); setIsDragging(false); processFile(e.dataTransfer.files[0]); };
   const handleDragOver = (e) => { e.preventDefault(); setIsDragging(true); };
   const handleDragLeave = () => setIsDragging(false);
   const handleFileSelect = (e) => processFile(e.target.files[0]);
 
+  // ── Review helpers
   const updateModuleAt = (idx, updater) => {
     setAnalysisResult((prev) => {
       const modules = [...prev.modules];
@@ -203,9 +360,7 @@ export default function AIManager({
     });
   };
 
-  const toggleModule = (idx) => {
-    updateModuleAt(idx, (mod) => ({ ...mod, _include: !mod._include }));
-  };
+  const toggleModule = (idx) => updateModuleAt(idx, (mod) => ({ ...mod, _include: !mod._include }));
 
   const updateField = (modIdx, fieldIdx, patch) => {
     updateModuleAt(modIdx, (mod) => {
@@ -234,6 +389,7 @@ export default function AIManager({
     }));
   };
 
+  // ── Generate module
   const handleGenerate = async () => {
     const includedModules = analysisResult.modules.filter((mod) => mod._include && mod.fields.length > 0);
     if (includedModules.length === 0) {
@@ -241,8 +397,8 @@ export default function AIManager({
       return;
     }
 
-    setStep("generating");
-    startProgress(GENERATION_PHASES, 92);
+    setView("generating");
+    startProcessingAnimation(GENERATION_STEPS);
 
     try {
       const gradPick = BUNDLE_GRADIENTS[Math.floor(Math.random() * BUNDLE_GRADIENTS.length)];
@@ -257,8 +413,6 @@ export default function AIManager({
 
       for (let i = 0; i < includedModules.length; i += 1) {
         const mod = includedModules[i];
-        setCurrentPhase(i === 0 ? "Saving Module" : "Synchronizing Data Manager");
-
         const moduleData = {
           moduleId: mod.moduleId,
           name: mod.name,
@@ -279,21 +433,52 @@ export default function AIManager({
 
         const createdModule = await createModule(moduleData);
         assignModuleToBundle(createdModule.moduleId || moduleData.moduleId, newBundleId);
-        setProgress(20 + ((i + 1) / includedModules.length) * 70);
       }
 
-      stopProgress();
-      setCurrentPhase("Completed");
-      setProgress(100);
+      stopProcessingAnimation();
+      setCompletedSteps(GENERATION_STEPS.map((_, i) => i));
+      setOverallProgress(100);
       window.dispatchEvent(new Event("records_changed"));
       onModulesCreated?.();
-      setTimeout(() => setStep("done"), 300);
+      setTimeout(() => setView("done"), 400);
     } catch (err) {
-      stopProgress();
+      stopProcessingAnimation();
       const message = err.response?.data?.error || err.message || "Failed to generate module.";
       showToast?.(`Failed to generate module: ${message}`, "error");
-      setStep("review");
+      setView("review");
     }
+  };
+
+  // ── Test Connection handler
+  const handleTestConnection = async () => {
+    setTestingConnection(true);
+    try {
+      const result = await testAIConnection();
+      if (result.success) {
+        showToast?.("AI connection successful!", "success");
+        setAiStatus((prev) => ({ ...prev, configured: true }));
+        setView("idle");
+        setError(null);
+      }
+    } catch (err) {
+      const msg = err.response?.data?.error || err.message || "Connection test failed.";
+      showToast?.(msg, "error");
+    }
+    setTestingConnection(false);
+  };
+
+  // ── Reset to idle
+  const resetToIdle = () => {
+    setView("idle");
+    setAnalysisResult(null);
+    setBundleName("");
+    setFileName("");
+    setError(null);
+    setOverallProgress(0);
+    setCurrentStepIdx(0);
+    setCompletedSteps([]);
+    setEstimatedRemaining(0);
+    stopProcessingAnimation();
   };
 
   const includedCount = analysisResult ? analysisResult.modules.filter((mod) => mod._include).length : 0;
@@ -301,90 +486,211 @@ export default function AIManager({
     ? analysisResult.modules.filter((mod) => mod._include).reduce((sum, mod) => sum + mod.fields.length, 0)
     : 0;
 
+  // ── Knowledge helpers
+  const kbReady = knowledgeStats && (knowledgeStats.totalRecords > 0 || knowledgeStats.totalProfiles > 0);
+  const kbRecordCount = knowledgeStats?.totalRecords || 0;
+  const kbProfileCount = knowledgeStats?.totalProfiles || 0;
+
+  /* ═══════════════════════════════════════════════════════════════════════
+     RENDER
+  ═══════════════════════════════════════════════════════════════════════ */
   return (
     <div className="aim-overlay" onClick={onClose}>
       <div className="aim-panel" onClick={(e) => e.stopPropagation()}>
+        {/* ── Header ── */}
         <div className="aim-header">
           <div className="aim-header-left">
-            <span className="aim-header-icon">AI</span>
+            <div className="aim-header-icon-wrap">
+              <SparkleIcon />
+            </div>
             <div>
               <h2 className="aim-title">AI Manager</h2>
-              <p className="aim-subtitle">Document to Module Generator</p>
+              <p className="aim-subtitle">Intelligent Document Processing</p>
             </div>
           </div>
-          <button className="aim-close-btn" onClick={onClose}><CloseIcon /></button>
+          <div className="aim-header-right">
+            <div className={`aim-status-dot ${aiStatusLoading ? "loading" : aiStatus?.configured ? "ready" : "offline"}`} title={aiStatus?.configured ? `Connected — ${aiStatus.model}` : "Not configured"}>
+              <span className="aim-status-dot-inner" />
+              <span className="aim-status-label">{aiStatusLoading ? "Checking..." : aiStatus?.configured ? "AI Ready" : "Offline"}</span>
+            </div>
+            <button className="aim-close-btn" onClick={onClose}><CloseIcon /></button>
+          </div>
         </div>
 
-        <div className="aim-steps">
-          {["Upload", "Analyze", "Review", "Generate", "Done"].map((label, i) => {
-            const stepKey = STEPS[i];
-            const currentIdx = STEPS.indexOf(step);
-            const isActive = i === currentIdx;
-            const isComplete = i < currentIdx;
-            return (
-              <div key={stepKey} className={`aim-step ${isActive ? "active" : ""} ${isComplete ? "complete" : ""}`}>
-                <div className="aim-step-dot">{isComplete ? "OK" : i + 1}</div>
-                <span className="aim-step-label">{label}</span>
-              </div>
-            );
-          })}
-        </div>
-
+        {/* ── Content ── */}
         <div className="aim-content">
-          {step === "upload" && (
-            <div className="aim-upload-section animate-fade-in">
-              <div
-                className={`aim-dropzone ${isDragging ? "dragging" : ""}`}
-                onDrop={handleDrop}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={ACCEPTED_EXTENSIONS.join(",")}
-                  onChange={handleFileSelect}
-                  style={{ display: "none" }}
-                />
-                <div className="aim-dropzone-icon"><UploadCloudIcon /></div>
-                <p className="aim-dropzone-title">Drop your document here</p>
-                <p className="aim-dropzone-sub">or click to browse files</p>
-                <div className="aim-dropzone-formats">
-                  {["DOCX", "PDF", "XLSX", "CSV", "PPTX", "TXT", "IMAGE", "ODT"].map((format) => (
-                    <span key={format} className="aim-format-chip">{format}</span>
-                  ))}
+
+          {/* ═══ IDLE VIEW ═══ */}
+          {view === "idle" && (
+            <div className="aim-idle-layout animate-fade-in">
+              {/* Main upload area */}
+              <div className="aim-main-col">
+                <div
+                  className={`aim-dropzone ${isDragging ? "dragging" : ""}`}
+                  onDrop={handleDrop}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={ACCEPTED_EXTENSIONS.join(",")}
+                    onChange={handleFileSelect}
+                    style={{ display: "none" }}
+                  />
+                  <div className="aim-dropzone-icon"><UploadCloudIcon /></div>
+                  <p className="aim-dropzone-title">Drop your document here</p>
+                  <p className="aim-dropzone-sub">or click to browse files</p>
+                  <div className="aim-dropzone-formats">
+                    {["DOC", "DOCX", "PDF", "XLS", "XLSX", "CSV", "PPT", "PPTX", "TXT", "RTF", "ODT", "ODS", "IMAGE"].map((f) => (
+                      <span key={f} className="aim-format-chip">{f}</span>
+                    ))}
+                  </div>
+                  <p className="aim-dropzone-limit">Max 50MB · OCR and AI extraction handled automatically</p>
                 </div>
-                <p className="aim-dropzone-limit">Max 50MB - OCR and AI extraction are handled automatically</p>
+
+                {/* Processing Mode */}
+                <div className="aim-mode-selector">
+                  <span className="aim-mode-label">Processing Mode</span>
+                  <div className="aim-mode-options">
+                    <button className={`aim-mode-btn ${processingMode === "auto" ? "active" : ""}`} onClick={() => setProcessingMode("auto")}>
+                      <span className="aim-mode-icon">✨</span>
+                      <span>AI Auto Fill</span>
+                      {processingMode === "auto" && <span className="aim-mode-badge">Recommended</span>}
+                    </button>
+                    <button className={`aim-mode-btn ${processingMode === "manual" ? "active" : ""}`} onClick={() => setProcessingMode("manual")}>
+                      <span className="aim-mode-icon">✏️</span>
+                      <span>Manual Fill</span>
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              {error && (
-                <div className="aim-error animate-fade-in" style={{display:"flex", flexDirection:"column", gap:"10px", alignItems:"center"}}>
-                  <div><span>!</span> {error}</div>
-                  <button className="btn small-btn" style={{background:"var(--surface-bg)", border:"1px solid var(--surface-border)", color:"var(--text-primary)"}} onClick={() => fileInputRef.current?.click()}>
-                    Retry Upload
+              {/* Sidebar */}
+              <div className="aim-sidebar-col">
+                {/* Knowledge Status */}
+                <div className="aim-sidebar-card">
+                  <h4 className="aim-sidebar-title">Knowledge Status</h4>
+                  <div className="aim-kb-status">
+                    <div className={`aim-kb-indicator ${kbReady ? "ready" : "empty"}`}>
+                      <span className="aim-kb-dot" />
+                      <span>{kbReady ? "Knowledge Ready" : "No Knowledge Yet"}</span>
+                    </div>
+                    {kbReady && (
+                      <div className="aim-kb-details">
+                        <div className="aim-kb-item"><span className="aim-kb-count">{kbProfileCount}</span> Faculty Profiles</div>
+                        <div className="aim-kb-item"><span className="aim-kb-count">{kbRecordCount}</span> Records Stored</div>
+                        <div className="aim-kb-item"><span className="aim-kb-count">{recentModules.length}</span> Previous Modules</div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Recent AI Activity */}
+                <div className="aim-sidebar-card">
+                  <h4 className="aim-sidebar-title">Recent AI Activity</h4>
+                  {recentModules.length > 0 ? (
+                    <div className="aim-recent-list">
+                      {recentModules.map((mod, i) => (
+                        <div key={mod.moduleId || i} className="aim-recent-item">
+                          <span className="aim-recent-icon">{mod.icon || "📋"}</span>
+                          <div className="aim-recent-info">
+                            <span className="aim-recent-name">{mod.name}</span>
+                            <span className="aim-recent-meta">{mod.fields?.length || 0} fields</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="aim-sidebar-empty">No recent activity</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ═══ PROCESSING VIEW ═══ */}
+          {view === "processing" && (
+            <div className="aim-processing-view animate-fade-in">
+              <div className="aim-processing-hero">
+                <div className="aim-processing-ring">
+                  <div className="aim-ring-outer" />
+                  <div className="aim-ring-inner" />
+                  <span className="aim-ring-icon">AI</span>
+                </div>
+                <h3 className="aim-processing-title">Analyzing Document</h3>
+                <p className="aim-processing-file">{fileName}</p>
+              </div>
+
+              <div className="aim-processing-progress">
+                <div className="aim-progress-bar-wrap">
+                  <div className="aim-progress-bar-fill" style={{ width: `${Math.round(overallProgress)}%` }} />
+                </div>
+                <div className="aim-progress-meta">
+                  <span className="aim-progress-pct">{Math.round(overallProgress)}%</span>
+                  <span className="aim-progress-eta">{formatTimeRemaining(estimatedRemaining)}</span>
+                </div>
+              </div>
+
+              <div className="aim-step-list">
+                {PROCESSING_STEPS.map((step, i) => {
+                  const isComplete = completedSteps.includes(i);
+                  const isCurrent = i === currentStepIdx && !isComplete;
+                  const isPending = !isComplete && !isCurrent;
+                  return (
+                    <div key={i} className={`aim-step-item ${isComplete ? "complete" : ""} ${isCurrent ? "current" : ""} ${isPending ? "pending" : ""}`}>
+                      <span className="aim-step-check">
+                        {isComplete ? <CheckCircleIcon size={16} color="#10b981" /> : isCurrent ? <span className="aim-step-spinner" /> : <span className="aim-step-circle" />}
+                      </span>
+                      <span className="aim-step-icon">{step.icon}</span>
+                      <span className="aim-step-text">{step.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ═══ ERROR VIEW ═══ */}
+          {view === "error" && error && (
+            <div className="aim-error-view animate-fade-in">
+              <div className="aim-error-icon-wrap">
+                <AlertTriangleIcon />
+              </div>
+              <h3 className="aim-error-title">{error.message}</h3>
+              {error.details && <pre className="aim-error-details">{error.details}</pre>}
+
+              <div className="aim-error-actions">
+                {error.type === "config" && (
+                  <>
+                    <button className="btn aim-error-btn" onClick={handleTestConnection} disabled={testingConnection}>
+                      {testingConnection ? "Testing..." : "🔌 Test Connection"}
+                    </button>
+                    <button className="btn aim-error-btn" onClick={() => showToast?.("Open your backend .env file and set OPENROUTER_API_KEY", "info")}>
+                      ⚙️ Open AI Settings
+                    </button>
+                  </>
+                )}
+                {error.type === "auth" && (
+                  <button className="btn aim-error-btn" onClick={handleTestConnection} disabled={testingConnection}>
+                    {testingConnection ? "Testing..." : "🔑 Check API Key"}
                   </button>
-                </div>
-              )}
+                )}
+                {(error.type === "timeout" || error.type === "rate_limit" || error.type === "network") && (
+                  <button className="btn aim-error-btn" onClick={handleTestConnection} disabled={testingConnection}>
+                    {testingConnection ? "Checking..." : "📡 Check Configuration"}
+                  </button>
+                )}
+                <button className="btn aim-error-btn primary" onClick={resetToIdle}>
+                  🔄 Retry
+                </button>
+              </div>
             </div>
           )}
 
-          {step === "analyzing" && (
-            <div className="aim-analyzing-section animate-fade-in">
-              <div className="aim-analyzing-visual">
-                <div className="aim-scan-ring"><div className="aim-scan-ring-inner" /></div>
-                <span className="aim-analyzing-icon">AI</span>
-              </div>
-              <h3 className="aim-analyzing-title">Analyzing Document</h3>
-              <p className="aim-analyzing-file">{fileName}</p>
-              <div className="aim-progress-bar">
-                <div className="aim-progress-fill" style={{ width: `${Math.round(progress)}%` }} />
-              </div>
-              <p className="aim-progress-text">{Math.round(progress)}% - {currentPhase}</p>
-            </div>
-          )}
-
-          {step === "review" && analysisResult && (
+          {/* ═══ REVIEW VIEW ═══ */}
+          {view === "review" && analysisResult && (
             <div className="aim-review-section animate-fade-in">
               <div className="aim-review-header">
                 <div className="aim-review-info">
@@ -398,7 +704,7 @@ export default function AIManager({
                 </div>
                 <div className="aim-review-stats">
                   <span className="aim-stat">{includedCount} module{includedCount !== 1 ? "s" : ""}</span>
-                  <span className="aim-stat-sep">-</span>
+                  <span className="aim-stat-sep">·</span>
                   <span className="aim-stat">{totalFieldCount} fields</span>
                 </div>
               </div>
@@ -468,9 +774,7 @@ export default function AIManager({
               </div>
 
               <div className="aim-review-actions">
-                <button className="btn aim-back-btn" onClick={() => { setStep("upload"); setAnalysisResult(null); setError(""); }}>
-                  Back
-                </button>
+                <button className="btn aim-back-btn" onClick={resetToIdle}>Back</button>
                 <button
                   className="btn primary-btn aim-generate-btn"
                   onClick={handleGenerate}
@@ -482,41 +786,57 @@ export default function AIManager({
             </div>
           )}
 
-          {step === "generating" && (
-            <div className="aim-generating-section animate-fade-in">
-              <div className="aim-analyzing-visual">
-                <div className="aim-scan-ring generating"><div className="aim-scan-ring-inner" /></div>
-                <span className="aim-analyzing-icon">AI</span>
+          {/* ═══ GENERATING VIEW ═══ */}
+          {view === "generating" && (
+            <div className="aim-processing-view animate-fade-in">
+              <div className="aim-processing-hero">
+                <div className="aim-processing-ring generating">
+                  <div className="aim-ring-outer" />
+                  <div className="aim-ring-inner" />
+                  <span className="aim-ring-icon">⚙️</span>
+                </div>
+                <h3 className="aim-processing-title">Generating Module</h3>
+                <p className="aim-processing-file">{bundleName}</p>
               </div>
-              <h3 className="aim-analyzing-title">Generating Module</h3>
-              <p className="aim-analyzing-file">{currentPhase}</p>
-              <div className="aim-progress-bar">
-                <div className="aim-progress-fill generating" style={{ width: `${Math.round(progress)}%` }} />
+
+              <div className="aim-processing-progress">
+                <div className="aim-progress-bar-wrap generating">
+                  <div className="aim-progress-bar-fill generating" style={{ width: `${Math.round(overallProgress)}%` }} />
+                </div>
+                <div className="aim-progress-meta">
+                  <span className="aim-progress-pct">{Math.round(overallProgress)}%</span>
+                </div>
               </div>
-              <p className="aim-progress-text">{Math.round(progress)}%</p>
+
+              <div className="aim-step-list compact">
+                {GENERATION_STEPS.map((step, i) => {
+                  const isComplete = completedSteps.includes(i);
+                  const isCurrent = i === currentStepIdx && !isComplete;
+                  return (
+                    <div key={i} className={`aim-step-item ${isComplete ? "complete" : ""} ${isCurrent ? "current" : ""}`}>
+                      <span className="aim-step-check">
+                        {isComplete ? <CheckCircleIcon size={16} color="#10b981" /> : isCurrent ? <span className="aim-step-spinner" /> : <span className="aim-step-circle" />}
+                      </span>
+                      <span className="aim-step-icon">{step.icon}</span>
+                      <span className="aim-step-text">{step.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
-          {step === "done" && (
+          {/* ═══ DONE VIEW ═══ */}
+          {view === "done" && (
             <div className="aim-done-section animate-fade-in">
-              <div className="aim-done-check"><CheckCircleIcon /></div>
+              <div className="aim-done-check"><CheckCircleIcon size={64} /></div>
               <h3 className="aim-done-title">Module Generated Successfully</h3>
               <p className="aim-done-sub">
-                <strong>{bundleName}</strong> with {includedCount} module{includedCount !== 1 ? "s" : ""} has been created and synchronized.
+                <strong>{bundleName}</strong> with {includedCount} module{includedCount !== 1 ? "s" : ""} and {totalFieldCount} fields has been created and synchronized.
               </p>
               <div className="aim-done-actions">
-                <button className="btn primary-btn" onClick={onClose}>Go to Add New Module</button>
-                <button className="btn aim-back-btn" onClick={() => {
-                  setStep("upload");
-                  setAnalysisResult(null);
-                  setBundleName("");
-                  setFileName("");
-                  setError("");
-                  setProgress(0);
-                  setCurrentPhase("");
-                }}>
-                  Upload Another Document
-                </button>
+                <button className="btn primary-btn" onClick={onClose}>Go to Data Manager</button>
+                <button className="btn aim-back-btn" onClick={resetToIdle}>Upload Another Document</button>
               </div>
             </div>
           )}

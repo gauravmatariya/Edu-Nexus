@@ -241,9 +241,14 @@ router.get(
   "/status",
   authenticateToken,
   (req, res) => {
+    const fallbacks = (process.env.AI_MODEL_FALLBACK || process.env.AI_MODEL_FALLBACKS || "")
+      .split(",").map(s => s.trim()).filter(Boolean);
     res.json({
       configured: isConfigured(),
-      model: process.env.AI_MODEL,
+      model: process.env.AI_MODEL || "google/gemini-2.0-flash-001",
+      fallbackModels: fallbacks,
+      baseUrl: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
+      maxFileSize: 50 * 1024 * 1024,
     });
   }
 );

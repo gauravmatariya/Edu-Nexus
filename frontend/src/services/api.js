@@ -210,6 +210,9 @@ export const analyzeDocumentAI = (file) => {
 export const checkAIStatus = () =>
   backendApi.get("/api/ai/status").then((r) => r.data);
 
+export const testAIConnection = () =>
+  backendApi.get("/api/ai/test").then((r) => r.data);
+
 // ── AI Excel Manager — Imported Files ──────────────────────────────────────
 
 export const uploadImportedFile = (file) => {
