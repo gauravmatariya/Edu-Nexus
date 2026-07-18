@@ -170,6 +170,10 @@ app.use("/api/knowledge", knowledgeRoutes);
 const autoFillRoutes = require("./routes/autoFill");
 app.use("/api/autofill", autoFillRoutes);
 
+// AI Copilot & Recommendation Engine (Enterprise Advisory)
+const copilotRoutes = require("./routes/copilot");
+app.use("/api/copilot", copilotRoutes);
+
 // Processing Queue (Phase 5)
 const queueRoutes = require("./routes/queue");
 app.use("/api/queue", queueRoutes);
