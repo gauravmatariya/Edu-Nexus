@@ -44,9 +44,9 @@ router.post("/analyze", authenticateToken, async (req, res) => {
 
     // Call Python Backend
     const response = await axios.post(`${PYTHON_AI_URL}/analyze`, {
-      user_id: userId,
-      institute_id: instituteId,
-      module_id: moduleId,
+      userId: userId,
+      instituteId: instituteId,
+      moduleId: moduleId,
       fields: fields
     }, {
       headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },
@@ -148,15 +148,15 @@ router.post("/learn", authenticateToken, async (req, res) => {
       return res.status(400).json({ success: false, error: "Institute context required." });
     }
 
-    const response = await axios.post(`${KNOWLEDGE_AI_URL}/learn`, {
-      user_id: userId,
-      institute_id: instituteId,
-      module_id: moduleId,
+    const response = await axios.post(`${PYTHON_AI_URL}/learn`, {
+      userId: userId,
+      instituteId: instituteId,
+      moduleId: moduleId,
       entries: entries.map(e => ({
-        field_name: e.fieldName,
+        name: e.fieldName,
         value: e.value,
-        confidence: e.confidence || 100,
-        source: e.source || "user_confirmed"
+        type: e.type || "text",
+        label: e.label || e.fieldName
       }))
     }, {
       headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },

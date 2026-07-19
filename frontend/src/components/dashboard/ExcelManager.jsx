@@ -63,7 +63,6 @@ function ExcelManager({ onRefresh, showToast }) {
   const [expandedModule, setExpandedModule] = useState(null);   // sectionName string
   const [showExportPicker, setShowExportPicker] = useState(false);
 
-  // ── Data state ───────────────────────────────────────────────────────────
   const [dbRecords,   setDbRecords]   = useState([]);
   const [allModules,  setAllModules]  = useState([]);
 
@@ -144,6 +143,25 @@ function ExcelManager({ onRefresh, showToast }) {
     () => visibleModules.reduce((sum, m) => sum + m.records.length, 0),
     [visibleModules]
   );
+
+  const [knowledge, setKnowledge] = useState({});
+  const loadKnowledge = React.useCallback((id) => {
+    fetchRecordKnowledge(id).then(res => setKnowledge(prev => ({ ...prev, [id]: res })));
+  }, []);
+
+  const currentRecordIdForHooks = React.useMemo(() => {
+    if (view === VIEW_MODULE && expandedModule) {
+      const moduleData = visibleModules.find(m => m.sectionName === expandedModule);
+      if (moduleData && moduleData.records && moduleData.records.length > 0) {
+        return moduleData.records[0]?._id;
+      }
+    }
+    return null;
+  }, [view, expandedModule, visibleModules]);
+
+  React.useEffect(() => {
+    if (currentRecordIdForHooks) loadKnowledge(currentRecordIdForHooks);
+  }, [currentRecordIdForHooks, loadKnowledge]);
 
   // ── Bundle groups ─────────────────────────────────────────────────────
   const bundleGroups = React.useMemo(() => {
@@ -405,12 +423,7 @@ function ExcelManager({ onRefresh, showToast }) {
     const { activity, records, sectionName } = moduleData;
     const headers = getHeaders(sectionName);
 
-    // Auto-load knowledge when module view opens
-    const currentRecordId = records[0]?._id;
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    React.useEffect(() => {
-      if (currentRecordId) loadKnowledge(currentRecordId);
-    }, [currentRecordId, loadKnowledge]);
+    // Auto-load knowledge when module view opens handled by top-level hook
 
     // Build a map of field knowledge for quick lookups
     const knowledgeMap = {};
