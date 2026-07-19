@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { fetchMyProfile, updateMyProfile, changeMyPassword, deactivateMyAccount } from "../../services/api";
+import Portal from "../common/Portal";
 
 /**
  * UserProfile — Premium redesigned profile management page.
@@ -412,6 +413,7 @@ function UserProfile({ showToast, onLogout, onBack }) {
 
       {/* ── Edit Profile Modal ── */}
       {editing && (
+        <Portal>
         <div className="up2-modal-overlay" onClick={handleCancelEdit}>
           <div className="up2-modal up2-edit-modal" onClick={e => e.stopPropagation()}>
             <div className="up2-modal-header">
@@ -487,10 +489,12 @@ function UserProfile({ showToast, onLogout, onBack }) {
             </div>
           </div>
         </div>
+        </Portal>
       )}
 
       {/* ── Deactivate Confirm Modal ── */}
       {showDeactivateConfirm && (
+        <Portal>
         <div className="up2-modal-overlay" onClick={() => setShowDeactivateConfirm(false)}>
           <div className="up2-modal up2-confirm-modal" onClick={e => e.stopPropagation()}>
             <div className="up2-confirm-icon">⚠️</div>
@@ -504,6 +508,7 @@ function UserProfile({ showToast, onLogout, onBack }) {
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </div>
   );

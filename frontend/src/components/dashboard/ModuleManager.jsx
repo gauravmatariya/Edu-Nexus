@@ -10,6 +10,7 @@ import AutoFillPreview   from "./AutoFillPreview";
 import MissingFieldsPopup from "./MissingFieldsPopup";
 import ConflictResolver  from "./ConflictResolver";
 import { analyzeAutoFill, learnAutoFill } from "../../services/api";
+import Portal from "../common/Portal";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
@@ -618,80 +619,96 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       )}
       {/* ── Modals and Overlays ── */}
       {showCreateBundleModal && (
-        <CreateBundleModal
-          onClose={() => setShowCreateBundleModal(false)}
-          onSubmit={(bundleData) => {
-            createBundle(bundleData);
-            setShowCreateBundleModal(false);
-          }}
-        />
+        <Portal>
+          <CreateBundleModal
+            onClose={() => setShowCreateBundleModal(false)}
+            onSubmit={(bundleData) => {
+              createBundle(bundleData);
+              setShowCreateBundleModal(false);
+            }}
+          />
+        </Portal>
       )}
 
       {/* Create Module Modal */}
       {showCreateModal && (
-        <ModuleFormModal mode="create" onClose={() => setShowCreateModal(false)} onSubmit={handleCreateModule} showToast={showToast} />
+        <Portal>
+          <ModuleFormModal mode="create" onClose={() => setShowCreateModal(false)} onSubmit={handleCreateModule} showToast={showToast} />
+        </Portal>
       )}
 
       {/* Edit Module Modal */}
       {editingModule && (
-        <ModuleFormModal mode="edit" module={editingModule} onClose={() => setEditingModule(null)} onSubmit={handleEditModule} onDelete={handleDeleteModule} showToast={showToast} />
+        <Portal>
+          <ModuleFormModal mode="edit" module={editingModule} onClose={() => setEditingModule(null)} onSubmit={handleEditModule} onDelete={handleDeleteModule} showToast={showToast} />
+        </Portal>
       )}
 
       {/* Role Access Editor Modal (Super Admin) */}
       {roleAccessEditing && (
-        <RoleAccessModal
-          module={roleAccessEditing}
-          onClose={() => setRoleAccessEditing(null)}
-          onSave={(newAccess) => handleRoleAccessUpdate(roleAccessEditing._id, newAccess)}
-        />
+        <Portal>
+          <RoleAccessModal
+            module={roleAccessEditing}
+            onClose={() => setRoleAccessEditing(null)}
+            onSave={(newAccess) => handleRoleAccessUpdate(roleAccessEditing._id, newAccess)}
+          />
+        </Portal>
       )}
 
       {/* Send Batch Modal — triggered by both the bulk "Send Modules" button and per-card send icon */}
       {showSendBatchModal && (
-        <SendBatchModal
-          modules={activeBundleId ? getModulesForBundle(activeBundleId, modules) : modules}
-          preselectedModule={batchPreselect}
-          onClose={() => { setShowSendBatchModal(false); setBatchPreselect(null); }}
-          onSend={handleBatchSend}
-          showToast={showToast}
-        />
+        <Portal>
+          <SendBatchModal
+            modules={activeBundleId ? getModulesForBundle(activeBundleId, modules) : modules}
+            preselectedModule={batchPreselect}
+            onClose={() => { setShowSendBatchModal(false); setBatchPreselect(null); }}
+            onSend={handleBatchSend}
+            showToast={showToast}
+          />
+        </Portal>
       )}
 
       {/* ── Collection Management Modals ── */}
       {renameBundle && (
-        <RenameCollectionModal
-          bundle={renameBundle}
-          bundles={bundles}
-          onClose={() => setRenameBundle(null)}
-          onSubmit={(newName) => {
-            updateBundle(renameBundle.id, newName);
-            setRenameBundle(null);
-            showToast?.("Collection renamed successfully", "success");
-          }}
-        />
+        <Portal>
+          <RenameCollectionModal
+            bundle={renameBundle}
+            bundles={bundles}
+            onClose={() => setRenameBundle(null)}
+            onSubmit={(newName) => {
+              updateBundle(renameBundle.id, newName);
+              setRenameBundle(null);
+              showToast?.("Collection renamed successfully", "success");
+            }}
+          />
+        </Portal>
       )}
 
       {deleteBundleConfirm && (
-        <DeleteCollectionModal
-          bundle={deleteBundleConfirm}
-          onClose={() => setDeleteBundleConfirm(null)}
-          onConfirm={() => {
-            deleteBundle(deleteBundleConfirm.id);
-            setDeleteBundleConfirm(null);
-            showToast?.("Collection deleted successfully", "success");
-          }}
-        />
+        <Portal>
+          <DeleteCollectionModal
+            bundle={deleteBundleConfirm}
+            onClose={() => setDeleteBundleConfirm(null)}
+            onConfirm={() => {
+              deleteBundle(deleteBundleConfirm.id);
+              setDeleteBundleConfirm(null);
+              showToast?.("Collection deleted successfully", "success");
+            }}
+          />
+        </Portal>
       )}
 
       {/* ── AI Manager Overlay ── */}
       {showAIManager && (
-        <AIManager
-          onClose={() => setShowAIManager(false)}
-          createBundle={createBundle}
-          assignModuleToBundle={assignModuleToBundle}
-          onModulesCreated={loadModules}
-          showToast={showToast}
-        />
+        <Portal>
+          <AIManager
+            onClose={() => setShowAIManager(false)}
+            createBundle={createBundle}
+            assignModuleToBundle={assignModuleToBundle}
+            onModulesCreated={loadModules}
+            showToast={showToast}
+          />
+        </Portal>
       )}
     </div>
   );

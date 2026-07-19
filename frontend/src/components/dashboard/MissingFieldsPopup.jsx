@@ -6,11 +6,13 @@
  */
 
 import React from "react";
+import Portal from "../common/Portal";
 
 export default function MissingFieldsPopup({ missingFields, values, onValueChange, onClose, onDone }) {
   if (!missingFields || missingFields.length === 0) return null;
 
   return (
+    <Portal>
     <div className="autofill-missing-overlay" onClick={onClose}>
       <div className="autofill-missing-popup" onClick={e => e.stopPropagation()}>
         <div className="autofill-missing-header">
@@ -67,5 +69,6 @@ export default function MissingFieldsPopup({ missingFields, values, onValueChang
         </div>
       </div>
     </div>
+    </Portal>
   );
 }

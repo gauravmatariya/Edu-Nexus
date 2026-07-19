@@ -1,7 +1,10 @@
 import React from "react";
 
+import Portal from "./Portal";
+
 /**
  * Modal — reusable overlay + card wrapper.
+ * Now uses a Portal to render outside the page container, preventing overflow/clipping bugs.
  *
  * Props:
  *  onClose    - called when the overlay background is clicked
@@ -11,18 +14,20 @@ import React from "react";
  */
 function Modal({ onClose, children, maxWidth = "500px", style = {} }) {
   return (
-    <div
-      className="modal-overlay animate-fade-in"
-      onClick={onClose}
-    >
+    <Portal>
       <div
-        className="modal-box"
-        style={{ maxWidth, ...style }}
-        onClick={(e) => e.stopPropagation()}
+        className="modal-overlay animate-fade-in"
+        onClick={onClose}
       >
-        {children}
+        <div
+          className="modal-box"
+          style={{ maxWidth, ...style }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </div>
       </div>
-    </div>
+    </Portal>
   );
 }
 
