@@ -12,6 +12,7 @@ import React, { useState, useEffect, useCallback, useMemo, Suspense } from "reac
 import { AnimatePresence, motion } from "framer-motion";
 import "./styles/App.css";
 import "./styles/mobile-responsive.css";
+import "./styles/PremiumRedesign.css";
 
 // Layout
 import Sidebar from "./layouts/Sidebar";
@@ -166,10 +167,10 @@ function App() {
   }, [loggedInUser?.role]);
 
   // ── Shared Framer Motion transition — single object, never recreated ──
-  const motionTransition = useMemo(() => ({ duration: 0.15, ease: [0.16, 1, 0.3, 1] }), []);
-  const motionInitial    = useMemo(() => ({ opacity: 0, y: 10 }), []);
-  const motionAnimate    = useMemo(() => ({ opacity: 1, y: 0 }), []);
-  const motionExit       = useMemo(() => ({ opacity: 0, y: -8 }), []);
+  const motionTransition = useMemo(() => ({ type: "spring", stiffness: 350, damping: 30 }), []);
+  const motionInitial    = useMemo(() => ({ opacity: 0, y: 20, scale: 0.98 }), []);
+  const motionAnimate    = useMemo(() => ({ opacity: 1, y: 0, scale: 1 }), []);
+  const motionExit       = useMemo(() => ({ opacity: 0, y: -10, scale: 0.98, transition: { duration: 0.2 } }), []);
 
   // ── Auth gate ─────────────────────────────────────────────────────────
   if (loading) {

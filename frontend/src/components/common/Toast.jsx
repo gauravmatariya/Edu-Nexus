@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 
 /**
  * Toast — Premium animated notification banner.
@@ -44,12 +45,23 @@ function Toast({ message, type }) {
   const icon = icons[type] || icons.info;
 
   return (
-    <div className={`toast-container ${visible ? "visible" : ""} ${type || ""}`}>
-      <div className="toast-content">
-        <span className="toast-icon">{icon}</span>
-        <span className="toast-message">{message}</span>
-      </div>
-    </div>
+    <AnimatePresence>
+      {visible && (
+        <motion.div 
+          initial={{ opacity: 0, y: 50, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 20, scale: 0.9 }}
+          transition={{ type: "spring", stiffness: 400, damping: 25 }}
+          className={`toast-container visible ${type || ""}`}
+          style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999 }}
+        >
+          <div className="toast-content" style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 24px", background: "var(--glass)", backdropFilter: "blur(20px)", borderRadius: "var(--radius-lg)", border: "var(--glass-border)", boxShadow: "var(--shadow-lg)" }}>
+            <span className="toast-icon" style={{ display: "flex", color: type === "success" ? "var(--success)" : type === "error" ? "var(--error)" : "var(--primary)" }}>{icon}</span>
+            <span className="toast-message" style={{ fontWeight: 500, fontSize: "0.95rem" }}>{message}</span>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

@@ -1,4 +1,5 @@
 import React, { useState, useCallback, memo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 
 // ── Premium Colored SVG Icons — defined once at module scope (never re-created) ──
 function DashboardIcon() {
@@ -167,15 +168,44 @@ const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLog
   const toggleMobile   = useCallback(() => setMobileOpen(v => !v), []);
   const closeMobile    = useCallback(() => setMobileOpen(false), []);
 
+  const sidebarVariants = {
+    open: { width: "var(--sidebar-width)", transition: { type: "spring", stiffness: 300, damping: 30 } },
+    closed: { width: "var(--sidebar-collapsed)", transition: { type: "spring", stiffness: 300, damping: 30 } }
+  };
+
+  const containerVariants = {
+    show: { transition: { staggerChildren: 0.05 } },
+    hidden: {}
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, x: -20 },
+    show: { opacity: 1, x: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
+  };
+
   return (
     <>
       <button className="sidebar-mobile-toggle" onClick={toggleMobile}>
         {mobileOpen ? "✕" : "☰"}
       </button>
 
-      {mobileOpen && <div className="sidebar-overlay active" onClick={closeMobile} />}
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div 
+            initial={{ opacity: 0 }} 
+            animate={{ opacity: 1 }} 
+            exit={{ opacity: 0 }} 
+            className="sidebar-overlay active" 
+            onClick={closeMobile} 
+          />
+        )}
+      </AnimatePresence>
 
-      <aside className={`sidebar ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}>
+      <motion.aside 
+        variants={sidebarVariants}
+        animate={collapsed ? "closed" : "open"}
+        className={`sidebar ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}
+      >
         {/* Brand */}
         <div className="sidebar-brand">
           <div className="brand-logo">
@@ -183,45 +213,87 @@ const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLog
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
             </svg>
           </div>
-          {!collapsed && (
-            <span className="brand-name">
-              Edu<span style={{ color: "#818cf8" }}>Nexus</span>
-            </span>
-          )}
+          <AnimatePresence>
+            {!collapsed && (
+              <motion.span 
+                initial={{ opacity: 0, width: 0 }}
+                animate={{ opacity: 1, width: "auto" }}
+                exit={{ opacity: 0, width: 0 }}
+                className="brand-name"
+                style={{ marginLeft: 12, overflow: "hidden" }}
+              >
+                Edu<span style={{ color: "#818cf8" }}>Nexus</span>
+              </motion.span>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Nav */}
-        <nav className="sidebar-nav">
-          {!collapsed && <div className="sidebar-section-label">Navigation</div>}
+        <motion.nav 
+          variants={containerVariants}
+          initial="hidden"
+          animate="show"
+          className="sidebar-nav"
+        >
+          {!collapsed && <motion.div variants={itemVariants} className="sidebar-section-label">Navigation</motion.div>}
           {items.map((item, idx) => (
-            <button
+            <motion.button
+              variants={itemVariants}
+              whileHover={{ scale: 1.02, x: 5 }}
+              whileTap={{ scale: 0.95 }}
               key={item.view}
               className={`sidebar-link ${currentView === item.view ? "active" : ""}`}
               onClick={() => navigate(item.view)}
-              style={{ animationDelay: `${idx * 0.04}s` }}
               title={collapsed ? item.label : undefined}
             >
               <span className="link-icon">{item.icon}</span>
-              {!collapsed && <span className="link-label">{item.label}</span>}
+              <AnimatePresence>
+                {!collapsed && (
+                  <motion.span 
+                    initial={{ opacity: 0 }} 
+                    animate={{ opacity: 1 }} 
+                    exit={{ opacity: 0 }} 
+                    className="link-label"
+                  >
+                    {item.label}
+                  </motion.span>
+                )}
+              </AnimatePresence>
               {!collapsed && currentView === item.view && (
-                <span className="sidebar-active-dot" />
+                <motion.span layoutId="activeDot" className="sidebar-active-dot" />
               )}
-            </button>
+            </motion.button>
           ))}
-        </nav>
+        </motion.nav>
 
         {/* Footer */}
         <div className="sidebar-footer">
-          <button className="sidebar-link" onClick={toggleCollapse} title={collapsed ? "Expand" : "Collapse"}>
+          <motion.button 
+            whileHover={{ scale: 1.02, x: 5 }}
+            whileTap={{ scale: 0.95 }}
+            className="sidebar-link" 
+            onClick={toggleCollapse} 
+            title={collapsed ? "Expand" : "Collapse"}
+          >
             <span className="link-icon"><CollapseIcon collapsed={collapsed} /></span>
-            {!collapsed && <span className="link-label">Collapse</span>}
-          </button>
-          <button className="sidebar-link logout-link" onClick={onLogout} title="Logout">
+            <AnimatePresence>
+              {!collapsed && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="link-label">Collapse</motion.span>}
+            </AnimatePresence>
+          </motion.button>
+          <motion.button 
+            whileHover={{ scale: 1.02, x: 5 }}
+            whileTap={{ scale: 0.95 }}
+            className="sidebar-link logout-link" 
+            onClick={onLogout} 
+            title="Logout"
+          >
             <span className="link-icon"><LogoutIcon /></span>
-            {!collapsed && <span className="link-label">Logout</span>}
-          </button>
+            <AnimatePresence>
+              {!collapsed && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="link-label">Logout</motion.span>}
+            </AnimatePresence>
+          </motion.button>
         </div>
-      </aside>
+      </motion.aside>
     </>
   );
 });

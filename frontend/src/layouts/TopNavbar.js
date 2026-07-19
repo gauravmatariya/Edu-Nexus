@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, memo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import ProfileDropdown from "../components/ProfileDropdown";
 import { useTheme } from "../contexts/ThemeContext";
 import { checkGoogleStatus, disconnectGoogleDrive, fetchNotifications, markNotificationRead } from "../services/api";
@@ -192,7 +193,12 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
   };
   // ── Render ────────────────────────────────────────────────────────────
   return (
-    <header className="top-navbar">
+    <motion.header 
+      initial={{ y: -50, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={{ type: "spring", stiffness: 300, damping: 30 }}
+      className="top-navbar"
+    >
       <div className="navbar-left">
         <h2 className="navbar-page-title">
           {rd.label} <span className="title-separator">/</span>{" "}
@@ -222,10 +228,20 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
             )}
           </button>
 
+          <AnimatePresence>
           {showNotifDropdown && (
             <>
-              <div className="notif-overlay" onClick={() => setShowNotifDropdown(false)} />
-              <div className="notif-dropdown">
+              <motion.div 
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                className="notif-overlay" onClick={() => setShowNotifDropdown(false)} 
+              />
+              <motion.div 
+                initial={{ opacity: 0, y: -10, scale: 0.95 }} 
+                animate={{ opacity: 1, y: 0, scale: 1 }} 
+                exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                className="notif-dropdown"
+              >
                 {/* Header */}
                 <div className="notif-dropdown-header">
                   <div className="notif-dropdown-title">
@@ -287,16 +303,17 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
                     </button>
                   </div>
                 )}
-              </div>
+              </motion.div>
             </>
           )}
+          </AnimatePresence>
         </div>
 
         <DriveButton checking={checking} connected={connected} onConnect={handleConnect} onDisconnect={handleDisconnect} />
 
         <ProfileDropdown user={user} onNavigate={onNavigate} onLogout={onLogout} />
       </div>
-    </header>
+    </motion.header>
   );
 });
 
