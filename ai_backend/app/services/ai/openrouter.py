@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.exceptions import AIException
 from app.core.logger import logging
 from app.services.ai.provider import LLMProvider
+from app.services.ai.auto_model import auto_model_selector, DocumentContext
 
 logger = logging.getLogger("ai_backend.openrouter")
 
@@ -116,21 +117,33 @@ class OpenRouterProvider(LLMProvider):
             raise AIException("OPENROUTER_API_KEY is not configured", status_code=503)
             
         options = options or {}
-        primary_model = settings.DEFAULT_MODEL
         
-        # Build fallback chain: AI_MODEL_FALLBACKS (comma-separated) or AI_MODEL_FALLBACK
+        # 1. Prepare Document Context for AutoModelSelector
+        attachments = options.get("attachments", [])
+        needs_vision = len(attachments) > 0
+        
+        doc_context = DocumentContext(
+            text_length=len(user_message),
+            needs_vision=needs_vision,
+            needs_json_mode=options.get("response_format", {}).get("type") == "json_object"
+        )
+        
+        # Parse fallback string to list
         fallbacks_str = settings.AI_MODEL_FALLBACKS
+        configured_fallbacks = []
         if fallbacks_str:
-            fallbacks = [s.strip() for s in fallbacks_str.split(",") if s.strip()]
+            configured_fallbacks = [s.strip() for s in fallbacks_str.split(",") if s.strip()]
         elif settings.AI_MODEL_FALLBACK:
-            fallbacks = [settings.AI_MODEL_FALLBACK]
-        else:
-            fallbacks = []
-        
-        models_to_try = [primary_model]
-        for m in fallbacks:
-            if m != primary_model and m not in models_to_try:
-                models_to_try.append(m)
+            configured_fallbacks = [settings.AI_MODEL_FALLBACK]
+            
+        # 2. Get best models to try
+        models_to_try = auto_model_selector.select(
+            context=doc_context,
+            strategy=settings.AI_MODEL_STRATEGY,
+            prefer_free=settings.AI_PREFER_FREE,
+            configured_default=settings.DEFAULT_MODEL,
+            configured_fallbacks=configured_fallbacks
+        )
 
         headers = {
             "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
@@ -143,13 +156,14 @@ class OpenRouterProvider(LLMProvider):
         
         messages = [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": self.build_user_content(user_message, options.get("attachments", []))}
+            {"role": "user", "content": self.build_user_content(user_message, attachments)}
         ]
 
         last_error = None
         client = self.get_http_client()
         
         for model in models_to_try:
+            start_time = time.time()
             payload = {
                 "model": model,
                 "messages": messages,
@@ -160,7 +174,9 @@ class OpenRouterProvider(LLMProvider):
                 payload["response_format"] = options["response_format"]
                 
             try:
+                logger.info(f"OpenRouter: Attempting model {model}...")
                 response = await client.post(url, headers=headers, json=payload)
+                latency_ms = (time.time() - start_time) * 1000
                 
                 if response.status_code == 200:
                     data = response.json()
@@ -179,15 +195,46 @@ class OpenRouterProvider(LLMProvider):
                             f"OpenRouter Token Usage [{model}] — "
                             f"Prompt: {prompt_tokens}, "
                             f"Completion: {completion_tokens}, "
-                            f"Total: {total_tokens}"
+                            f"Total: {total_tokens}, Latency: {latency_ms:.0f}ms"
                         )
                         
                     if data.get("choices") and len(data["choices"]) > 0:
-                        return data["choices"][0]["message"]["content"]
+                        content = data["choices"][0]["message"]["content"]
+                        
+                        # Validate response if JSON is expected
+                        if options.get("response_format", {}).get("type") == "json_object":
+                            try:
+                                # Clean potential markdown wrappers
+                                clean_text = content.strip()
+                                if clean_text.startswith("```json"):
+                                    clean_text = clean_text[7:]
+                                elif clean_text.startswith("```"):
+                                    clean_text = clean_text[3:]
+                                if clean_text.endswith("```"):
+                                    clean_text = clean_text[:-3]
+                                clean_text = clean_text.strip()
+                                
+                                parsed = json.loads(clean_text)
+                                # Basic validation
+                                if "modules" not in parsed:
+                                    raise ValueError("Missing 'modules' key in response")
+                                    
+                                auto_model_selector.health_tracker.report_success(model, latency_ms)
+                                return content # Return original, let orchestrator handle cleaning
+                            except (json.JSONDecodeError, ValueError) as e:
+                                error_msg = f"Model {model} returned invalid JSON: {str(e)}"
+                                auto_model_selector.health_tracker.report_failure(model, error_msg)
+                                last_error = AIException(error_msg, status_code=502)
+                                continue # Try next model
+                                
+                        auto_model_selector.health_tracker.report_success(model, latency_ms)
+                        return content
                 
                 # Non-200: log and try next model for recoverable errors
                 text = response.text
-                logger.warning(f"OpenRouter model {model} returned {response.status_code}: {text[:300]}")
+                error_msg = f"Model {model} returned {response.status_code}: {text[:300]}"
+                auto_model_selector.health_tracker.report_failure(model, error_msg)
+                logger.warning(error_msg)
                 
                 # Fatal errors that won't be fixed by trying another model
                 if response.status_code == 401:
@@ -212,17 +259,21 @@ class OpenRouterProvider(LLMProvider):
                     continue
                     
             except httpx.TimeoutException:
+                error_msg = f"Model {model} network timeout"
+                auto_model_selector.health_tracker.report_failure(model, error_msg)
                 last_error = AIException("AI service request timed out.", status_code=504)
-                logger.warning(f"Model {model} network timeout")
+                logger.warning(error_msg)
             except AIException:
                 raise  # Don't wrap AIExceptions
             except Exception as e:
+                error_msg = f"Unexpected error with model {model}: {str(e)}"
+                auto_model_selector.health_tracker.report_failure(model, error_msg)
                 last_error = AIException(f"Unexpected error: {str(e)}", status_code=500)
-                logger.warning(f"Model {model} failed: {str(e)}")
+                logger.warning(error_msg)
         
         if last_error:
             raise last_error
-        raise AIException("Failed to get response from any model", status_code=502)
+        raise AIException("Failed to get response from any model after trying all fallbacks.", status_code=502)
 
 
 # Singleton export

@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     OPENAI_TIMEOUT_MS: int = 120000
     OPENAI_MAX_TOKENS: int = 4096
     
+    # Auto Model & Hybrid Orchestrator
+    AI_MODEL_STRATEGY: str = "auto"  # auto | manual | cost_optimized | quality_first
+    AI_PREFER_FREE: bool = True      # Prefer free-tier models when using auto strategy
+    AI_LOCAL_CONFIDENCE_THRESHOLD: int = 75  # Skip API if local confidence >= this
+    AI_ENHANCE_THRESHOLD: int = 40   # API enhance if confidence between this and LOCAL threshold
+    
     # Security/Environment
     API_KEY: str = "super_secret_internal_key" # Replace in prod
     AI_ENGINE_API_KEY: str = "super_secret_internal_key" # Keeping for backward compatibility

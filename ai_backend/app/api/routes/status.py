@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from app.db.connection import get_db
 from app.services.ai.openrouter import openrouter
+from app.services.ai.auto_model import auto_model_selector
 from app.core.config import settings
 from app.schemas.responses import StatusResponse, TestConnectionResponse
 import psutil
@@ -23,7 +24,11 @@ async def health_check() -> dict:
         "status": "ok", 
         "service": "ai_backend",
         "configured": False,
-        "model": settings.AI_MODEL,
+        "modelStrategy": settings.AI_MODEL_STRATEGY,
+        "selectedModel": settings.DEFAULT_MODEL,
+        "localExtractorVersion": "v2",
+        "hybridMode": True,
+        "modelHealth": auto_model_selector.get_status(),
         "fallbackModels": [m.strip() for m in settings.AI_MODEL_FALLBACKS.split(",") if m.strip()] if settings.AI_MODEL_FALLBACKS else [settings.AI_MODEL_FALLBACK],
         "baseUrl": settings.OPENROUTER_BASE_URL,
         "maxFileSize": settings.MAX_UPLOAD_SIZE,

@@ -122,3 +122,120 @@ def build_prompt(document_text: str, metadata: dict) -> dict:
         "systemPrompt": SYSTEM_PROMPT,
         "userMessage": build_user_message(document_text, metadata)
     }
+
+
+# ═══════════════════════════════════════════════════════════════════
+# Enhancement Prompt — For Hybrid Mode (Local + API)
+# ═══════════════════════════════════════════════════════════════════
+
+ENHANCEMENT_SYSTEM_PROMPT = """You are an expert Enterprise Document Intelligence Analyzer for EduNexus.
+
+A local extraction engine has already partially processed this document. Your task is to ENHANCE and COMPLETE the extraction — filling in gaps, fixing errors, and adding any modules/fields that were missed.
+
+RULES:
+1. You will receive the LOCAL EXTRACTION RESULT (JSON) and the RAW DOCUMENT TEXT.
+2. KEEP all correctly extracted modules and fields from the local result.
+3. ADD any missing modules, sections, or fields that the local engine missed.
+4. FIX any incorrectly typed or labeled fields.
+5. IMPROVE field names to use proper camelCase.
+6. ADD proper icons (emoji) to modules if missing.
+7. Ensure every module has at least 1 field.
+8. Detect any tables, repeating groups, or complex structures the local engine missed.
+9. For select/radio/checklist fields, provide an "options" array.
+10. Return the COMPLETE enhanced result (not just the additions).
+
+OUTPUT SCHEMA (strict JSON):
+{
+  "bundleName": "string — descriptive name",
+  "modules": [
+    {
+      "name": "string — module name",
+      "icon": "emoji",
+      "fields": [
+        {
+          "name": "camelCaseName",
+          "label": "Original Label",
+          "type": "text|textarea|number|email|phone|select|checkbox|radio|date|time|signature|file|table|section|richtext|month|year|url|checklist",
+          "required": true|false,
+          "options": ["only for select/checklist/radio"],
+          "value": "pre-filled value if available"
+        }
+      ]
+    }
+  ],
+  "extractedStructure": {
+    "headings": [{"text": "string", "level": "number"}],
+    "sections": [{"title": "string", "contentSnippet": "string"}],
+    "tables": [{"headers": ["string"]}],
+    "repeatingGroups": [{"name": "string", "fields": ["string"]}],
+    "requiredFields": ["string"]
+  }
+}
+
+CRITICAL: Return ONLY valid JSON. Every module MUST have at least 1 field."""
+
+
+def build_enhancement_message(
+    document_text: str, metadata: dict, local_result: dict
+) -> str:
+    """
+    Build enhancement prompt that includes both local extraction result
+    and raw text, so the API only fills gaps.
+    
+    Args:
+        document_text: The raw extracted text.
+        metadata: Document metadata.
+        local_result: The result from LocalExtractorV2 (partial).
+        
+    Returns:
+        str: The user message for enhancement.
+    """
+    import json
+    
+    file_name = metadata.get("fileName", "")
+    clean_name = re.sub(r'\.[^.]+$', '', file_name)
+    clean_name = re.sub(r'[_-]+', ' ', clean_name).strip() or "Uploaded Document"
+    
+    local_json = json.dumps({
+        "bundleName": local_result.get("bundleName", clean_name),
+        "modules": local_result.get("modules", []),
+    }, indent=2, default=str)
+    
+    hints = [f"File: {file_name}", f"Format: {metadata.get('format', 'unknown')}"]
+    if metadata.get("pages"):
+        hints.append(f"Pages: {metadata['pages']}")
+    if metadata.get("needsMultimodal"):
+        hints.append("Note: Document may require visual analysis.")
+    
+    return f"""DOCUMENT METADATA:
+{chr(10).join(hints)}
+
+LOCAL EXTRACTION RESULT (enhance this):
+{local_json}
+
+RAW DOCUMENT TEXT:
+{document_text[:60000]}
+
+INSTRUCTIONS:
+- Module name should be "{clean_name}" (if single-module document)
+- ENHANCE the local extraction above — add missing fields, fix types, improve labels
+- Keep existing correctly extracted fields and values
+- Return COMPLETE enhanced JSON (not just additions)
+- Every module MUST have at least 1 field
+- Return ONLY valid JSON, nothing else."""
+
+
+def build_enhancement_prompt(
+    document_text: str, metadata: dict, local_result: dict
+) -> dict:
+    """
+    Build the enhancement prompt dict for hybrid mode.
+    
+    Returns:
+        dict: Contains 'systemPrompt' and 'userMessage'.
+    """
+    return {
+        "systemPrompt": ENHANCEMENT_SYSTEM_PROMPT,
+        "userMessage": build_enhancement_message(document_text, metadata, local_result),
+    }
+
