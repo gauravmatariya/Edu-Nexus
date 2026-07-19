@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import KpiCard from "./KpiCard";
 import Sparkline from "./Sparkline";
@@ -19,7 +19,8 @@ const AnalyticsDashboard = () => {
       goal: 300000,
       status: "success",
       trendData: [120, 135, 148, 160, 175, 190, 205, 220, 230, 245],
-      icon: "💰"
+      icon: "💰",
+      lastUpdate: Date.now()
     },
     {
       id: 2,
@@ -31,7 +32,7 @@ const AnalyticsDashboard = () => {
       goal: 15000,
       status: "success",
       trendData: [8500, 9200, 9800, 10500, 11000, 11800, 12100, 12300, 12400, 12450],
-      icon: "👥"
+      icon: "👥
     },
     {
       id: 3,
@@ -43,7 +44,7 @@ const AnalyticsDashboard = () => {
       goal: 5.0,
       status: "warning",
       trendData: [4.2, 4.0, 3.8, 3.5, 3.3, 3.1, 3.0, 3.1, 3.2, 3.2],
-      icon: "📈"
+      icon: "📈
     },
     {
       id: 4,
@@ -55,12 +56,12 @@ const AnalyticsDashboard = () => {
       goal: 500,
       status: "success", // Lower is better for tickets
       trendData: [650, 600, 550, 500, 480, 460, 440, 430, 425, 425],
-      icon: "🎫"
+      icon: "🎫
     }
   ]);
 
   // Sample chart data
-  const revenueChartData = [
+  const [revenueChartData, setRevenueChartData] = useState([
     { name: "Jan", value: 120 },
     { name: "Feb", value: 135 },
     { name: "Mar", value: 148 },
@@ -73,9 +74,9 @@ const AnalyticsDashboard = () => {
     { name: "Oct", value: 245 },
     { name: "Nov", value: 250 },
     { name: "Dec", value: 260 }
-  ];
+  ]);
 
-  const userGrowthData = [
+  const [userGrowthData, setUserGrowthData] = useState([
     { name: "Jan", value: 8500 },
     { name: "Feb", value: 9200 },
     { name: "Mar", value: 9800 },
@@ -88,13 +89,13 @@ const AnalyticsDashboard = () => {
     { name: "Oct", value: 12450 },
     { name: "Nov", value: 12500 },
     { name: "Dec", value: 12600 }
-  ];
+  ]);
 
-  const conversionRateData = [
+  const [conversionRateData, setConversionRateData] = useState([
     { name: "Jan", value: 4.2 },
     { name: "Feb", value: 4.0 },
     { name: "Mar", value: 3.8 },
-    { name: "Apr": value: 3.5 },
+    { name: "Apr", value: 3.5 },
     { name: "May", value: 3.3 },
     { name: "Jun", value: 3.1 },
     { name: "Jul", value: 3.0 },
@@ -103,9 +104,9 @@ const AnalyticsDashboard = () => {
     { name: "Oct", value: 3.2 },
     { name: "Nov", value: 3.3 },
     { name: "Dec", value: 3.4 }
-  ];
+  ]);
 
-  const supportTicketsData = [
+  const [supportTicketsData, setSupportTicketsData] = useState([
     { name: "Jan", value: 650 },
     { name: "Feb", value: 600 },
     { name: "Mar", value: 550 },
@@ -118,10 +119,10 @@ const AnalyticsDashboard = () => {
     { name: "Oct", value: 425 },
     { name: "Nov", value: 420 },
     { name: "Dec", value: 415 }
-  ];
+  ]);
 
   // Multi-series data for more complex charts
-  const multiSeriesData = [
+  const [multiSeriesData, setMultiSeriesData] = useState([
     { name: "Jan", revenue: 120, users: 8500, conversions: 4.2 },
     { name: "Feb", revenue: 135, users: 9200, conversions: 4.0 },
     { name: "Mar", revenue: 148, users: 9800, conversions: 3.8 },
@@ -134,30 +135,226 @@ const AnalyticsDashboard = () => {
     { name: "Oct", revenue: 245, users: 12450, conversions: 3.2 },
     { name: "Nov", revenue: 250, users: 12500, conversions: 3.3 },
     { name: "Dec", revenue: 260, users: 12600, conversions: 3.4 }
-  ];
+  ]);
 
   // State for dashboard controls
   const [dateRange, setDateRange] = useState("30d");
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Simulate data updates
+  // Refs to track last update times for visual effects
+  const statsUpdateRefs = useRef(Array(4).fill(false));
+  const chartUpdateRefs = useRef({
+    revenue: false,
+    users: false,
+    conversion: false,
+    tickets: false,
+    multi: false
+  });
+
+  // Simulate realistic data updates with trending patterns
   useEffect(() => {
     const interval = setInterval(() => {
-      // Update stats with slight variations to simulate live data
-      setStats(prevStats =>
-        prevStats.map(stat => ({
-          ...stat,
-          value: Math.max(0, stat.value + (Math.random() - 0.5) * (stat.value * 0.02)),
-          trend: ((Math.random() - 0.5) * 2).toFixed(1),
-          trendData: [
-            ...stat.trendData.slice(1),
-            Math.max(0, stat.value + (Math.random() - 0.5) * (stat.value * 0.05))
-          ].slice(-10) // Keep last 10 points
-        }))
-      );
-    }, 5000);
+      // Update stats with more realistic trending patterns
+      setStats(prevStats => {
+        return prevStats.map((stat, index) => {
+          // Different update patterns for different metrics
+          let newValue = stat.value;
+          let newTrend = stat.trend;
+          let newTrendData = [...stat.trendData];
+
+          switch (stat.id) {
+            case 1: // Revenue - generally upward trend with some volatility
+              const revenueChange = (Math.random() - 0.3) * (stat.value * 0.005); // Slight upward bias
+              newValue = Math.max(0, stat.value + revenueChange);
+              newTrend = ((Math.random() - 0.3) * 0.5).toFixed(1); // Slight positive bias
+              break;
+            case 2: // Users - steady growth
+              const userChange = (Math.random() - 0.2) * (stat.value * 0.003); // Strong upward bias
+              newValue = Math.max(0, stat.value + userChange);
+              newTrend = ((Math.random() - 0.2) * 0.3).toFixed(1); // Positive bias
+              break;
+            case 3: // Conversion rate - mean reverting around 3.2
+              const conversionTarget = 3.2;
+              const conversionDiff = conversionTarget - parseFloat(stat.value);
+              const adjustment = conversionDiff * 0.05 + (Math.random() - 0.5) * 0.2; // Mean reversion + noise
+              newValue = Math.max(0.1, parseFloat(stat.value) + adjustment);
+              newTrend = (Math.random() - 0.5) * 0.4; // Small random variation
+              break;
+            case 4: // Support tickets - generally decreasing with occasional spikes
+              const ticketChange = (Math.random() - 0.4) * (stat.value * 0.004); // Slight downward bias
+              // Occasional spikes (10% chance)
+              if (Math.random() < 0.1) {
+                // Spike
+                newValue = Math.max(0, stat.value + (Math.random() * stat.value * 0.1));
+              } else {
+                // Normal decrease
+                newValue = Math.max(0, stat.value + ticketChange);
+              }
+              newTrend = ((Math.random() - 0.4) * 0.3).toFixed(1); // Slight negative bias
+              break;
+          }
+
+          // Update trend data (keep last 10 points)
+          newTrendData.shift();
+          newTrendData.push(parseFloat(newValue));
+
+          // Mark for visual update effect
+          statsUpdateRefs.current[index] = true;
+          setTimeout(() => {
+            statsUpdateRefs.current[index] = false;
+          }, 1500);
+
+          return {
+            ...stat,
+            value: Number(newValue.toFixed(2)),
+            trend: newTrend,
+            trendData: newTrendData,
+            lastUpdate: Date.now()
+          };
+        });
+      });
+
+      // Update chart data with correlated movements
+      setRevenueChartData(prevData => {
+        const updated = [...prevData];
+        const lastValue = updated[updated.length - 1].value;
+        const change = (Math.random() - 0.3) * 5; // Slight upward bias for revenue
+        const newValue = Math.max(0, lastValue + change);
+
+        updated.shift();
+        updated.push({ name: "Next", value: Number(newValue.toFixed(1)) });
+
+        // Update the name of the last item to maintain 12-month window
+        updated.forEach((item, index) => {
+          const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+          item.name = monthNames[index];
+        });
+
+        chartUpdateRefs.current.revenue = true;
+        setTimeout(() => {
+          chartUpdateRefs.current.revenue = false;
+        }, 1500);
+
+        return updated;
+      });
+
+      setUserGrowthData(prevData => {
+        const updated = [...prevData];
+        const lastValue = updated[updated.length - 1].value;
+        const change = (Math.random() - 0.2) * 30; // Strong upward bias
+        const newValue = Math.max(0, lastValue + change);
+
+        updated.shift();
+        updated.push({ name: "Next", value: Math.floor(newValue) });
+
+        // Update the name of the last item to maintain 12-month window
+        updated.forEach((item, index) => {
+          const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+          item.name = monthNames[index];
+        });
+
+        chartUpdateRefs.current.users = true;
+        setTimeout(() => {
+          chartUpdateRefs.current.users = false;
+        }, 1500);
+
+        return updated;
+      });
+
+      setConversionRateData(prevData => {
+        const updated = [...prevData];
+        const lastValue = updated[updated.length - 1].value;
+        // Mean revert around 3.2% with some volatility
+        const target = 3.2;
+        const diff = target - lastValue;
+        const change = diff * 0.03 + (Math.random() - 0.5) * 0.15;
+        const newValue = Math.max(0.1, lastValue + change);
+
+        updated.shift();
+        updated.push({ name: "Next", value: Number(newValue.toFixed(1)) });
+
+        // Update the name of the last item to maintain 12-month window
+        updated.forEach((item, index) => {
+          const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+          item.name = monthNames[index];
+        });
+
+        chartUpdateRefs.current.conversion = true;
+        setTimeout(() => {
+          chartUpdateRefs.current.conversion = false;
+        }, 1500);
+
+        return updated;
+      });
+
+      setSupportTicketsData(prevData => {
+        const updated = [...prevData];
+        const lastValue = updated[updated.length - 1].value;
+        // Generally decreasing with occasional spikes
+        let change = (Math.random() - 0.35) * 3; // Slight downward bias
+        // Occasional spikes (15% chance)
+        if (Math.random() < 0.15) {
+          // Spike upwards
+          change = Math.random() * 5;
+        }
+        const newValue = Math.max(0, lastValue + change);
+
+        updated.shift();
+        updated.push({ name: "Next", value: Math.floor(newValue) });
+
+        // Update the name of the last item to maintain 12-month window
+        updated.forEach((item, index) => {
+          const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+          item.name = monthNames[index];
+        });
+
+        chartUpdateRefs.current.tickets = true;
+        setTimeout(() => {
+          chartUpdateRefs.current.tickets = false;
+        }, 1500);
+
+        return updated;
+      });
+
+      setMultiSeriesData(prevData => {
+        const updated = [...prevData];
+        const lastItem = updated[updated.length - 1];
+
+        // Correlated updates: when revenue goes up, users tend to go up, conversions may vary
+        const revenueChange = (Math.random() - 0.3) * 5;
+        const newRevenue = Math.max(0, lastItem.revenue + revenueChange);
+        const userChange = (Math.random() - 0.2) * 25; // Users follow revenue somewhat
+        const newUsers = Math.max(0, lastItem.users + userChange);
+        // Conversion rate inversely related to revenue sometimes (when revenue up from discounts)
+        const conversionChange = (Math.random() - 0.5) * 0.3;
+        const newConversions = Math.max(0.1, lastItem.conversions + conversionChange);
+
+        updated.shift();
+        updated.push({
+          name: "Next",
+          revenue: Number(newRevenue.toFixed(1)),
+          users: Math.floor(newUsers),
+          conversions: Number(newConversions.toFixed(1))
+        });
+
+        // Update the name of the last item to maintain 12-month window
+        updated.forEach((item, index) => {
+          const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+          item.name = monthNames[index];
+        });
+
+        chartUpdateRefs.current.multi = true;
+        setTimeout(() => {
+          chartUpdateRefs.current.multi = false;
+        }, 1500);
+
+        return updated;
+      });
+    }, 3000); // Update every 3 seconds for more dynamic feel
 
     return () => clearInterval(interval);
   }, []);
@@ -209,6 +406,20 @@ const AnalyticsDashboard = () => {
     setShowDatePicker(false);
   };
 
+  // Handle refresh
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    // Simulate refresh delay
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    setRefreshing(false);
+    // In a real app, you would fetch new data here
+  };
+
+  // Handle settings toggle
+  const handleSettingsToggle = () => {
+    setShowSettings(!showSettings);
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -221,25 +432,25 @@ const AnalyticsDashboard = () => {
           <h1>Analytics Dashboard</h1>
           <div className="date-range-selector">
             <button
-              className={`btn btn-sm btn-outline ${dateRange === '7d' ? 'active' : ''}`}
+              className={`btn btn-sm ${dateRange === '7d' ? 'active' : ''}`}
               onClick={() => handleDateRangeChange('7d')}
             >
               7D
             </button>
             <button
-              className={`btn btn-sm btn-outline ${dateRange === '30d' ? 'active' : ''}`}
+              className={`btn btn-sm ${dateRange === '30d' ? 'active' : ''}`}
               onClick={() => handleDateRangeChange('30d')}
             >
               30D
             </button>
             <button
-              className={`btn btn-sm btn-outline ${dateRange === '90d' ? 'active' : ''}`}
+              className={`btn btn-sm ${dateRange === '90d' ? 'active' : ''}`}
               onClick={() => handleDateRangeChange('90d')}
             >
               90D
             </button>
             <button
-              className="btn btn-sm btn-outline"
+              className="btn btn-sm"
               onClick={() => setShowDatePicker(true)}
             >
               Custom
@@ -248,15 +459,38 @@ const AnalyticsDashboard = () => {
         </div>
 
         <div className="header-right">
-          <div className="dashboard-actions">
+          <div className="header-actions">
             <button
-              className="btn btn-sm btn-icon"
+              className="btn-refresh"
+              onClick={handleRefresh}
+              disabled={refreshing}
+            >
+              {refreshing ? (
+                <>
+                  <span className="spinner"></span>
+                  <span>Refreshing...</span>
+                </>
+              ) : (
+                <>
+                  <span className="spinner"></span>
+                  <span>Refresh</span>
+                </>
+              )}
+            </button>
+            <button
+              className="btn-icon-chart-settings"
+              onClick={handleSettingsToggle}
+              title="Settings"
+            >
+              ⋮
+            </button>
+            <button
+              className="btn-icon-chart-settings"
               onClick={() => setShowExportMenu(true)}
               title="Export"
             >
               ⬇️
             </button>
-            <button className="btn btn-sm btn-outline">Refresh</button>
           </div>
         </div>
       </div>
@@ -348,13 +582,43 @@ const AnalyticsDashboard = () => {
         </div>
       )}
 
+      {/* Settings Menu */}
+      {showSettings && (
+        <div className="settings-menu-overlay" onClick={handleSettingsToggle}>
+          <div className="settings-menu-content" onClick={(e) => e.stopPropagation()}>
+            <div className="widget-settings-menu">
+              <div className="widget-settings-item">
+                <span className="widget-settings-item-icon">🔄</span>
+                <span className="widget-settings-item-label">Auto Refresh</span>
+              </div>
+              <div className="widget-settings-item">
+                <span className="widget-settings-item-icon">🎨</span>
+                <span className="widget-settings-item-label">Theme</span>
+              </div>
+              <div className="widget-settings-item">
+                <span className="widget-settings-item-icon">📊</span>
+                <span className="widget-settings-item-label">Chart Settings</span>
+              </div>
+              <div className="widget-settings-item">
+                <span className="widget-settings-item-icon">⏰</span>
+                <span className="widget-settings-item-label">Timezone</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="dashboard-grid">
-        {stats.map(stat => (
+        {stats.map((stat, index) => (
           <motion.div
             key={stat.id}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 * stat.id, duration: 0.6 }}
+            transition={{ delay: 0.1 * (index + 1), duration: 0.6 }}
+            style={{
+              transform: statsUpdateRefs.current[index] ? 'scale(1.02)' : 'scale(1)',
+              transition: 'transform 0.3s ease'
+            }}
           >
             <KpiCard
               title={stat.title}
@@ -370,6 +634,7 @@ const AnalyticsDashboard = () => {
               showGoal={true}
               animateCount={true}
               duration={1500}
+              isUpdating={statsUpdateRefs.current[index]}
             />
           </motion.div>
         ))}
@@ -402,6 +667,7 @@ const AnalyticsDashboard = () => {
               unit="$"
               height={250}
               showLegend={false}
+              isUpdating={chartUpdateRefs.current.revenue}
             />
           </div>
 
@@ -428,6 +694,7 @@ const AnalyticsDashboard = () => {
               unit=""
               height={250}
               showLegend={false}
+              isUpdating={chartUpdateRefs.current.users}
             />
           </div>
 
@@ -454,6 +721,7 @@ const AnalyticsDashboard = () => {
               unit="%"
               height={250}
               showLegend={false}
+              isUpdating={chartUpdateRefs.current.conversion}
             />
           </div>
 
@@ -480,6 +748,7 @@ const AnalyticsDashboard = () => {
               unit=""
               height={250}
               showLegend={false}
+              isUpdating={chartUpdateRefs.current.tickets}
             />
           </div>
         </div>
@@ -512,6 +781,7 @@ const AnalyticsDashboard = () => {
               unit="$"
               height={250}
               showLegend={true}
+              isUpdating={chartUpdateRefs.current.multi}
             />
           </div>
 
@@ -538,6 +808,7 @@ const AnalyticsDashboard = () => {
               unit=""
               height={250}
               showLegend={true}
+              isUpdating={chartUpdateRefs.current.multi}
             />
           </div>
 
@@ -569,6 +840,7 @@ const AnalyticsDashboard = () => {
               unit=""
               height={250}
               showLegend={true}
+              isUpdating={chartUpdateRefs.current.multi}
             />
           </div>
 
@@ -601,6 +873,7 @@ const AnalyticsDashboard = () => {
               unit=""
               height={250}
               showLegend={true}
+              isUpdating={chartUpdateRefs.current.multi}
             />
           </div>
         </div>

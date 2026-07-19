@@ -13,7 +13,34 @@
 }
 
 .advanced-chart-container:hover {
+  box-shadow: var(--glass-border);
+  box-shadow: var(--shadow-md);
+  transition: var(--transition);
+}
+
+.advanced-chart-container:hover {
   box-shadow: var(--shadow-lg);
+}
+
+/* Update visual effect */
+.advanced-chart-container.updating {
+  box-shadow:
+    0 0 0 3px rgba(255, 255, 255, 0.2),
+    var(--shadow-md);
+  animation: chartPulse 2s ease-in-out infinite;
+}
+
+@keyframes chartPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 3px rgba(255, 255, 255, 0.2),
+      var(--shadow-md);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px rgba(255, 255, 255, 0.3),
+      var(--shadow-md);
+  }
 }
 
 .chart-placeholder {
@@ -82,7 +109,7 @@ body.light-theme .recharts-cartesian-grid-v {
   display: none !important;
 }
 
-.reblasts-axis-text {
+.recharts-axis-text {
   font-size: 0.75rem !important;
   fill: var(--color-text-muted) !important;
 }
@@ -113,11 +140,9 @@ body.light-theme .recharts-cartesian-grid-v {
   transition: all 0.3s ease;
 }
 
-.recharts-bar-rectangle:hover,
-.recharts-line:hover,
-.recharts-area:hover,
-.recharts-pie-sector:hover {
-  /* Hover effects will be handled by recharts internally */
+/* Update animation overrides */
+.recharts-layer.updating {
+  /* These will be overridden by the specific animation props */
 }
 
 /* Responsive adjustments */

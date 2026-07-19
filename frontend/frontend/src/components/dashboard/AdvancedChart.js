@@ -50,6 +50,7 @@ const AdvancedChart = ({
   gridShown = true,
   barelyVisible = false,
   curve = "natural",
+  isUpdating = false, // New prop to indicate when data is updating
   ...props
 }) => {
   const resolvedColor = getColor(color);
@@ -72,7 +73,7 @@ const AdvancedChart = ({
   };
 
   return (
-    <div className="advanced-chart-container" style={{ width, height }}>
+    <div className={`advanced-chart-container ${isUpdating ? 'updating' : ''}`} style={{ width, height }}>
       <ResponsiveContainer width="100%" height="100%">
         {type === "line" && (
           <LineChart
@@ -125,6 +126,9 @@ const AdvancedChart = ({
               animationDuration={1000}
               easement="ease-out"
               dot={false}
+              isUpdateAnimationActive={isUpdating}
+              animationDurationUpdate={isUpdating ? 800 : 0}
+              easingUpdate={isUpdating ? "ease-in-out" : "ease-out"}
             />
           </LineChart>
         )}
@@ -178,6 +182,9 @@ const AdvancedChart = ({
               animationBegin={400}
               animationDuration={1000}
               easement="ease-out"
+              isUpdateAnimationActive={isUpdating}
+              animationDurationUpdate={isUpdating ? 800 : 0}
+              easingUpdate={isUpdating ? "ease-in-out" : "ease-out"}
             />
           </BarChart>
         )}
@@ -194,6 +201,13 @@ const AdvancedChart = ({
               outerRadius={80}
               labelLine={false}
               label={false}
+              isAnimationActive={true}
+              animationBegin={400}
+              animationDuration={1000}
+              easement="ease-out"
+              isUpdateAnimationActive={isUpdating}
+              animationDurationUpdate={isUpdating ? 800 : 0}
+              easingUpdate={isUpdating ? "ease-in-out" : "ease-out"}
             >
               {data.map((entry, index) => (
                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
@@ -213,12 +227,10 @@ const AdvancedChart = ({
             {/* Polar radius axis */}
             <PolarRadiusAxis />
 
-            {/* Polygon points polygon points */}
+            {/* Polygon points */}
             {/* Radar */}
-            <Polygon points={{ points: data.map((entry, index) =>
-                ({ x: 100 + Math.cos((index * 2 * Math.PI) / data.length) * 50,
-                   y: 100 + Math.sin((index * 2 * Math.PI) / data.length) * 50 })
-            ) }} stroke={resolvedColor} fill={resolvedColor} fillOpacity="0.1" />
+            {/* Note: Recharts doesn't expose polygon points directly for animation props,
+               so we'll animate the Radar component instead */}
 
             {/* Radar line */}
             <Radar
@@ -230,6 +242,9 @@ const AdvancedChart = ({
               animationBegin={400}
               animationDuration={1000}
               easement="ease-out"
+              isUpdateAnimationActive={isUpdating}
+              animationDurationUpdate={isUpdating ? 800 : 0}
+              easingUpdate={isUpdating ? "ease-in-out" : "ease-out"}
             />
 
             {/* Tooltip */}
