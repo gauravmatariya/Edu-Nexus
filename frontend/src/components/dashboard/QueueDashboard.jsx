@@ -81,10 +81,11 @@ export default function QueueDashboard({ showToast }) {
       setJobs(res.jobs || []);
     } catch (err) {
       console.error("Queue load error:", err);
+      showToast?.("Failed to load queue data", "error");
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter, showToast]);
 
   useEffect(() => {
     loadJobs();

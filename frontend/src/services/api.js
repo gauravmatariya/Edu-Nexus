@@ -338,7 +338,7 @@ export const exportTemplateReport = (moduleId) => {
     window.URL.revokeObjectURL(dlUrl);
     a.remove();
   }).catch(err => {
-    alert("Template memory not found or export failed.");
+    throw new Error("Template memory not found or export failed.");
   });
 };
 

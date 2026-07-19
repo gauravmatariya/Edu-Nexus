@@ -133,6 +133,7 @@ function App() {
       }
     } catch (err) {
       console.error("Drive status check failed", err);
+      showToast?.("Failed to check Google Drive status", "warning");
     }
   }, []);
 

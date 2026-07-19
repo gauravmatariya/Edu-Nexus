@@ -291,6 +291,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           <span className="module-record-badge">{activeModule.fields.length} fields</span>
         </div>
         <DynamicForm module={activeModule}
+            showToast={showToast}
           onSave={(values, updatedFields) => handleFormSave(activeModule, values, updatedFields)}
           onCancel={() => setActiveModule(null)}
           onClear={() => { removeFilledModule(activeModule.moduleId); setActiveModule(null); }} />
@@ -544,12 +545,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
       {/* Create Module Modal */}
       {showCreateModal && (
-        <ModuleFormModal mode="create" onClose={() => setShowCreateModal(false)} onSubmit={handleCreateModule} />
+        <ModuleFormModal mode="create" onClose={() => setShowCreateModal(false)} onSubmit={handleCreateModule} showToast={showToast} />
       )}
 
       {/* Edit Module Modal */}
       {editingModule && (
-        <ModuleFormModal mode="edit" module={editingModule} onClose={() => setEditingModule(null)} onSubmit={handleEditModule} onDelete={handleDeleteModule} />
+        <ModuleFormModal mode="edit" module={editingModule} onClose={() => setEditingModule(null)} onSubmit={handleEditModule} onDelete={handleDeleteModule} showToast={showToast} />
       )}
 
       {/* Role Access Editor Modal (Super Admin) */}
@@ -608,6 +609,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
   const [showMissing, setShowMissing]     = useState(false);
   const [showConflicts, setShowConflicts] = useState(false);
   const [autoFillApplied, setAutoFillApplied] = useState(false);
+  const [autoFillApiComplete, setAutoFillApiComplete] = useState(false); // Track if API call completed
 
   useEffect(() => {
     fetchUserData(userId).then(data => {
@@ -625,24 +627,37 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
     });
   }, [module.name, userId]);
 
+  // Handle case where API completes after progress animation finished
+  useEffect(() => {
+    if (autoFillApiComplete && autoFillPhase === "progress") {
+      if (autoFillData) {
+        setAutoFillPhase("preview");
+      } else {
+        setAutoFillPhase("form");
+      }
+    }
+  }, [autoFillApiComplete, autoFillPhase, autoFillData]);
+
   const [showFieldBuilder, setShowFieldBuilder] = useState(false);
   const [editingFieldIndex, setEditingFieldIndex] = useState(null);
   const [newField, setNewField] = useState({ label: "", type: "text", required: false, options: "" });
 
-  const handleChange = (name, val) => {
+  const handleChange = useCallback((name, val) => {
     setValues(prev => ({ ...prev, [name]: val }));
-  };
+  }, [setValues]);
 
   // ── Auto Fill: Start Analysis ──────────────────────────────────────
-  const handleAutoFill = async () => {
+  const handleAutoFill = useCallback(async () => {
     setAutoFillPhase("progress");
     setAutoFillRunning(true);
+    setAutoFillApiComplete(false); // Reset API completion flag
     try {
       const result = await analyzeAutoFill(
         module.moduleId || module.name,
         fields.map(f => ({ name: f.name, label: f.label, type: f.type }))
       );
       setAutoFillData(result);
+      setAutoFillApiComplete(true); // Mark API as complete
 
       if (result.autoFilled && result.autoFilled.length > 0) {
         const newValues = { ...values };
@@ -655,29 +670,32 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
       }
     } catch (err) {
       console.error("Auto-fill error:", err);
-      alert("Auto-fill analysis failed. You can fill the form manually.");
+      showToast?.("Auto-fill analysis failed. You can fill the form manually.", "error");
+      setAutoFillApiComplete(true); // Mark API as complete (even though failed)
       setAutoFillPhase("form");
     }
     setAutoFillRunning(false);
-  };
+  }, [module.moduleId, module.name, fields, values, setAutoFillPhase, setAutoFillRunning, setAutoFillData, setAutoFillApiComplete, setValues, analyzeAutoFill]);
 
-  const handleProgressComplete = () => {
-    if (autoFillData) {
-      setAutoFillPhase("preview");
-    } else {
-      setTimeout(() => {
-        if (autoFillData) setAutoFillPhase("preview");
-        else setAutoFillPhase("form");
-      }, 1000);
+  const handleProgressComplete = useCallback(() => {
+    // Only proceed to preview when both progress animation is complete AND API call is done
+    if (autoFillApiComplete) {
+      if (autoFillData) {
+        setAutoFillPhase("preview");
+      } else {
+        // API completed but no data (error case already handled in handleAutoFill)
+        setAutoFillPhase("form");
+      }
     }
-  };
+    // If API not done yet, do nothing - will be handled when API completes
+  }, [autoFillApiComplete, autoFillData, setAutoFillPhase]);
 
-  const handleApplyAutoFill = () => {
+  const handleApplyAutoFill = useCallback(() => {
     setAutoFillApplied(true);
     setAutoFillPhase("form");
     if (autoFillData?.missing?.length > 0) setShowMissing(true);
     if (autoFillData?.conflicts?.length > 0) setShowConflicts(true);
-  };
+  }, [setAutoFillApplied, setAutoFillPhase, autoFillData]);
 
   const handleResolveConflict = (fieldName, selectedValue) => {
     setValues(prev => ({ ...prev, [fieldName]: selectedValue }));
@@ -701,10 +719,10 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
       return false;
     });
 
-    if (missing) { 
+    if (missing) {
       const exactName = missing.label || missing.name;
-      alert(`Please fill: ${exactName}`); 
-      return; 
+      showToast?.(`Please fill: ${exactName}`, "error");
+      return;
     }
     
     try {
@@ -741,7 +759,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
     }
   };
 
-  const handleReset = async () => {
+  const handleReset = useCallback(async () => {
     if (window.confirm("Clear all data in this form? It will be deleted permanently.")) {
       try {
         await clearUserData(userId, module.name);
@@ -756,10 +774,10 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
         onCancel?.();
       } catch (err) {
         console.error("Clear error:", err);
-        alert(err.response?.data?.message || "Failed to clear data. Please try again.");
+        showToast?.(err.response?.data?.message || "Failed to clear data. Please try again.", "error");
       }
     }
-  };
+  }, [clearUserData, userId, module.name, module.fields, setValues, onClear, onCancel]);
 
   const openAddBuilder = () => {
     setNewField({ label: "", type: "text", required: false, options: "" });
@@ -784,7 +802,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
   };
 
   const saveBuiltField = () => {
-    if (!newField.label.trim()) return alert("Field Name is required");
+    if (!newField.label.trim()) return showToast?.("Field Name is required", "error");
     const name = newField.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
     const built = {
       name,
@@ -823,7 +841,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
     return (
       <div className="dashboard-view animate-fade-in" style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "60vh" }}>
         <AutoFillProgress
-          isRunning={autoFillRunning || !autoFillData}
+          isRunning={autoFillPhase === "progress"}
           onComplete={handleProgressComplete}
         />
       </div>
@@ -1047,10 +1065,10 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
                   if (onTemplateChanged) {
                     onTemplateChanged(res.module || null);
                   }
-                  alert("✅ Template updated! New fields are ready to fill.");
+                  showToast?.("✅ Template updated! New fields are ready to fill.", "success");
                 }
               } catch (err) {
-                alert(err.response?.data?.error || "Failed to change template. Please try again.");
+                showToast?.(err.response?.data?.error || "Failed to change template. Please try again.", "error");
               } finally {
                 e.target.value = null;
               }
@@ -1094,7 +1112,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
 // ═══════════════════════════════════════════════════════════════════════════
 // Module Form Modal — shared for Create & Edit
 // ═══════════════════════════════════════════════════════════════════════════
-function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
+function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete, showToast }) {
   const isEdit = mode === "edit";
   const [name, setName] = useState(isEdit ? module.name : "");
   const icon = autoSelectIcon(name);
@@ -1131,7 +1149,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!name.trim()) { alert("Module name is required"); return; }
+    if (!name.trim()) { showToast?.("Module name is required", "error"); return; }
     const cleanFields = fields.filter(f => f.label.trim()).map(f => ({
       name: f.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, ""),
       label: f.label.trim(),
@@ -1141,8 +1159,8 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
         ? (typeof f.options === "string" ? f.options.split(",").map(s => s.trim()).filter(Boolean) : f.options || [])
         : [],
     }));
-    if (cleanFields.length === 0) { alert("At least one field is required"); return; }
-    if (roleAccess.length === 0) { alert("Select at least one role"); return; }
+    if (cleanFields.length === 0) { showToast?.("At least one field is required", "error"); return; }
+    if (roleAccess.length === 0) { showToast?.("Select at least one role", "error"); return; }
     setSaving(true);
     try { await onSubmit({ name: name.trim(), icon, fields: cleanFields, role_access: roleAccess, year: parseInt(year, 10), description, moduleColor, coverImage, theme }); }
     finally { setSaving(false); }
@@ -1172,7 +1190,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete }) {
                         ...f,
                         options: Array.isArray(f.options) ? f.options.join(", ") : (f.options || "")
                       })));
-                      alert("Template updated! Review the updated fields and click Save Changes.");
+                      showToast?.("Template updated! Review the updated fields and click Save Changes.", "success");
                     }
                   } catch (err) {
                     alert(err.response?.data?.error || "Failed to change template");
@@ -1440,6 +1458,9 @@ function SendBatchModal({ modules, preselectedModule, onClose, onSend, showToast
       const fTarget       = recipientType === "faculty" ? facultyTarget : "all";
       const targetUserIds = (recipientType === "faculty" && facultyTarget === "custom") ? selectedFacultyIds : [];
       await onSend(batchName.trim(), selectedIds, targetRoles, fTarget, [], targetUserIds);
+    } catch (err) {
+      console.error("Send error:", err);
+      showToast?.(err.response?.data?.message || err.message || "Failed to send module", "error");
     } finally {
       setSending(false);
     }

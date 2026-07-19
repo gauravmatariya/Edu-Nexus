@@ -593,11 +593,21 @@ function AdminSubmissionsPanel({ onBack, showToast }) {
           <button
             className="btn primary-btn small-btn"
             style={{ background: "linear-gradient(135deg,#f59e0b,#d97706)", opacity: (exporting || !filterModuleId) ? 0.75 : 1 }}
-            onClick={() => exportTemplateReport(filterModuleId)}
+            onClick={async () => {
+              setExporting(true);
+              try {
+                await exportTemplateReport(filterModuleId);
+                showToast?.("📥 Template export started");
+              } catch (e) {
+                showToast?.(e.response?.data?.error || "Template export failed", "error");
+              } finally {
+                setExporting(false);
+              }
+            }}
             disabled={exporting || !filterModuleId}
             title="Export using the original template format (select a module first)"
           >
-            <DownloadIcon /> Export Template
+            {exporting ? <><span className="spinner" style={{ width: 13, height: 13 }} /> Exporting…</> : <><DownloadIcon /> Export Template</>}
           </button>
         </div>
       </div>

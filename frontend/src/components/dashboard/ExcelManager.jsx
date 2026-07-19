@@ -70,14 +70,20 @@ function ExcelManager({ onRefresh, showToast }) {
   const loadDbRecords = React.useCallback(() => {
     fetchRecords()
       .then(setDbRecords)
-      .catch((err) => console.error("Data Manager fetch error:", err));
-  }, []);
+      .catch((err) => {
+        console.error("Data Manager fetch error:", err);
+        showToast?.("Failed to load data records", "error");
+      });
+  }, [showToast]);
 
   const loadModules = React.useCallback(() => {
     fetchModules()
       .then(setAllModules)
-      .catch((err) => console.error("Data Manager modules fetch error:", err));
-  }, []);
+      .catch((err) => {
+        console.error("Data Manager modules fetch error:", err);
+        showToast?.("Failed to load modules", "error");
+      });
+  }, [showToast]);
 
   React.useEffect(() => {
     loadDbRecords();
@@ -396,10 +402,11 @@ function ExcelManager({ onRefresh, showToast }) {
       if (res.success) setKnowledgeData(res.records || []);
     } catch (err) {
       console.error("Knowledge load error:", err);
+      showToast?.("Failed to load knowledge data", "error");
     } finally {
       setKnowledgeLoading(false);
     }
-  }, []);
+  }, [showToast]);
 
   // Load field version history
   const loadFieldHistory = async (moduleId, fieldName, fieldLabel, userId) => {
@@ -435,7 +442,13 @@ function ExcelManager({ onRefresh, showToast }) {
   // ─────────────────────────────────────────────────────────────────────────
   if (view === VIEW_MODULE && expandedModule) {
     const moduleData = visibleModules.find(m => m.sectionName === expandedModule);
-    if (!moduleData) { backToBundle(); return null; }
+    if (!moduleData) {
+      // Module data no longer available (may have been filtered out or removed)
+      // Go back to bundle view and show a helpful message
+      backToBundle();
+      showToast?.("Module data is no longer available", "warning");
+      return null;
+    }
     const { activity, records, sectionName } = moduleData;
     const headers = getHeaders(sectionName);
 

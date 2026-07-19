@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
 import { fetchUsers, fetchFaculty, fetchStudents, createUser, deleteUser, updateUserRole } from "../../services/api";
+import useToast from "../../hooks/useToast";
 
 /**
  * UserManagement — RBAC administration panel.
@@ -58,6 +59,7 @@ function UserManagement({ currentUser }) {
       setError("");
     } catch (err) {
       setError(err.response?.data?.error || "Failed to fetch users");
+      showToast(err.response?.data?.error || "Failed to fetch users", "error");
     } finally {
       setLoading(false);
     }
@@ -74,7 +76,7 @@ function UserManagement({ currentUser }) {
       });
       loadUsers();
     } catch (err) {
-      alert("Error: " + (err.response?.data?.error || err.message));
+      showToast(err.response?.data?.error || "Failed to create user", "error");
     } finally {
       setSubmitting(false);
     }
@@ -86,7 +88,7 @@ function UserManagement({ currentUser }) {
       await deleteUser(id);
       loadUsers();
     } catch (err) {
-      alert("Error: " + (err.response?.data?.error || err.message));
+      showToast(err.response?.data?.error || "Failed to delete user", "error");
     }
   };
 
@@ -96,7 +98,7 @@ function UserManagement({ currentUser }) {
       await updateUserRole(id, newRole);
       loadUsers();
     } catch (err) {
-      alert("Role update failed: " + (err.response?.data?.error || err.message));
+      showToast(err.response?.data?.error || "Failed to update role", "error");
     }
   };
 
