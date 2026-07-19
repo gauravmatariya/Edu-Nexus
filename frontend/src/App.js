@@ -372,6 +372,13 @@ function App() {
                   <EnterpriseAIView user={loggedInUser} showToast={showToast} />
                 </motion.div>
               )}
+
+              {/* ── Analytics Dashboard ── */}
+              {currentView === "analyticsDashboard" && (
+                <motion.div key="analyticsDashboard" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
+                  <AnalyticsDashboard />
+                </motion.div>
+              )}
             </AnimatePresence>
           </Suspense>
         </main>

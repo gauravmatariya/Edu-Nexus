@@ -50,8 +50,7 @@ const Chart = ({
     );
   }
 
-  // Extract x and y values
-  const xValues = data.map(d => d.x);
+  // Extract y values
   const yValues = data.map(d => d.y);
 
   // Calculate scales

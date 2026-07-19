@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import KpiCard from "../components/dashboard/KpiCard";
-import Sparkline from "../components/dashboard/Sparkline";
 import Chart from "../components/dashboard/Chart";
 import "./AnalyticsDashboard.css";
 
