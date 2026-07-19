@@ -1,0 +1,122 @@
+.chart-container {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: var(--glass-border);
+  box-shadow: var(--shadow-md);
+  transition: var(--transition);
+}
+
+.chart-container:hover {
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-2px);
+}
+
+.chart-content {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 1rem;
+}
+
+.chart-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin-bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chart-tooltip {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.8);
+  color: white;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+  pointer-events: none;
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+}
+
+.chart-tooltip.show {
+  opacity: 1;
+}
+
+.chart-grid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.chart-grid-line {
+  stroke: rgba(255, 255, 255, 0.05);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 1;
+}
+
+.chart-axis text {
+  fill: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+/* Dark/light mode adjustments */
+body.light-theme .chart-container {
+  /* Variables handle most of this */
+}
+
+body.light-theme .chart-title {
+  color: var(--color-text-primary);
+}
+
+body.light-theme .chart-tooltip {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+body.light-theme .chart-grid-line {
+  stroke: rgba(0, 0, 0, 0.05);
+}
+
+body.light-theme .chart-axis {
+  stroke: rgba(0, 0, 0, 0.1);
+}
+
+body.light-theme .chart-axis text {
+  fill: var(--color-text-muted);
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .chart-container {
+    padding: 0.5rem;
+  }
+
+  .chart-title {
+    font-size: 1rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .chart-tooltip {
+    font-size: 0.75rem;
+    padding: 0.4rem 0.6rem;
+  }
+}

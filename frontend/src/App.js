@@ -42,6 +42,7 @@ const UserProfile     = React.lazy(() => import("./components/dashboard/UserProf
 const AdminDashboard = React.lazy(() => import("./pages/admin/AdminDashboard"));
 const FacultyDashboard = React.lazy(() => import("./pages/faculty/FacultyDashboard"));
 const StudentDashboard = React.lazy(() => import("./pages/student/StudentDashboard"));
+const AnalyticsDashboard = React.lazy(() => import("./pages/AnalyticsDashboard"));
 
 // Role Logic Views (Lazy loaded)
 const FacultyData = React.lazy(() => import("./pages/faculty/FacultyData"));
