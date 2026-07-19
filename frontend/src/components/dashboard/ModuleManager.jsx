@@ -590,7 +590,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // Dynamic Form — renders fields based on module definition
 // ═══════════════════════════════════════════════════════════════════════════
-export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChanged }) {
+export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChanged, showToast }) {
   const [fields, setFields] = useState(() => [...(module.fields || [])]);
   const [values, setValues] = useState(() => {
     const init = {};
@@ -605,7 +605,6 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
   // ── Auto Fill State ──────────────────────────────────────────────────
   const [autoFillPhase, setAutoFillPhase] = useState("loading"); // "loading" | "dialog" | "progress" | "preview" | "form"
   const [autoFillData, setAutoFillData]   = useState(null);
-  const [autoFillRunning, setAutoFillRunning] = useState(false);
   const [showMissing, setShowMissing]     = useState(false);
   const [showConflicts, setShowConflicts] = useState(false);
   const [autoFillApplied, setAutoFillApplied] = useState(false);
@@ -649,7 +648,6 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
   // ── Auto Fill: Start Analysis ──────────────────────────────────────
   const handleAutoFill = useCallback(async () => {
     setAutoFillPhase("progress");
-    setAutoFillRunning(true);
     setAutoFillApiComplete(false); // Reset API completion flag
     try {
       const result = await analyzeAutoFill(
@@ -674,8 +672,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
       setAutoFillApiComplete(true); // Mark API as complete (even though failed)
       setAutoFillPhase("form");
     }
-    setAutoFillRunning(false);
-  }, [module.moduleId, module.name, fields, values, setAutoFillPhase, setAutoFillRunning, setAutoFillData, setAutoFillApiComplete, setValues, analyzeAutoFill]);
+  }, [module.moduleId, module.name, fields, values, setAutoFillPhase, setAutoFillData, setAutoFillApiComplete, setValues, analyzeAutoFill]);
 
   const handleProgressComplete = useCallback(() => {
     // Only proceed to preview when both progress animation is complete AND API call is done
