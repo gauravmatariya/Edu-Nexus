@@ -393,11 +393,13 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                     disabled={!selectedBundleId}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setShowCustomizeDropdown(!showCustomizeDropdown);
+                      if (e.nativeEvent) e.nativeEvent.stopImmediatePropagation();
+                      setShowCustomizeDropdown(prev => !prev);
                     }}
                     style={{
                       opacity: selectedBundleId ? 1 : 0.5,
-                      cursor: selectedBundleId ? "pointer" : "not-allowed"
+                      cursor: selectedBundleId ? "pointer" : "not-allowed",
+                      background: selectedBundleId ? "rgba(255, 255, 255, 0.15)" : "rgba(255, 255, 255, 0.05)"
                     }}
                   >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
