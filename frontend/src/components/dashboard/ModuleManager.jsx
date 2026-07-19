@@ -795,7 +795,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
   };
 
   const deleteField = (index) => {
-    if (fields.length <= 1) { alert("At least one field is required."); return; }
+    if (fields.length <= 1) { showToast?.("At least one field is required", "error"); return; }
     if (window.confirm("Remove this field?")) {
       setFields(prev => prev.filter((_, i) => i !== index));
     }
@@ -1193,7 +1193,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete, showToast 
                       showToast?.("Template updated! Review the updated fields and click Save Changes.", "success");
                     }
                   } catch (err) {
-                    alert(err.response?.data?.error || "Failed to change template");
+                    showToast?.(err.response?.data?.error || "Failed to change template", "error");
                   } finally {
                     setSaving(false);
                     e.target.value = null; // reset

@@ -23,6 +23,7 @@ function UserManagement({ currentUser }) {
     fullName: "", username: "", email: "", mobile: "", password: "", role: "student", department: "",
   });
   const [submitting, setSubmitting] = useState(false);
+  const { showToast } = useToast();
 
   useEffect(() => {
     loadUsers();
