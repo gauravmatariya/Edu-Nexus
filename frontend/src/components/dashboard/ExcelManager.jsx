@@ -125,19 +125,32 @@ function ExcelManager({ onRefresh, showToast }) {
       const records = recordsByModule[sectionName] || [];
       if (records.length === 0 || seen.has(sectionName)) return;
       seen.add(sectionName);
+      
       let activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
       if (!activity) {
-        const fieldCount = records[0] ? Object.keys(records[0]).filter(k => k !== "_id").length : 0;
-        activity = {
-          id: sectionName, sheetSection: sectionName,
-          title: sectionName, name: sectionName, icon: "📋",
-          fields: Array(fieldCount).fill({ name: "", label: "" }),
-        };
+        const customModule = allModules.find(m => m.name === sectionName);
+        if (customModule) {
+          activity = {
+            id: customModule.moduleId || sectionName,
+            sheetSection: sectionName,
+            title: customModule.name,
+            name: customModule.name,
+            icon: customModule.icon || "📄",
+            fields: customModule.fields || [],
+          };
+        } else {
+          const fieldCount = records[0] ? Object.keys(records[0]).filter(k => k !== "_id" && !k.startsWith("_")).length : 0;
+          activity = {
+            id: sectionName, sheetSection: sectionName,
+            title: sectionName, name: sectionName, icon: "📄",
+            fields: Array(fieldCount).fill({ name: "", label: "" }),
+          };
+        }
       }
       result.push({ activity, records, sectionName });
     });
     return result;
-  }, [recordsByModule]);
+  }, [recordsByModule, allModules]);
 
   const totalRecords = React.useMemo(
     () => visibleModules.reduce((sum, m) => sum + m.records.length, 0),
@@ -207,23 +220,29 @@ function ExcelManager({ onRefresh, showToast }) {
 
   // ── getHeaders helper ─────────────────────────────────────────────────
   const getHeaders = React.useCallback((sectionName) => {
-    const records    = recordsByModule[sectionName] || [];
-    const firstRecord = records[0];
-    if (firstRecord && typeof firstRecord === "object") {
-      const actualKeys = Object.keys(firstRecord).filter(k => !k.startsWith("_"));
-      if (actualKeys.length > 0) {
-        const activity  = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
-        const labelMap  = {};
-        if (activity && activity.fields) activity.fields.forEach(f => { labelMap[f.name] = f.label; });
-        return actualKeys.map(k => ({ key: k, label: labelMap[k] || formatFieldLabel(k) || k }));
-      }
-    }
+    // 1. Check hardcoded modules
     const activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
     if (activity && activity.fields && activity.fields.length > 0) {
       return activity.fields.map(f => ({ key: f.name, label: f.label }));
     }
+    
+    // 2. Check dynamic custom modules
+    const customModule = allModules.find(m => m.name === sectionName);
+    if (customModule && customModule.fields && customModule.fields.length > 0) {
+      return customModule.fields.map(f => ({ key: f.name, label: f.label }));
+    }
+    
+    // 3. Fallback to DB record keys
+    const records = recordsByModule[sectionName] || [];
+    const firstRecord = records[0];
+    if (firstRecord && typeof firstRecord === "object") {
+      const actualKeys = Object.keys(firstRecord).filter(k => !k.startsWith("_"));
+      if (actualKeys.length > 0) {
+        return actualKeys.map(k => ({ key: k, label: formatFieldLabel(k) || k }));
+      }
+    }
     return [];
-  }, [recordsByModule]);
+  }, [recordsByModule, allModules]);
 
   // ── Export helpers ────────────────────────────────────────────────────
   // Exports ONLY the modules belonging to the currently open bundle
