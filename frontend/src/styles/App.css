@@ -12713,3 +12713,102 @@ body.light-theme .module-form-header {
   border-top: 1px solid var(--surface-border);
   padding-top: 16px;
 }
+
+/* ── Enterprise AI Analytics Grid & Cards ── */
+.admin-dash-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-bottom: 32px;
+}
+
+.admin-dash-ai-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  cursor: default;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+  animation: adminCardIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.admin-dash-ai-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at top right, var(--card-glow, rgba(99,102,241,0.15)), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+
+.admin-dash-ai-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 30px -8px var(--card-glow, rgba(0,0,0,0.25));
+  border-color: rgba(99, 102, 241, 0.25);
+}
+
+.admin-dash-ai-card:hover::before {
+  opacity: 1;
+}
+
+.admin-dash-ai-card-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  transition: transform 0.3s ease;
+}
+
+.admin-dash-ai-card:hover .admin-dash-ai-card-icon {
+  transform: scale(1.08) rotate(-3deg);
+}
+
+.admin-dash-ai-card-value {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.admin-dash-ai-suffix {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.admin-dash-ai-card-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Responsive layout for AI cards */
+@media (max-width: 1024px) {
+  .admin-dash-ai-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 576px) {
+  .admin-dash-ai-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
