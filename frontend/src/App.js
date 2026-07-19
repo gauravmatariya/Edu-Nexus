@@ -10,6 +10,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import "./styles/App.css";
+import "./styles/mobile-responsive.css";
 
 // Layout
 import Sidebar from "./layouts/Sidebar";
@@ -23,7 +25,7 @@ import Toast from "./components/common/Toast";
 import Modal from "./components/common/Modal";
 
 // Hooks
-import useAuth from "./hooks/useAuth";
+import useAuth  from "./hooks/useAuth";
 import useToast from "./hooks/useToast";
 
 // API
@@ -42,7 +44,6 @@ const UserProfile     = React.lazy(() => import("./components/dashboard/UserProf
 const AdminDashboard = React.lazy(() => import("./pages/admin/AdminDashboard"));
 const FacultyDashboard = React.lazy(() => import("./pages/faculty/FacultyDashboard"));
 const StudentDashboard = React.lazy(() => import("./pages/student/StudentDashboard"));
-const AnalyticsDashboard = React.lazy(() => import("./pages/AnalyticsDashboard"));
 
 // Role Logic Views (Lazy loaded)
 const FacultyData = React.lazy(() => import("./pages/faculty/FacultyData"));
@@ -68,12 +69,12 @@ function getDefaultView(role) {
 }
 
 const ALLOWED_VIEWS = {
-  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "analyticsDashboard"],
-  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "analyticsDashboard"],
-  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "analyticsDashboard"],
-  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "analyticsDashboard"],
-  faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "aiCopilot", "analyticsDashboard"],
-  student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules", "aiCopilot", "analyticsDashboard"],
+  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
+  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
+  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
+  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
+  faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "aiCopilot"],
+  student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules", "aiCopilot"],
 };
 
 function App() {
@@ -88,7 +89,7 @@ function App() {
   const [selectedBatchId, setSelectedBatchId] = useState(null);
 
   // ── Stored activity data ────────────────────────────────────────────────
-  // ── File name for exporting ─────────────────────────────────────────────
+  // ── File name for exporting ────────────────────────────────────────────
   const [activeFileName,      setActiveFileName]      = useState("");
   const [showFileNamePrompt,  setShowFileNamePrompt]  = useState(false);
   const [newFileName,         setNewFileName]         = useState("");
@@ -165,10 +166,10 @@ function App() {
   }, [loggedInUser?.role]);
 
   // ── Shared Framer Motion transition — single object, never recreated ──
-  const motionTransition = useMemo(() => ({ type: "spring", stiffness: 350, damping: 30 }), []);
-  const motionInitial    = useMemo(() => ({ opacity: 0, y: 20, scale: 0.98 }), []);
-  const motionAnimate    = useMemo(() => ({ opacity: 1, y: 0, scale: 1 }), []);
-  const motionExit       = useMemo(() => ({ opacity: 0, y: -10, scale: 0.98, transition: { duration: 0.2 } }), []);
+  const motionTransition = useMemo(() => ({ duration: 0.15, ease: [0.16, 1, 0.3, 1] }), []);
+  const motionInitial    = useMemo(() => ({ opacity: 0, y: 10 }), []);
+  const motionAnimate    = useMemo(() => ({ opacity: 1, y: 0 }), []);
+  const motionExit       = useMemo(() => ({ opacity: 0, y: -8 }), []);
 
   // ── Auth gate ─────────────────────────────────────────────────────────
   if (loading) {
@@ -370,13 +371,6 @@ function App() {
               {currentView === "aiCopilot" && (
                 <motion.div key="aiCopilot" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
                   <EnterpriseAIView user={loggedInUser} showToast={showToast} />
-                </motion.div>
-              )}
-
-              {/* ── Analytics Dashboard ── */}
-              {currentView === "analyticsDashboard" && (
-                <motion.div key="analyticsDashboard" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
-                  <AnalyticsDashboard />
                 </motion.div>
               )}
             </AnimatePresence>

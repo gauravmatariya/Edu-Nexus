@@ -1,10 +1,9 @@
 import React, { useState, useCallback, memo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 
 // ── Premium Colored SVG Icons — defined once at module scope (never re-created) ──
 function DashboardIcon() {
   return (
-    <span className="sidebar-icon-pill icon-dashboard">
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#6366f1,#818cf8)", "--icon-glow": "rgba(99,102,241,0.35)"}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
         <rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>
@@ -14,7 +13,7 @@ function DashboardIcon() {
 }
 function UsersIcon() {
   return (
-    <span className="sidebar-icon-pill icon-users">
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#3b82f6,#60a5fa)", "--icon-glow": "rgba(59,130,246,0.35)"}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
         <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
@@ -24,7 +23,7 @@ function UsersIcon() {
 }
 function DatabaseIcon() {
   return (
-    <span className="sidebar-icon-pill icon-database">
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#8b5cf6,#a78bfa)", "--icon-glow": "rgba(139,92,246,0.35)"}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <ellipse cx="12" cy="5" rx="9" ry="3"/>
         <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
@@ -52,7 +51,7 @@ function CollapseIcon({ collapsed }) {
 }
 function FormIcon() {
   return (
-    <span className="sidebar-icon-pill icon-form">
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#10b981,#34d399)", "--icon-glow": "rgba(16,185,129,0.35)"}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
         <polyline points="14 2 14 8 20 8"/>
@@ -63,7 +62,7 @@ function FormIcon() {
 }
 function ProfileIcon() {
   return (
-    <span className="sidebar-icon-pill icon-profile">
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#f59e0b,#fbbf24)", "--icon-glow": "rgba(245,158,11,0.35)"}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/>
       </svg>
@@ -72,7 +71,7 @@ function ProfileIcon() {
 }
 function MyModulesIcon() {
   return (
-    <span className="sidebar-icon-pill icon-myModules">
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#06b6d4,#22d3ee)", "--icon-glow": "rgba(6,182,212,0.35)"}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M4 6h16M4 10h16M4 14h10M4 18h6"/>
         <rect x="14" y="13" width="8" height="8" rx="1.5"/>
@@ -83,7 +82,7 @@ function MyModulesIcon() {
 }
 function RecordsIcon() {
   return (
-    <span className="sidebar-icon-pill icon-records">
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#ec4899,#f472b6)", "--icon-glow": "rgba(236,72,153,0.35)"}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
         <rect x="9" y="3" width="6" height="4" rx="1"/>
@@ -94,7 +93,7 @@ function RecordsIcon() {
 }
 function SparkleIcon() {
   return (
-    <span className="sidebar-icon-pill icon-sparkle">
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#8b5cf6,#c084fc)", "--icon-glow": "rgba(139,92,246,0.35)"}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/>
       </svg>
@@ -168,44 +167,15 @@ const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLog
   const toggleMobile   = useCallback(() => setMobileOpen(v => !v), []);
   const closeMobile    = useCallback(() => setMobileOpen(false), []);
 
-  const sidebarVariants = {
-    open: { width: "var(--sidebar-width)", transition: { type: "spring", stiffness: 300, damping: 30 } },
-    closed: { width: "var(--sidebar-collapsed)", transition: { type: "spring", stiffness: 300, damping: 30 } }
-  };
-
-  const containerVariants = {
-    show: { transition: { staggerChildren: 0.05 } },
-    hidden: {}
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, x: -20 },
-    show: { opacity: 1, x: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
-  };
-
   return (
     <>
       <button className="sidebar-mobile-toggle" onClick={toggleMobile}>
         {mobileOpen ? "✕" : "☰"}
       </button>
 
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="sidebar-overlay active"
-            onClick={closeMobile}
-          />
-        )}
-      </AnimatePresence>
+      {mobileOpen && <div className="sidebar-overlay active" onClick={closeMobile} />}
 
-      <motion.aside
-        variants={sidebarVariants}
-        animate={collapsed ? "closed" : "open"}
-        className={`sidebar ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}
-      >
+      <aside className={`sidebar ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}>
         {/* Brand */}
         <div className="sidebar-brand">
           <div className="brand-logo">
@@ -213,66 +183,45 @@ const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLog
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
             </svg>
           </div>
-          <AnimatePresence>
-            {!collapsed && (
-              <motion.span
-                initial={{ opacity: 0, width: 0 }}
-                animate={{ opacity: 1, width: "auto" }}
-                exit={{ opacity: 0, width: 0 }}
-                className="brand-name"
-                style={{ marginLeft: 12, overflow: "hidden" }}
-              >
-                Edu<span className="brand-name-accent">Nexus</span>
-              </motion.span>
-            )}
-          </AnimatePresence>
+          {!collapsed && (
+            <span className="brand-name">
+              Edu<span style={{ color: "#818cf8" }}>Nexus</span>
+            </span>
+          )}
         </div>
 
         {/* Nav */}
-        <motion.nav
-          variants={containerVariants}
-          initial="hidden"
-          animate="show"
-          className="sidebar-nav"
-        >
-          {!collapsed && <motion.div variants={itemVariants} className="sidebar-section-label">Navigation</motion.div>}
+        <nav className="sidebar-nav">
+          {!collapsed && <div className="sidebar-section-label">Navigation</div>}
           {items.map((item, idx) => (
-            <motion.div key={item.view} variants={itemVariants} initial="hidden" animate="show">
-              <button
-                className={`sidebar-link ${currentView === item.view ? "active" : ""}`}
-                onClick={() => navigate(item.view)}
-                title={collapsed ? item.label : undefined}
-              >
-                <span className="link-icon">{item.icon}</span>
-                {!collapsed && <span className="link-label">{item.label}</span>}
-                {!collapsed && currentView === item.view && (
-                  <motion.span layoutId="activeDot" className="sidebar-active-dot" />
-                )}
-              </button>
-            </motion.div>
+            <button
+              key={item.view}
+              className={`sidebar-link ${currentView === item.view ? "active" : ""}`}
+              onClick={() => navigate(item.view)}
+              style={{ animationDelay: `${idx * 0.04}s` }}
+              title={collapsed ? item.label : undefined}
+            >
+              <span className="link-icon">{item.icon}</span>
+              {!collapsed && <span className="link-label">{item.label}</span>}
+              {!collapsed && currentView === item.view && (
+                <span className="sidebar-active-dot" />
+              )}
+            </button>
           ))}
-        </motion.nav>
+        </nav>
 
         {/* Footer */}
         <div className="sidebar-footer">
-          <button
-            className="sidebar-link"
-            onClick={toggleCollapse}
-            title={collapsed ? "Expand" : "Collapse"}
-          >
+          <button className="sidebar-link" onClick={toggleCollapse} title={collapsed ? "Expand" : "Collapse"}>
             <span className="link-icon"><CollapseIcon collapsed={collapsed} /></span>
             {!collapsed && <span className="link-label">Collapse</span>}
           </button>
-          <button
-            className="sidebar-link logout-link"
-            onClick={onLogout}
-            title="Logout"
-          >
+          <button className="sidebar-link logout-link" onClick={onLogout} title="Logout">
             <span className="link-icon"><LogoutIcon /></span>
             {!collapsed && <span className="link-label">Logout</span>}
           </button>
         </div>
-      </motion.aside>
+      </aside>
     </>
   );
 });

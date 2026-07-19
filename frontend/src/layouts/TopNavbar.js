@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, memo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import ProfileDropdown from "../components/ProfileDropdown";
 import { useTheme } from "../contexts/ThemeContext";
 import { checkGoogleStatus, disconnectGoogleDrive, fetchNotifications, markNotificationRead } from "../services/api";
@@ -108,6 +107,7 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
   // ── Fetch real-time status from backend ───────────────────────────────
   const userId = user?.userId;
 
+  // ── Fetch real-time status from backend ───────────────────────────────
   const fetchStatus = useCallback(() => {
     if (!userId) return;
     setChecking(true);
@@ -190,137 +190,113 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
       // Announcement — just navigate to dashboard
     }
   };
-
   // ── Render ────────────────────────────────────────────────────────────
   return (
-    <motion.header
-      initial={{ y: -50, opacity: 0, scale: 0.98 }}
-      animate={{ y: 0, opacity: 1, scale: 1 }}
-      exit={{ y: -50, opacity: 0, scale: 0.98 }}
-      transition={{ type: "spring", stiffness: 300, damping: 30 }}
-      className="top-navbar"
-    >
-      <div className="navbar-container">
-        <div className="navbar-left">
-          <h2 className="navbar-page-title">
-            <span className="navbar-role-label" style={{ color: rd.color }}>{rd.label}</span>
-            <span className="title-separator">/</span>
-            <span className="title-current">{pageTitle}</span>
-          </h2>
-        </div>
+    <header className="top-navbar">
+      <div className="navbar-left">
+        <h2 className="navbar-page-title">
+          {rd.label} <span className="title-separator">/</span>{" "}
+          <span className="title-current">{pageTitle}</span>
+        </h2>
+      </div>
 
-        <div className="navbar-right">
-          {/* Theme toggle */}
+      <div className="navbar-right">
+        {/* Theme toggle */}
+        <button
+          onClick={toggleTheme}
+          className="notif-bell-btn"
+          title={`Switch to ${theme === "light" ? "Dark" : "Light"} Mode`}
+        >
+          {theme === "light" ? "🌙" : "☀️"}
+        </button>
+        {/* ── Notifications — Premium Center ── */}
+        <div className="notif-bell-wrap">
           <button
-            onClick={toggleTheme}
-            className="theme-toggle-btn"
-            title={`Switch to ${theme === "light" ? "Dark" : "Light"} Mode`}
+            onClick={() => setShowNotifDropdown(!showNotifDropdown)}
+            className={`notif-bell-btn${unreadCount > 0 ? " has-unread" : ""}`}
+            title="Notifications"
           >
-            {theme === "light" ? "🌙" : "☀️"}
+            🔔
+            {unreadCount > 0 && (
+              <span className="notif-bell-badge">{unreadCount > 9 ? "9+" : unreadCount}</span>
+            )}
           </button>
-          {/* ── Notifications — Premium Center ── */}
-          <div className="notif-bell-wrap">
-            <button
-              onClick={() => setShowNotifDropdown(!showNotifDropdown)}
-              className={`notif-bell-btn${unreadCount > 0 ? " has-unread" : ""}`}
-              title="Notifications"
-            >
-              🔔
-              {unreadCount > 0 && (
-                <span className="notif-bell-badge">{unreadCount > 9 ? "9+" : unreadCount}</span>
-              )}
-            </button>
 
-            <AnimatePresence>
-            {showNotifDropdown && (
-              <>
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="notif-overlay"
-                  onClick={() => setShowNotifDropdown(false)}
-                />
-                <motion.div
-                  initial={{ opacity: 0, y: -10, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                  className="notif-dropdown"
-                >
-                  {/* Header */}
-                  <div className="notif-dropdown-header">
-                    <div className="notif-dropdown-title">
-                      <h3>Notifications</h3>
-                      {unreadCount > 0 && (
-                        <span className="notif-dropdown-count">{unreadCount} new</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Body */}
-                  <div className="notif-dropdown-body">
-                    {notifications.length === 0 ? (
-                      <div className="notif-empty">
-                        <div className="notif-empty-icon">🔔</div>
-                        <h4>All caught up!</h4>
-                        <p>No notifications yet. We'll let you know when something arrives.</p>
-                      </div>
-                    ) : (
-                      notifications.map(notif => {
-                        const isBatch = notif.type === "module_assigned" && notif.batchId;
-                        const isModule = notif.type === "module_assigned" && !notif.batchId;
-                        const iconType = isBatch ? "type-batch" : isModule ? "type-module" : "type-announcement";
-                        const icon = isBatch ? "📦" : isModule ? "📬" : "📢";
-                        const badgeClass = isBatch ? "badge-batch" : isModule ? "badge-module" : "badge-announcement";
-                        const badgeLabel = isBatch ? "Bundle" : isModule ? "Module" : "Notice";
-
-                        return (
-                          <div
-                            key={notif._id}
-                            className={`notif-card${notif.read ? "" : " unread"}`}
-                            onClick={() => handleNotificationClick(notif)}
-                          >
-                            <div className={`notif-card-icon ${iconType}`}>
-                              {icon}
-                              {!notif.read && <span className="notif-unread-dot" />}
-                            </div>
-                            <div className="notif-card-content">
-                              <div className="notif-card-title">
-                                {notif.title || (isModule ? "New Module Assigned" : isBatch ? "Module Bundle" : "Announcement")}
-                              </div>
-                              <div className="notif-card-message">{notif.message}</div>
-                              <div className="notif-card-meta">
-                                <span className="notif-card-time">{timeAgo(notif.createdAt)}</span>
-                                <span className={`notif-card-badge ${badgeClass}`}>{badgeLabel}</span>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })
+          {showNotifDropdown && (
+            <>
+              <div className="notif-overlay" onClick={() => setShowNotifDropdown(false)} />
+              <div className="notif-dropdown">
+                {/* Header */}
+                <div className="notif-dropdown-header">
+                  <div className="notif-dropdown-title">
+                    <h3>Notifications</h3>
+                    {unreadCount > 0 && (
+                      <span className="notif-dropdown-count">{unreadCount} new</span>
                     )}
                   </div>
+                </div>
 
-                  {/* Footer */}
-                  {notifications.length > 0 && (
-                    <div className="notif-dropdown-footer">
-                      <button className="notif-dropdown-action" onClick={() => setShowNotifDropdown(false)}>
-                        Close
-                      </button>
+                {/* Body */}
+                <div className="notif-dropdown-body">
+                  {notifications.length === 0 ? (
+                    <div className="notif-empty">
+                      <div className="notif-empty-icon">🔔</div>
+                      <h4>All caught up!</h4>
+                      <p>No notifications yet. We'll let you know when something arrives.</p>
                     </div>
+                  ) : (
+                    notifications.map(notif => {
+                      const isBatch = notif.type === "module_assigned" && notif.batchId;
+                      const isModule = notif.type === "module_assigned" && !notif.batchId;
+                      const iconType = isBatch ? "type-batch" : isModule ? "type-module" : "type-announcement";
+                      const icon = isBatch ? "📦" : isModule ? "📬" : "📢";
+                      const badgeClass = isBatch ? "badge-batch" : isModule ? "badge-module" : "badge-announcement";
+                      const badgeLabel = isBatch ? "Bundle" : isModule ? "Module" : "Notice";
+
+                      return (
+                        <div
+                          key={notif._id}
+                          className={`notif-card${notif.read ? "" : " unread"}`}
+                          onClick={() => handleNotificationClick(notif)}
+                        >
+                          <div className={`notif-card-icon ${iconType}`}>
+                            {icon}
+                            {!notif.read && <span className="notif-unread-dot" />}
+                          </div>
+                          <div className="notif-card-content">
+                            <div className="notif-card-title">
+                              {notif.title || (isModule ? "New Module Assigned" : isBatch ? "Module Bundle" : "Announcement")}
+                            </div>
+                            <div className="notif-card-message">{notif.message}</div>
+                            <div className="notif-card-meta">
+                              <span className="notif-card-time">{timeAgo(notif.createdAt)}</span>
+                              <span className={`notif-card-badge ${badgeClass}`}>{badgeLabel}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
                   )}
-                </motion.div>
-              </>
-            )}
-            </AnimatePresence>
-          </div>
+                </div>
 
-          <DriveButton checking={checking} connected={connected} onConnect={handleConnect} onDisconnect={handleDisconnect} />
-
-          <ProfileDropdown user={user} onNavigate={onNavigate} onLogout={onLogout} />
+                {/* Footer */}
+                {notifications.length > 0 && (
+                  <div className="notif-dropdown-footer">
+                    <button className="notif-dropdown-action" onClick={() => setShowNotifDropdown(false)}>
+                      Close
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
+
+        <DriveButton checking={checking} connected={connected} onConnect={handleConnect} onDisconnect={handleDisconnect} />
+
+        <ProfileDropdown user={user} onNavigate={onNavigate} onLogout={onLogout} />
       </div>
-    </motion.header>
+    </header>
   );
 });
 

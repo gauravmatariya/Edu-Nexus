@@ -3,11 +3,6 @@ import ReactDOM from 'react-dom/client';
 import axios from 'axios';
 import App from './App';
 import { ThemeProvider } from "./contexts/ThemeContext";
-import "./styles/design-tokens.css";
-import "./styles/typography.css";
-import "./styles/animations.css";
-import "./styles/responsive.css";
-import "./styles/PremiumRedesign.css";
 
 // Global error handler for all arbitrary axios calls in the project
 axios.interceptors.response.use(
