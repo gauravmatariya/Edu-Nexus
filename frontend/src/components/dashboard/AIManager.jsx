@@ -401,15 +401,8 @@ export default function AIManager({
     startProcessingAnimation(GENERATION_STEPS);
 
     try {
-      const gradPick = BUNDLE_GRADIENTS[Math.floor(Math.random() * BUNDLE_GRADIENTS.length)];
-      const newBundle = createBundle({
-        name: bundleName || "AI Generated Bundle",
-        icon: "AI",
-        subtitle: `AI Generated - ${includedModules.length} module${includedModules.length !== 1 ? "s" : ""}`,
-        accentGrad: gradPick.grad,
-        accentColor: gradPick.color,
-      });
-      const newBundleId = newBundle?.id || newBundle;
+      const createdModuleIds = [];
+      let errOccurred = null;
 
       for (let i = 0; i < includedModules.length; i += 1) {
         const mod = includedModules[i];
@@ -431,8 +424,34 @@ export default function AIManager({
 
         if (analysisResult.templateId) moduleData.templateId = analysisResult.templateId;
 
-        const createdModule = await createModule(moduleData);
-        assignModuleToBundle(createdModule.moduleId || moduleData.moduleId, newBundleId);
+        try {
+          const createdModule = await createModule(moduleData);
+          createdModuleIds.push(createdModule.moduleId || moduleData.moduleId);
+        } catch (e) {
+          errOccurred = e;
+          break; // Stop processing further modules on error
+        }
+      }
+
+      // Only create the bundle if at least one module was successfully saved to the backend
+      if (createdModuleIds.length > 0) {
+        const gradPick = BUNDLE_GRADIENTS[Math.floor(Math.random() * BUNDLE_GRADIENTS.length)];
+        const newBundle = createBundle({
+          name: bundleName || "AI Generated Bundle",
+          icon: "AI",
+          subtitle: `AI Generated - ${createdModuleIds.length} module${createdModuleIds.length !== 1 ? "s" : ""}`,
+          accentGrad: gradPick.grad,
+          accentColor: gradPick.color,
+        });
+        const newBundleId = newBundle?.id || newBundle;
+
+        for (const mId of createdModuleIds) {
+          assignModuleToBundle(mId, newBundleId);
+        }
+      }
+
+      if (errOccurred) {
+        throw errOccurred;
       }
 
       stopProcessingAnimation();
@@ -443,7 +462,7 @@ export default function AIManager({
       setTimeout(() => setView("done"), 400);
     } catch (err) {
       stopProcessingAnimation();
-      const message = err.response?.data?.error || err.message || "Failed to generate module.";
+      const message = err?.response?.data?.error || err?.message || "Failed to generate module.";
       showToast?.(`Failed to generate module: ${message}`, "error");
       setView("review");
     }

@@ -35,8 +35,26 @@ function useBundleRegistry(modules) {
 
   useEffect(() => {
     // 1. Load bundles from localStorage
-    const savedBundles = JSON.parse(localStorage.getItem("edunexus_bundles") || "[]");
-    let currentBundles = savedBundles;
+    let savedBundles = [];
+    try {
+      savedBundles = JSON.parse(localStorage.getItem("edunexus_bundles") || "[]");
+      if (!Array.isArray(savedBundles)) savedBundles = [];
+    } catch(e) { savedBundles = []; }
+
+    // Filter invalid, corrupted, or unnamed bundles
+    let currentBundles = savedBundles.filter(b => 
+      b && typeof b === "object" && 
+      typeof b.id === "string" && b.id.trim() !== "" &&
+      typeof b.name === "string" && b.name.trim() !== ""
+    );
+
+    // Remove duplicates by ID (keep first occurrence)
+    const seenIds = new Set();
+    currentBundles = currentBundles.filter(b => {
+      if (seenIds.has(b.id)) return false;
+      seenIds.add(b.id);
+      return true;
+    });
 
     // 2. Ensure "2026 Data" default bundle exists
     if (!currentBundles.find(b => b.id === "bundle_2026_data")) {
@@ -50,16 +68,24 @@ function useBundleRegistry(modules) {
         isDefault: true,
       };
       currentBundles = [defaultBundle, ...currentBundles];
-      localStorage.setItem("edunexus_bundles", JSON.stringify(currentBundles));
     }
+    
+    // Always sync back the cleaned up bundles to prevent future corruptions
+    localStorage.setItem("edunexus_bundles", JSON.stringify(currentBundles));
     setBundles(currentBundles);
 
     // 3. Load module->bundle mapping
-    const savedMap = JSON.parse(localStorage.getItem("edunexus_module_bundle_map") || "{}");
+    let savedMap = {};
+    try {
+      savedMap = JSON.parse(localStorage.getItem("edunexus_module_bundle_map") || "{}");
+      if (typeof savedMap !== "object") savedMap = {};
+    } catch(e) { savedMap = {}; }
+    
     const currentMap = { ...savedMap };
+    let mapUpdated = false;
+    const validModuleIds = new Set(modules.map(m => m.moduleId));
 
     // 4. Auto-map all backend 'isDefault' modules to the "2026 Data" bundle if not mapped
-    let mapUpdated = false;
     modules.forEach(m => {
       if (m.isDefault && currentMap[m.moduleId] !== "bundle_2026_data") {
         currentMap[m.moduleId] = "bundle_2026_data";
@@ -67,6 +93,14 @@ function useBundleRegistry(modules) {
       }
     });
     
+    // Clean up mapping for modules that no longer exist in the backend
+    Object.keys(currentMap).forEach(mId => {
+      if (!validModuleIds.has(mId)) {
+        delete currentMap[mId];
+        mapUpdated = true;
+      }
+    });
+
     if (mapUpdated) {
       localStorage.setItem("edunexus_module_bundle_map", JSON.stringify(currentMap));
     }
@@ -156,7 +190,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   useEffect(() => { loadModules(); }, [loadModules]);
 
   useEffect(() => {
-    const handleClickOutside = () => setShowCustomizeDropdown(false);
+    const handleClickOutside = (e) => {
+      if (e.target && e.target.closest && e.target.closest('.mm-top-customize-btn')) {
+        return; // Clicked the toggle button itself
+      }
+      setShowCustomizeDropdown(false);
+    };
     document.addEventListener("click", handleClickOutside);
     return () => document.removeEventListener("click", handleClickOutside);
   }, []);
@@ -476,7 +515,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                     </div>
                     <div className="mm-collection-info">
                       <div className="mm-collection-title">{bundle.name}</div>
-                      <div className="mm-collection-sub">{bundle.subtitle || (bundle.isDefault ? "Default Modules" : "Custom Collection")}</div>
+                      <div className="mm-collection-sub">{bundle.subtitle || (bundle.isDefault ? "Default Modules" : "Collection")}</div>
                     </div>
                     {bundle.isDefault && <span className="mm-collection-default-badge">Default</span>}
                   </div>
