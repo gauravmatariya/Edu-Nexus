@@ -10,9 +10,6 @@
 
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import "./styles/App.css";
-import "./styles/mobile-responsive.css";
-import "./styles/PremiumRedesign.css";
 
 // Layout
 import Sidebar from "./layouts/Sidebar";
@@ -26,7 +23,7 @@ import Toast from "./components/common/Toast";
 import Modal from "./components/common/Modal";
 
 // Hooks
-import useAuth  from "./hooks/useAuth";
+import useAuth from "./hooks/useAuth";
 import useToast from "./hooks/useToast";
 
 // API
@@ -90,7 +87,7 @@ function App() {
   const [selectedBatchId, setSelectedBatchId] = useState(null);
 
   // ── Stored activity data ────────────────────────────────────────────────
-  // ── File name for exporting ────────────────────────────────────────────
+  // ── File name for exporting ─────────────────────────────────────────────
   const [activeFileName,      setActiveFileName]      = useState("");
   const [showFileNamePrompt,  setShowFileNamePrompt]  = useState(false);
   const [newFileName,         setNewFileName]         = useState("");
@@ -186,7 +183,7 @@ function App() {
     return (
       <LoginPage
         onLoginSuccess={(user) => {
-          if (user.role === "super_admin" || user.role === "admin" || user.role === "university_admin" || user.role === "institute_admin") {
+          if (user.role === "super_admin" || user.role === "admin" || role === "university_admin" || role === "institute_admin") {
             setCurrentView("adminDashboard");
           } else if (user.role === "faculty") {
             setCurrentView("facultyDashboard");

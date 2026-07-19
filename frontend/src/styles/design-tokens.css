@@ -1,0 +1,367 @@
+/* =============================================
+   DESIGN TOKENS - Core Design System Variables
+   ============================================= */
+
+/* Color Palette */
+:root {
+  /* Base Colors - Dark Theme */
+  --color-bg-primary: #050505;
+  --color-bg-secondary: #0A0A0A;
+  --color-bg-tertiary: #141414;
+  --color-bg-hover: rgba(255, 255, 255, 0.04);
+
+  /* Text Colors */
+  --color-text-primary: #FFFFFF;
+  --color-text-secondary: #A1A1AA;
+  --color-text-muted: #52525B;
+
+  /* Primary Colors */
+  --color-primary: #FFFFFF;
+  --color-primary-hover: #E4E4E7;
+  --color-primary-dark: #A1A1AA;
+  --color-primary-glow: rgba(255, 255, 255, 0.15);
+
+  /* Accent Colors */
+  --color-accent-blue: #3b82f6;
+  --color-accent-purple: #8b5cf6;
+  --color-accent-cyan: #06b6d4;
+  --color-accent-pink: #ec4899;
+  --color-accent-green: #10b981;
+  --color-accent-yellow: #f59e0b;
+  --color-accent-red: #ef4444;
+
+  /* Semantic Colors */
+  --color-success: #10b981;
+  --color-success-glow: rgba(16, 185, 129, 0.2);
+  --color-warning: #f59e0b;
+  --color-error: #ef4444;
+  --color-error-glow: rgba(239, 68, 68, 0.2);
+  --color-info: #3b82f6;
+
+  /* Glass & Surface Effects */
+  --color-surface: rgba(10, 10, 10, 0.75);
+  --color-surface-hover: rgba(255, 255, 255, 0.03);
+  --color-surface-border: rgba(255, 255, 255, 0.08);
+  --color-glass: rgba(10, 10, 10, 0.75);
+  --color-glass-border: 1px solid rgba(255, 255, 255, 0.08);
+  --color-glass-hover: rgba(255, 255, 255, 0.03);
+
+  /* Light Theme Overrides */
+}
+
+body.light-theme {
+  /* Base Colors - Light Theme */
+  --color-bg-primary: #F9FAFB;
+  --color-bg-secondary: #F3F4F6;
+  --color-bg-tertiary: #E5E7EB;
+  --color-bg-hover: rgba(0, 0, 0, 0.03);
+
+  /* Text Colors */
+  --color-text-primary: #09090B;
+  --color-text-secondary: #6B7280;
+  --color-text-muted: #9CA3AF;
+
+  /* Primary Colors */
+  --color-primary: #09090B;
+  --color-primary-hover: #374151;
+  --color-primary-dark: #6B7280;
+  --color-primary-glow: rgba(99, 102, 241, 0.15);
+
+  /* Accent Colors */
+  --color-accent-blue: #2563eb;
+  --color-accent-purple: #7c3aed;
+  --color-accent-cyan: #0891b2;
+  --color-accent-pink: #db2777;
+  --color-accent-green: #059669;
+  --color-accent-yellow: #d97706;
+  --color-accent-red: #dc2626;
+
+  /* Semantic Colors */
+  --color-success: #059669;
+  --color-success-glow: rgba(5, 150, 105, 0.2);
+  --color-warning: #d97706;
+  --color-error: #dc2626;
+  --color-error-glow: rgba(220, 38, 38, 0.2);
+  --color-info: #2563eb;
+
+  /* Glass & Surface Effects */
+  --color-surface: rgba(255, 255, 255, 0.8);
+  --color-surface-hover: rgba(0, 0, 0, 0.02);
+  --color-surface-border: rgba(0, 0, 0, 0.1);
+  --color-glass: rgba(255, 255, 255, 0.7);
+  --color-glass-border: 1px solid rgba(0, 0, 0, 0.1);
+  --color-glass-hover: rgba(0, 0, 0, 0.02);
+}
+
+/* Typography Scale */
+:root {
+  /* Font Families */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Consolas', 'Monaco', monospace;
+
+  /* Font Sizes (px values for reference, rem for scaling) */
+  --font-size-2xs: 0.625rem; /* 10px */
+  --font-size-xs: 0.75rem; /* 12px */
+  --font-size-sm: 0.875rem; /* 14px */
+  --font-size-base: 1rem; /* 16px */
+  --font-size-lg: 1.125rem; /* 18px */
+  --font-size-xl: 1.25rem; /* 20px */
+  --font-size-2xl: 1.5rem; /* 24px */
+  --font-size-3xl: 1.875rem; /* 30px */
+  --font-size-4xl: 2.25rem; /* 36px */
+  --font-size-5xl: 3rem; /* 48px */
+  --font-size-6xl: 3.75rem; /* 60px */
+  --font-size-7xl: 4.5rem; /* 72px */
+  --font-size-8xl: 6rem; /* 96px */
+  --font-size-9xl: 8rem; /* 128px */
+
+  /* Font Weights */
+  --font-weight-light: 300;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+  --font-weight-black: 900;
+
+  /* Line Heights */
+  --line-height-none: 1;
+  --line-height-tight: 1.25;
+  --line-height-snug: 1.375;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.625;
+  --line-height-loose: 2;
+
+  /* Letter Spacing */
+  --tracking-tighter: -0.05em;
+  --tracking-tight: -0.025em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.025em;
+  --tracking-wider: 0.05em;
+  --tracking-widest: 0.1em;
+}
+
+/* Spacing System (4px grid) */
+:root {
+  --space-px: 1px;
+  --space-0: 0rem;
+  --space-0.5: 0.125rem; /* 2px */
+  --space-1: 0.25rem; /* 4px */
+  --space-1.5: 0.375rem; /* 6px */
+  --space-2: 0.5rem; /* 8px */
+  --space-2.5: 0.625rem; /* 10px */
+  --space-3: 0.75rem; /* 12px */
+  --space-3.5: 0.875rem; /* 14px */
+  --space-4: 1rem; /* 16px */
+  --space-5: 1.25rem; /* 20px */
+  --space-6: 1.5rem; /* 24px */
+  --space-7: 1.75rem; /* 28px */
+  --space-8: 2rem; /* 32px */
+  --space-9: 2.25rem; /* 36px */
+  --space-10: 2.5rem; /* 40px */
+  --space-11: 2.75rem; /* 44px */
+  --space-12: 3rem; /* 48px */
+  --space-14: 3.5rem; /* 56px */
+  --space-16: 4rem; /* 64px */
+  --space-20: 5rem; /* 80px */
+  --space-24: 6rem; /* 96px */
+  --space-28: 7rem; /* 112px */
+  --space-32: 8rem; /* 128px */
+  --space-36: 9rem; /* 144px */
+  --space-40: 10rem; /* 160px */
+  --space-44: 11rem; /* 176px */
+  --space-48: 12rem; /* 192px */
+  --space-52: 13rem; /* 208px */
+  --space-56: 14rem; /* 224px */
+  --space-60: 15rem; /* 240px */
+  --space-64: 16rem; /* 256px */
+  --space-72: 18rem; /* 288px */
+  --space-80: 20rem; /* 320px */
+  --space-96: 24rem; /* 384px */
+}
+
+/* Border Radius System */
+:root {
+  --radius-none: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 16px;
+  --radius-4xl: 20px;
+  --radius-5xl: 24px;
+  --radius-6xl: 28px;
+  --radius-7xl: 32px;
+  --radius-8xl: 36px;
+  --radius-9xl: 40px;
+  --radius-full: 9999px;
+}
+
+/* Border Width System */
+:root {
+  --border-width-0: 0px;
+  --border-width-1: 1px;
+  --border-width-2: 2px;
+  --border-width-3: 3px;
+  --border-width-4: 4px;
+  --border-width-6: 6px;
+  --border-width-8: 8px;
+}
+
+/* Opacity System */
+:root {
+  --opacity-0: 0;
+  --opacity-5: 0.05;
+  --opacity-10: 0.1;
+  --opacity-20: 0.2;
+  --opacity-25: 0.25;
+  --opacity-30: 0.3;
+  --opacity-40: 0.4;
+  --opacity-50: 0.5;
+  --opacity-60: 0.6;
+  --opacity-70: 0.7;
+  --opacity-75: 0.75;
+  --opacity-80: 0.8;
+  --opacity-90: 0.9;
+  --opacity-95: 0.95;
+  --opacity-100: 1;
+}
+
+/* Shadow Elevation System */
+:root {
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  --shadow-inner: inset 0 2px 4px 0 rgba(0, 0, 0, 0.06);
+  --shadow-none: 0 0 #0000;
+}
+
+/* Duration Scale */
+:root {
+  --duration-50: 50ms;
+  --duration-75: 75ms;
+  --duration-100: 100ms;
+  --duration-150: 150ms;
+  --duration-200: 200ms;
+  --duration-250: 250ms;
+  --duration-300: 300ms;
+  --duration-350: 350ms;
+  --duration-400: 400ms;
+  --duration-500: 500ms;
+  --duration-600: 600ms;
+  --duration-700: 700ms;
+  --duration-800: 800ms;
+  --duration-900: 900ms;
+  --duration-1000: 1000ms;
+}
+
+/* Easing Functions */
+:root {
+  --easing-linear: linear;
+  --easing-in: cubic-bezier(0.4, 0, 1, 1);
+  --easing-out: cubic-bezier(0, 0, 0.2, 1);
+  --easing-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --easing-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --easing-bounce: cubic-bezier(0.4, 1.3, 0.65, 1);
+  --easing-elastic: cubic-bezier(0.25, 1.5, 0.25, 1);
+  --easing-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Z-Index System */
+:root {
+  --z-index-0: 0;
+  --z-index-10: 10;
+  --z-index-20: 20;
+  --z-index-30: 30;
+  --z-index-40: 40;
+  --z-index-50: 50;
+  --z-index-60: 60;
+  --z-index-70: 70;
+  --z-index-80: 80;
+  --z-index-90: 90;
+  --z-index-100: 100;
+  --z-index-dropdown: 1000;
+  --z-index-sticky: 1020;
+  --z-index-fixed: 1030;
+  --z-index-modal-backdrop: 1040;
+  --z-index-modal: 1050;
+  --z-index-popover: 1060;
+  --z-index-toast: 1070;
+  --z-index-tooltip: 1080;
+}
+
+/* Animation Presets */
+:root {
+  --animate-fade-in: fadeIn var(--duration-200) var(--easing-out);
+  --animate-fade-out: fadeOut var(--duration-150) var(--easing-in);
+  --animate-slide-up: slideUp var(--duration-200) var(--easing-out);
+  --animate-slide-down: slideDown var(--duration-200) var(--easing-out);
+  --animate-slide-left: slideLeft var(--duration-200) var(--easing-out);
+  --animate-slide-right: slideRight var(--duration-200) var(--easing-out);
+  --animate-scale-in: scaleIn var(--duration-200) var(--easing-out);
+  --animate-scale-out: scaleOut var(--duration-150) var(--easing-in);
+  --animate-pulse: pulse var(--duration-2000) var(--easing-in-out) infinite;
+  --animate-bounce: bounce var(--duration-500) var(--easing-out);
+  --animate-shake: shake var(--duration-500) var(--easing-in-out);
+}
+
+/* Responsive Breakpoints */
+:root {
+  --breakpoint-xs: 0px;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+}
+
+/* Container Max Widths */
+:root {
+  --container-xs: 20rem;
+  --container-sm: 24rem;
+  --container-md: 28rem;
+  --container-lg: 32rem;
+  --container-xl: 36rem;
+  --container-2xl: 42rem;
+  --container-3xl: 48rem;
+  --container-4xl: 56rem;
+  --container-5xl: 64rem;
+  --container-6xl: 72rem;
+}
+
+/* Transition Properties */
+:root {
+  --transition-property-all: all;
+  --transition-property-colors: background-color, border-color, color, fill, stroke;
+  --transition-property-opacity: opacity;
+  --transition-property-shadow: box-shadow, filter;
+  --transition-property-transform: transform;
+  --transition-property-height: height;
+  --transition-property-width: width;
+}
+
+/* Miscellaneous */
+:root {
+  /* Animation Performance Hints */
+  --will-change-auto: auto;
+  --will-change-position: transform, left, right, top, bottom;
+  --will-change-transform: transform;
+  --will-change-opacity: opacity;
+  --will-change-scroll: scroll-position;
+
+  /* Pointer Events */
+  --pointer-events-none: none;
+  --pointer-events-auto: auto;
+
+  /* User Select */
+  --user-select-none: none;
+  --user-select-text: text;
+  --user-select-all: all;
+  --user-select-contain: contain;
+}
