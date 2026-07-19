@@ -371,7 +371,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
               {!isStudent && (
                 <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateBundleModal(true)}>
-                  <PlusIcon/> Create Module
+                  <PlusIcon/> Create Collection
                 </button>
               )}
             </div>

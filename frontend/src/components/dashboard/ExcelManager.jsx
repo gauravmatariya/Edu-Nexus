@@ -531,10 +531,10 @@ function ExcelManager({ onRefresh, showToast }) {
                       )}
                     </label>
                     {isLongText ? (
-                      <textarea readOnly value={displayValue} rows={3} className="mm-textarea"
+                      <textarea readOnly value={displayValue} rows={3} className="mm-input"
                         style={{ cursor: "default", opacity: 0.95, resize: "none" }} />
                     ) : (
-                      <input readOnly type="text" value={displayValue} style={{ cursor: "default", opacity: 0.95 }} />
+                      <input readOnly type="text" className="mm-input" value={displayValue} style={{ cursor: "default", opacity: 0.95 }} />
                     )}
                     {kr && (
                       <div style={{ display: "flex", gap: "10px", marginTop: "4px", fontSize: "0.7rem", color: "var(--text-muted)" }}>
