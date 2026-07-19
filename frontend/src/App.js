@@ -68,12 +68,12 @@ function getDefaultView(role) {
 }
 
 const ALLOWED_VIEWS = {
-  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
-  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
-  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
-  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot"],
-  faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "aiCopilot"],
-  student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules", "aiCopilot"],
+  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "analyticsDashboard"],
+  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "analyticsDashboard"],
+  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "analyticsDashboard"],
+  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "analyticsDashboard"],
+  faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "aiCopilot", "analyticsDashboard"],
+  student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules", "aiCopilot", "analyticsDashboard"],
 };
 
 function App() {
@@ -184,7 +184,7 @@ function App() {
     return (
       <LoginPage
         onLoginSuccess={(user) => {
-          if (user.role === "super_admin" || user.role === "admin" || role === "university_admin" || role === "institute_admin") {
+          if (user.role === "super_admin" || user.role === "admin" || user.role === "university_admin" || user.role === "institute_admin") {
             setCurrentView("adminDashboard");
           } else if (user.role === "faculty") {
             setCurrentView("facultyDashboard");

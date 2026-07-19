@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import KpiCard from "./KpiCard";
-import Sparkline from "./Sparkline";
-import Chart from "./Chart";
-import AdvancedChart from "./AdvancedChart";
+import KpiCard from "./components/dashboard/KpiCard";
+import Sparkline from "./components/dashboard/Sparkline";
+import Chart from "./components/dashboard/Chart";
+import AdvancedChart from "./components/dashboard/AdvancedChart";
 import "./AnalyticsDashboard.css";
 
 const AnalyticsDashboard = () => {
@@ -32,7 +32,7 @@ const AnalyticsDashboard = () => {
       goal: 15000,
       status: "success",
       trendData: [8500, 9200, 9800, 10500, 11000, 11800, 12100, 12300, 12400, 12450],
-      icon: "👥
+      icon: "👥"
     },
     {
       id: 3,
@@ -44,7 +44,7 @@ const AnalyticsDashboard = () => {
       goal: 5.0,
       status: "warning",
       trendData: [4.2, 4.0, 3.8, 3.5, 3.3, 3.1, 3.0, 3.1, 3.2, 3.2],
-      icon: "📈
+      icon: "📈"
     },
     {
       id: 4,
@@ -56,7 +56,7 @@ const AnalyticsDashboard = () => {
       goal: 500,
       status: "success", // Lower is better for tickets
       trendData: [650, 600, 550, 500, 480, 460, 440, 430, 425, 425],
-      icon: "🎫
+      icon: "🎫"
     }
   ]);
 
