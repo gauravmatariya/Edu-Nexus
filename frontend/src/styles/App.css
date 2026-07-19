@@ -12813,11 +12813,8 @@ body.light-theme .module-form-header {
 }
 
 /* ── Premium Collection Customize Button & Popup ── */
-.mm-collection-customize-btn {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  display: flex;
+.mm-top-customize-btn {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
@@ -12827,7 +12824,7 @@ body.light-theme .module-form-header {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   color: rgba(255, 255, 255, 0.9);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   z-index: 10;
@@ -12835,7 +12832,7 @@ body.light-theme .module-form-header {
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
 }
 
-.mm-collection-customize-btn:hover {
+.mm-top-customize-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.18);
   border-color: rgba(255, 255, 255, 0.25);
   color: #ffffff;
@@ -12843,23 +12840,33 @@ body.light-theme .module-form-header {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
 }
 
-.mm-collection-customize-btn:active {
+.mm-top-customize-btn:active:not(:disabled) {
   transform: translateY(0);
 }
 
-.mm-collection-customize-btn svg {
+.mm-top-customize-btn svg {
   transition: transform 0.3s ease;
 }
 
-.mm-collection-customize-btn:hover svg {
+.mm-top-customize-btn:hover:not(:disabled) svg {
   transform: rotate(45deg);
+}
+
+/* Selected Card Highlight */
+.mm-collection-card.selected {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.4), 0 8px 30px rgba(0, 0, 0, 0.2);
+  transform: translateY(-4px);
+}
+.mm-collection-card.selected .mm-collection-card-bg {
+  opacity: 1;
 }
 
 /* Floating Glass Popup */
 .mm-collection-floating-popup {
   position: absolute;
-  top: 50px;
-  right: 16px;
+  top: 40px;
+  right: 0px;
   background: rgba(15, 23, 42, 0.8);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);

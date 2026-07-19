@@ -137,7 +137,8 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   // ── New Bundle State ──
   const [activeBundleId, setActiveBundleId] = useState(null); // null = bundle list view
   const { bundles, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle } = useBundleRegistry(modules);
-  const [activeMenuBundleId, setActiveMenuBundleId] = useState(null);
+  const [selectedBundleId, setSelectedBundleId] = useState(null);
+  const [showCustomizeDropdown, setShowCustomizeDropdown] = useState(false);
   const [renameBundle, setRenameBundle] = useState(null);
   const [deleteBundleConfirm, setDeleteBundleConfirm] = useState(null);
 
@@ -154,7 +155,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   useEffect(() => { loadModules(); }, [loadModules]);
 
   useEffect(() => {
-    const handleClickOutside = () => setActiveMenuBundleId(null);
+    const handleClickOutside = () => setShowCustomizeDropdown(false);
     document.addEventListener("click", handleClickOutside);
     return () => document.removeEventListener("click", handleClickOutside);
   }, []);
@@ -386,6 +387,58 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
               )}
 
               {!isStudent && (
+                <div style={{ position: 'relative', display: 'inline-block' }}>
+                  <button 
+                    className="btn primary-btn small-btn mm-top-customize-btn"
+                    disabled={!selectedBundleId}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowCustomizeDropdown(!showCustomizeDropdown);
+                    }}
+                    style={{
+                      opacity: selectedBundleId ? 1 : 0.5,
+                      cursor: selectedBundleId ? "pointer" : "not-allowed"
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="3"></circle>
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                    Customize
+                  </button>
+
+                  {showCustomizeDropdown && selectedBundleId && (
+                    <div className="mm-collection-floating-popup">
+                      <button 
+                        className="mm-collection-popup-item"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowCustomizeDropdown(false);
+                          const b = bundles.find(bd => bd.id === selectedBundleId);
+                          if (b) setRenameBundle(b);
+                        }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                        Rename Collection
+                      </button>
+                      <button 
+                        className="mm-collection-popup-item danger"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowCustomizeDropdown(false);
+                          const b = bundles.find(bd => bd.id === selectedBundleId);
+                          if (b) setDeleteBundleConfirm(b);
+                        }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+                        Delete Collection
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!isStudent && (
                 <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateBundleModal(true)}>
                   <PlusIcon/> Create Collection
                 </button>
@@ -402,55 +455,19 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
               return (
                 <div
                   key={bundle.id}
-                  className="mm-collection-card animate-fade-in"
+                  className={`mm-collection-card animate-fade-in ${selectedBundleId === bundle.id ? "selected" : ""}`}
                   style={{ animationDelay: `${idx * 0.07}s`, '--accent-grad': bundle.accentGrad || 'linear-gradient(135deg,#6366f1,#8b5cf6)', '--accent-color': bundle.accentColor || '#6366f1' }}
-                  onClick={() => setActiveBundleId(bundle.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedBundleId(bundle.id);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setActiveBundleId(bundle.id);
+                  }}
                 >
                   <div className="mm-collection-card-bg" />
                   <div className="mm-collection-card-inner" style={{ position: 'relative' }}>
-                    
-                    {/* Premium Customize Button */}
-                    <button 
-                      className="mm-collection-customize-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveMenuBundleId(activeMenuBundleId === bundle.id ? null : bundle.id);
-                      }}
-                    >
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="3"></circle>
-                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                      </svg>
-                      Customize
-                    </button>
-
-                    {activeMenuBundleId === bundle.id && (
-                      <div className="mm-collection-floating-popup">
-                        <button 
-                          className="mm-collection-popup-item"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveMenuBundleId(null);
-                            setRenameBundle(bundle);
-                          }}
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                          Rename Collection
-                        </button>
-                        <button 
-                          className="mm-collection-popup-item danger"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveMenuBundleId(null);
-                            setDeleteBundleConfirm(bundle);
-                          }}
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-                          Delete Collection
-                        </button>
-                      </div>
-                    )}
-
                     <div className="mm-collection-icon-wrap">
                       <span className="mm-collection-icon">{bundle.icon}</span>
                     </div>
@@ -477,7 +494,14 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                       <div className="mm-collection-progress-bar" style={{ width: `${pct}%` }} />
                     </div>
                   )}
-                  <div className="mm-collection-arrow">
+                  <div 
+                    className="mm-collection-arrow"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveBundleId(bundle.id);
+                    }}
+                    style={{ cursor: "pointer", zIndex: 10 }}
+                  >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
                   </div>
                 </div>
