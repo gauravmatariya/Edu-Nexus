@@ -108,7 +108,13 @@ function useBundleRegistry(modules) {
     return allModules.filter(m => moduleBundleMap[m.moduleId] === bundleId);
   };
 
-  return { bundles, moduleBundleMap, createBundle, deleteBundle, assignModuleToBundle, getModulesForBundle };
+  const updateBundle = (bundleId, newName) => {
+    const newBundles = bundles.map(b => b.id === bundleId ? { ...b, name: newName } : b);
+    setBundles(newBundles);
+    localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
+  };
+
+  return { bundles, moduleBundleMap, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle };
 }
 
 function ModuleManager({ showToast, onRefresh, onNavigate }) {
@@ -130,7 +136,10 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   
   // ── New Bundle State ──
   const [activeBundleId, setActiveBundleId] = useState(null); // null = bundle list view
-  const { bundles, createBundle, assignModuleToBundle, getModulesForBundle } = useBundleRegistry(modules);
+  const { bundles, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle } = useBundleRegistry(modules);
+  const [activeMenuBundleId, setActiveMenuBundleId] = useState(null);
+  const [renameBundle, setRenameBundle] = useState(null);
+  const [deleteBundleConfirm, setDeleteBundleConfirm] = useState(null);
 
   const role = localStorage.getItem("auth_role");
   const isStudent = role === "student";
@@ -143,6 +152,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   }, [showToast]);
 
   useEffect(() => { loadModules(); }, [loadModules]);
+
+  useEffect(() => {
+    const handleClickOutside = () => setActiveMenuBundleId(null);
+    document.addEventListener("click", handleClickOutside);
+    return () => document.removeEventListener("click", handleClickOutside);
+  }, []);
 
   // ── Form handling ──
   const handleFormSave = async (moduleData, formValues) => {
@@ -392,7 +407,57 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                   onClick={() => setActiveBundleId(bundle.id)}
                 >
                   <div className="mm-collection-card-bg" />
-                  <div className="mm-collection-card-inner">
+                  <div className="mm-collection-card-inner" style={{ position: 'relative' }}>
+                    
+                    {/* 3-dot menu for Collection Management */}
+                    <div 
+                      className="mm-collection-menu-trigger"
+                      style={{ position: 'absolute', top: '0px', right: '0px', padding: '5px', cursor: 'pointer', zIndex: 10, color: 'var(--text-secondary)' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveMenuBundleId(activeMenuBundleId === bundle.id ? null : bundle.id);
+                      }}
+                    >
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                    </div>
+
+                    {activeMenuBundleId === bundle.id && (
+                      <div 
+                        className="mm-collection-dropdown"
+                        style={{
+                          position: 'absolute', top: '30px', right: '0px', background: 'var(--bg-panel)',
+                          border: '1px solid var(--border-color)', borderRadius: '8px',
+                          boxShadow: '0 4px 12px rgba(0,0,0,0.1)', zIndex: 20, padding: '5px',
+                          minWidth: '150px', display: 'flex', flexDirection: 'column'
+                        }}
+                      >
+                        <button 
+                          style={{ background: 'transparent', border: 'none', padding: '8px 12px', textAlign: 'left', cursor: 'pointer', color: 'var(--text-primary)', fontSize: '0.85rem', borderRadius: '4px' }}
+                          onMouseEnter={(e) => e.target.style.background = 'var(--bg-hover)'}
+                          onMouseLeave={(e) => e.target.style.background = 'transparent'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveMenuBundleId(null);
+                            setRenameBundle(bundle);
+                          }}
+                        >
+                          Rename Collection
+                        </button>
+                        <button 
+                          style={{ background: 'transparent', border: 'none', padding: '8px 12px', textAlign: 'left', cursor: 'pointer', color: '#ef4444', fontSize: '0.85rem', borderRadius: '4px' }}
+                          onMouseEnter={(e) => e.target.style.background = 'var(--bg-hover)'}
+                          onMouseLeave={(e) => e.target.style.background = 'transparent'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveMenuBundleId(null);
+                            setDeleteBundleConfirm(bundle);
+                          }}
+                        >
+                          Delete Collection
+                        </button>
+                      </div>
+                    )}
+
                     <div className="mm-collection-icon-wrap">
                       <span className="mm-collection-icon">{bundle.icon}</span>
                     </div>
@@ -573,6 +638,32 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
         />
       )}
 
+      {/* ── Collection Management Modals ── */}
+      {renameBundle && (
+        <RenameCollectionModal
+          bundle={renameBundle}
+          bundles={bundles}
+          onClose={() => setRenameBundle(null)}
+          onSubmit={(newName) => {
+            updateBundle(renameBundle.id, newName);
+            setRenameBundle(null);
+            showToast?.("Collection renamed successfully", "success");
+          }}
+        />
+      )}
+
+      {deleteBundleConfirm && (
+        <DeleteCollectionModal
+          bundle={deleteBundleConfirm}
+          onClose={() => setDeleteBundleConfirm(null)}
+          onConfirm={() => {
+            deleteBundle(deleteBundleConfirm.id);
+            setDeleteBundleConfirm(null);
+            showToast?.("Collection deleted successfully", "success");
+          }}
+        />
+      )}
+
       {/* ── AI Manager Overlay ── */}
       {showAIManager && (
         <AIManager
@@ -583,6 +674,91 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           showToast={showToast}
         />
       )}
+    </div>
+  );
+}
+
+function RenameCollectionModal({ bundle, bundles, onClose, onSubmit }) {
+  const [name, setName] = useState(bundle.name);
+  const [error, setError] = useState("");
+
+  const handleKeyDown = (e) => { if (e.key === "Escape") onClose(); };
+
+  const handleSubmit = () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError("Collection name cannot be empty.");
+      return;
+    }
+    if (trimmed.toLowerCase() !== bundle.name.toLowerCase() && bundles.some(b => b.name.toLowerCase() === trimmed.toLowerCase())) {
+      setError("A collection with this name already exists.");
+      return;
+    }
+    onSubmit(trimmed);
+  };
+
+  return (
+    <div className="cbm-overlay animate-fade-in" onClick={onClose} onKeyDown={handleKeyDown}>
+      <div className="cbm-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: '400px', margin: 'auto' }}>
+        <div className="cbm-form-side" style={{ flex: '1 1 auto', width: '100%' }}>
+          <div className="cbm-header">
+            <div>
+              <h2 className="cbm-title">Rename Collection</h2>
+            </div>
+            <button className="cbm-close" onClick={onClose}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div className="cbm-fields">
+            <div className="cbm-field">
+              <label className="cbm-label">Collection Name <span className="cbm-required">*</span></label>
+              <input
+                type="text"
+                className="cbm-input"
+                placeholder="New name..."
+                value={name}
+                onChange={e => { setName(e.target.value); setError(""); }}
+                autoFocus
+              />
+              {error && <div style={{ color: '#ef4444', fontSize: '0.8rem', marginTop: '5px' }}>{error}</div>}
+            </div>
+          </div>
+          <div className="cbm-actions">
+            <button className="btn outline-btn" onClick={onClose}>Cancel</button>
+            <button className="btn primary-btn" onClick={handleSubmit}>Save Changes</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DeleteCollectionModal({ bundle, onClose, onConfirm }) {
+  const handleKeyDown = (e) => { if (e.key === "Escape") onClose(); };
+
+  return (
+    <div className="cbm-overlay animate-fade-in" onClick={onClose} onKeyDown={handleKeyDown}>
+      <div className="cbm-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: '450px', margin: 'auto' }}>
+        <div className="cbm-form-side" style={{ flex: '1 1 auto', width: '100%' }}>
+          <div className="cbm-header">
+            <div>
+              <h2 className="cbm-title" style={{ color: '#ef4444' }}>Permanent Collection Deletion</h2>
+            </div>
+            <button className="cbm-close" onClick={onClose}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div className="cbm-fields">
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.5' }}>
+              This collection will be permanently deleted. Modules assigned to this collection will become unassigned. No modules, forms, submissions, or data will be lost.
+            </p>
+          </div>
+          <div className="cbm-actions">
+            <button className="btn outline-btn" onClick={onClose}>Cancel</button>
+            <button className="btn primary-btn" style={{ background: '#ef4444', borderColor: '#ef4444' }} onClick={onConfirm}>Delete Collection</button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
