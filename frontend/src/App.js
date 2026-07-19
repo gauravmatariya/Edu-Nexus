@@ -135,7 +135,7 @@ function App() {
       console.error("Drive status check failed", err);
       showToast?.("Failed to check Google Drive status", "warning");
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     if (isLoggedIn) {

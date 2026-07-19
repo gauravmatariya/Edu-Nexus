@@ -672,7 +672,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
       setAutoFillApiComplete(true); // Mark API as complete (even though failed)
       setAutoFillPhase("form");
     }
-  }, [module.moduleId, module.name, fields, values, setAutoFillPhase, setAutoFillData, setAutoFillApiComplete, setValues, analyzeAutoFill]);
+  }, [module.moduleId, module.name, fields, values, setAutoFillPhase, setAutoFillData, setAutoFillApiComplete, setValues, showToast]);
 
   const handleProgressComplete = useCallback(() => {
     // Only proceed to preview when both progress animation is complete AND API call is done
@@ -774,7 +774,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
         showToast?.(err.response?.data?.message || "Failed to clear data. Please try again.", "error");
       }
     }
-  }, [clearUserData, userId, module.name, module.fields, setValues, onClear, onCancel]);
+  }, [userId, module.name, module.fields, setValues, onClear, onCancel, showToast]);
 
   const openAddBuilder = () => {
     setNewField({ label: "", type: "text", required: false, options: "" });

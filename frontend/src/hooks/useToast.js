@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 /**
  * useToast — lightweight toast notification hook.
@@ -24,9 +24,9 @@ function useToast() {
    * @param {string} message
    * @param {"success"|"error"} [type="success"]
    */
-  const showToast = (message, type = "success") => {
+  const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
-  };
+  }, []);
 
   return { toast, showToast };
 }

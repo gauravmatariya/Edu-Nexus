@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Modal from "../common/Modal";
 import { fetchUsers, fetchFaculty, fetchStudents, createUser, deleteUser, updateUserRole } from "../../services/api";
 import useToast from "../../hooks/useToast";
@@ -25,11 +25,7 @@ function UserManagement({ currentUser }) {
   const [submitting, setSubmitting] = useState(false);
   const { showToast } = useToast();
 
-  useEffect(() => {
-    loadUsers();
-  }, []);
-
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async () => {
     try {
       setLoading(true);
       const searchParams = new URLSearchParams(window.location.search);
@@ -64,7 +60,11 @@ function UserManagement({ currentUser }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
