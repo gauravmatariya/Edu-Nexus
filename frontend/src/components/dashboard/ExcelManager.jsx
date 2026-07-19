@@ -144,25 +144,6 @@ function ExcelManager({ onRefresh, showToast }) {
     [visibleModules]
   );
 
-  const [knowledge, setKnowledge] = useState({});
-  const loadKnowledge = React.useCallback((id) => {
-    fetchRecordKnowledge(id).then(res => setKnowledge(prev => ({ ...prev, [id]: res })));
-  }, []);
-
-  const currentRecordIdForHooks = React.useMemo(() => {
-    if (view === VIEW_MODULE && expandedModule) {
-      const moduleData = visibleModules.find(m => m.sectionName === expandedModule);
-      if (moduleData && moduleData.records && moduleData.records.length > 0) {
-        return moduleData.records[0]?._id;
-      }
-    }
-    return null;
-  }, [view, expandedModule, visibleModules]);
-
-  React.useEffect(() => {
-    if (currentRecordIdForHooks) loadKnowledge(currentRecordIdForHooks);
-  }, [currentRecordIdForHooks, loadKnowledge]);
-
   // ── Bundle groups ─────────────────────────────────────────────────────
   const bundleGroups = React.useMemo(() => {
     const savedBundles    = JSON.parse(localStorage.getItem("edunexus_bundles")           || "[]");
@@ -413,6 +394,22 @@ function ExcelManager({ onRefresh, showToast }) {
       showToast("Failed to load history", "error");
     }
   };
+
+  const currentRecordIdForHooks = React.useMemo(() => {
+    if (view === VIEW_MODULE && expandedModule) {
+      const moduleData = visibleModules.find(m => m.sectionName === expandedModule);
+      if (moduleData && moduleData.records && moduleData.records.length > 0) {
+        return moduleData.records[0]?._id;
+      }
+    }
+    return null;
+  }, [view, expandedModule, visibleModules]);
+
+  React.useEffect(() => {
+    if (currentRecordIdForHooks) {
+      loadKnowledge(currentRecordIdForHooks);
+    }
+  }, [currentRecordIdForHooks, loadKnowledge]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // LEVEL 3 — Module Form View (read-only)
