@@ -1,0 +1,84 @@
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: var(--glass-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+/* Table head */
+.table-thead {
+  background: rgba(0,0,0,0.2);
+}
+
+.table-thead .table-th {
+  padding: 1.25rem 1.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--surface-border);
+}
+
+/* Table body */
+.table-tbody .table-td {
+  padding: 1.25rem 1.5rem;
+  font-size: 0.95rem;
+  color: var(--color-text-primary);
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.table-tbody .table-tr:last-child .table-td {
+  border-bottom: none;
+}
+
+/* Hover state */
+.table-hover .table-tbody .table-tr:hover {
+  background: var(--surface-hover);
+}
+
+/* Striped rows */
+.table-striped .table-tbody .table-tr:nth-child(even) {
+  background: rgba(0,0,0,0.1);
+}
+
+/* Sized tables */
+.table-sm .table-thead .table-th,
+.table-sm .table-tbody .table-td {
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+}
+
+.table-lg .table-thead .table-th,
+.table-lg .table-tbody .table-td {
+  padding: 1.5rem 2rem;
+  font-size: 1.125rem;
+}
+
+/* Responsive table wrapper */
+.table-responsive {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Dark/light mode adjustments */
+body.light-theme .table-thead {
+  background: rgba(255,255,255,0.4);
+}
+
+body.light-theme .table-tbody .table-td {
+  color: var(--color-text-primary);
+}
+
+body.light-theme .table-hover .table-tbody .table-tr:hover {
+  background: rgba(0,0,0,0.03);
+}
+
+body.light-theme .table-striped .table-tbody .table-tr:nth-child(even) {
+  background: rgba(0,0,0,0.02);
+}

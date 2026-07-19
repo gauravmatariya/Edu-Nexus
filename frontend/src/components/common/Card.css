@@ -1,0 +1,111 @@
+.card {
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  transition: var(--transition);
+  overflow: hidden;
+  position: relative;
+}
+
+/* Variants */
+.card-basic {
+  background: var(--bg-secondary);
+  border: none;
+  box-shadow: none;
+}
+
+.card-elevated {
+  box-shadow: var(--shadow-lg);
+}
+
+.card-floating {
+  box-shadow: var(--shadow-xl);
+  transform: translateY(0);
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.card-floating:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-2xl);
+}
+
+.card-glass {
+  background: var(--glass);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: var(--glass-border);
+}
+
+/* Image */
+.card-image {
+  width: 100%;
+  height: 180px;
+  overflow: hidden;
+}
+
+.card-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Title */
+.card-title {
+  padding: 1.5rem 1.5rem 0.75rem;
+}
+
+.card-title h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  line-height: 1.3;
+}
+
+/* Content */
+.card-content {
+  padding: 1.5rem;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+
+/* Actions */
+.card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--surface-border);
+}
+
+/* Hover effects for all cards except basic */
+.card:not(.card-basic):hover {
+  transform: translateY(-2px);
+}
+
+.card:not(.card-basic):active {
+  transform: scale(0.98);
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .card-image {
+    height: 150px;
+  }
+
+  .card-title {
+    padding: 1rem 1rem 0.5rem;
+  }
+
+  .card-content {
+    padding: 1rem;
+  }
+
+  .card-actions {
+    padding: 0.75rem 1rem;
+  }
+}

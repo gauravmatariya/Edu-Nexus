@@ -1,0 +1,188 @@
+.modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-index-modal-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-backdrop-overlay {
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* Modal wrapper */
+.modal-wrapper {
+  position: relative;
+  z-index: var(--z-index-modal);
+  max-width: 100%;
+  outline: 0;
+}
+
+/* Sizes */
+.modal-sm {
+  max-width: 300px;
+}
+
+.modal-md {
+  max-width: 500px;
+}
+
+.modal-lg {
+  max-width: 800px;
+}
+
+.modal-fullscreen {
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  margin: 0;
+}
+
+/* Centered modal */
+.modal-centered {
+  display: flex;
+  align-items: center;
+  min-height: calc(100% - 2rem); /* Account for margin */
+}
+
+/* Modal content */
+.modal-content {
+  position: relative;
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg), 0 0 40px rgba(0,0,0,0.2);
+  outline: 0;
+  width: 100%;
+  max-width: 500px; /* default, overridden by size classes */
+  margin: 1.5rem;
+  pointer-events: initial;
+}
+
+/* Modal header */
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.5rem 1.5rem 1rem;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  line-height: 1.2;
+}
+
+.modal-close-btn {
+  background: transparent;
+  border: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0;
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-close-btn:hover {
+  color: var(--color-text-primary);
+  background: var(--bg-hover);
+  border-radius: var(--radius-pill);
+}
+
+/* Modal body */
+.modal-body {
+  position: relative;
+  padding: 1.5rem;
+  color: var(--color-text-secondary);
+}
+
+/* Animation for modal entrance */
+.modal-fade-in {
+  animation: modalFadeIn 0.3s ease-out;
+}
+
+.modal-fade-out {
+  animation: modalFadeOut 0.3s ease-in;
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalFadeOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(20px) scale(0.95);
+  }
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .modal-sm,
+  .modal-md,
+  .modal-lg,
+  .modal-fullscreen {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .modal-content {
+    height: 100vh;
+    border-radius: 0;
+  }
+
+  .modal-header,
+  .modal-body {
+    padding: 1.5rem;
+  }
+}
+
+/* Dark/light mode adjustments */
+body.light-theme .modal-backdrop-overlay {
+  background: rgba(255,255,255,0.5);
+}
+
+body.light-theme .modal-content {
+  background: rgba(255,255,255,0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(0,0,0,0.1);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+body.light-theme .modal-header {
+  border-bottom: 1px solid rgba(0,0,0,0.1);
+}
+
+body.light-theme .modal-close-btn:hover {
+  background: rgba(0,0,0,0.05);
+}

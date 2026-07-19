@@ -1,0 +1,158 @@
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  transition: var(--transition);
+  border: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  position: relative;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+/* Sizes */
+.btn-sm {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+}
+
+.btn-md {
+  padding: 0.75rem 1.5rem;
+  font-size: 1rem;
+}
+
+.btn-lg {
+  padding: 1rem 2rem;
+  font-size: 1.125rem;
+}
+
+/* Variants */
+.btn-primary {
+  background: var(--color-primary);
+  color: var(--bg-primary);
+  box-shadow: 0 4px 14px var(--primary-glow);
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 8px 20px var(--primary-glow);
+  background: var(--primary-hover);
+}
+
+.btn-primary:active {
+  transform: scale(0.96);
+}
+
+.btn-secondary {
+  background: var(--color-secondary);
+  color: var(--bg-primary);
+}
+
+.btn-secondary:hover {
+  background: var(--color-secondary-hover);
+  transform: translateY(-2px) scale(1.02);
+}
+
+.btn-secondary:active {
+  transform: scale(0.96);
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--color-primary);
+  border: 2px solid var(--color-primary);
+}
+
+.btn-outline:hover {
+  background: var(--color-primary);
+  color: var(--bg-primary);
+}
+
+.btn-outline:active {
+  transform: scale(0.96);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--color-primary);
+}
+
+.btn-ghost:hover {
+  background: var(--bg-hover);
+  color: var(--color-primary);
+}
+
+.btn-ghost:active {
+  transform: scale(0.96);
+}
+
+.btn-link {
+  background: transparent;
+  color: var(--color-primary);
+  padding: 0.25rem 0.5rem;
+  text-decoration: underline;
+}
+
+.btn-link:hover {
+  background: var(--bg-hover);
+  color: var(--color-primary);
+}
+
+.btn-link:active {
+  transform: scale(0.96);
+}
+
+/* Icon buttons */
+.btn-has-icon {
+  justify-content: flex-start;
+  gap: 0.5rem;
+}
+
+.btn-icon-left,
+.btn-icon-right {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* States */
+.btn-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.btn-pressed {
+  transform: scale(0.96);
+}
+
+/* Loading indicator */
+.btn-loading-indicator {
+  animation: spin-slow 1s linear infinite;
+}
+
+/* Focus ring */
+.btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Dark/light mode adjustments */
+body.light-theme .btn-primary {
+  color: var(--bg-primary);
+}
+
+/* Hover lift for all buttons */
+.btn:hover:not(.btn-disabled):not(.btn-loading) {
+  transform: translateY(-2px);
+}
+
+/* Active press */
+.btn:active:not(.btn-disabled):not(.btn-loading) {
+  transform: scale(0.96);
+}
