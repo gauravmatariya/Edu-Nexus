@@ -2,6 +2,7 @@
    ACADEMIC DATA PORTAL — Premium Dark SaaS Theme
    ============================================= */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap');
+@import url('./CollectionManagementModal.css');
 
 :root {
   --bg-primary: #0f172a;

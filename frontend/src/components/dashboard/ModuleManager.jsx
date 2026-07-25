@@ -11,6 +11,7 @@ import MissingFieldsPopup from "./MissingFieldsPopup";
 import ConflictResolver  from "./ConflictResolver";
 import { analyzeAutoFill, learnAutoFill } from "../../services/api";
 import Portal from "../common/Portal";
+import CollectionManagementModal from "./CollectionManagementModal";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
@@ -66,6 +67,8 @@ function useBundleRegistry(modules) {
         accentGrad: "linear-gradient(135deg, #6366f1, #8b5cf6)",
         accentColor: "#6366f1",
         isDefault: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
       };
       currentBundles = [defaultBundle, ...currentBundles];
     }
@@ -112,7 +115,9 @@ function useBundleRegistry(modules) {
     const newBundle = {
       id: "bundle_" + Date.now(),
       ...bundleDef,
-      isDefault: false
+      isDefault: false,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
     };
     const newBundles = [...bundles, newBundle];
     setBundles(newBundles);
@@ -144,12 +149,28 @@ function useBundleRegistry(modules) {
   };
 
   const updateBundle = (bundleId, newName) => {
-    const newBundles = bundles.map(b => b.id === bundleId ? { ...b, name: newName } : b);
+    const newBundles = bundles.map(b => b.id === bundleId ? { ...b, name: newName, updatedAt: Date.now() } : b);
     setBundles(newBundles);
     localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
   };
 
-  return { bundles, moduleBundleMap, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle };
+  const setDefaultBundle = (bundleId) => {
+    const newBundles = bundles.map(b => ({
+      ...b,
+      isDefault: b.id === bundleId,
+      updatedAt: Date.now()
+    }));
+    setBundles(newBundles);
+    localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
+  };
+
+  const addBundle = (newBundle) => {
+    const newBundles = [...bundles, newBundle];
+    setBundles(newBundles);
+    localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
+  };
+
+  return { bundles, moduleBundleMap, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle, setDefaultBundle, addBundle };
 }
 
 function ModuleManager({ showToast, onRefresh, onNavigate }) {
@@ -170,9 +191,9 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   
   // ── New Bundle State ──
   const [activeBundleId, setActiveBundleId] = useState(null); // null = bundle list view
-  const { bundles, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle } = useBundleRegistry(modules);
+  const { bundles, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle, setDefaultBundle, addBundle } = useBundleRegistry(modules);
   const [selectedBundleId, setSelectedBundleId] = useState(null);
-  const [showCustomizeDropdown, setShowCustomizeDropdown] = useState(false);
+  const [showCollectionManager, setShowCollectionManager] = useState(false);
   const [renameBundle, setRenameBundle] = useState(null);
   const [deleteBundleConfirm, setDeleteBundleConfirm] = useState(null);
 
@@ -188,20 +209,61 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
   useEffect(() => { loadModules(); }, [loadModules]);
 
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (e.target && e.target.closest && (
-        e.target.closest('.mm-top-customize-btn') || 
-        e.target.closest('.mm-customize-toggle') ||
-        e.target.closest('.mm-collection-floating-popup')
-      )) {
-        return; // Clicked toggle button or floating popup
+  // ── Collection Management Handlers ──
+  const handleDuplicateCollection = async (bundleId) => {
+    try {
+      setLoading(true);
+      const bundleToCopy = bundles.find(b => b.id === bundleId);
+      if (!bundleToCopy) return;
+
+      const modsToDuplicate = getModulesForBundle(bundleId, modules);
+      
+      const newBundle = {
+        name: bundleToCopy.name + " (Copy)",
+        icon: bundleToCopy.icon,
+        subtitle: bundleToCopy.subtitle,
+        accentGrad: bundleToCopy.accentGrad,
+        accentColor: bundleToCopy.accentColor,
+      };
+      
+      const createdBundle = createBundle(newBundle);
+
+      // Duplicate each module and assign to the new bundle
+      for (const mod of modsToDuplicate) {
+        const newModResponse = await duplicateModule(mod.moduleId || mod._id); // API call
+        if (newModResponse && newModResponse.module) {
+          assignModuleToBundle(newModResponse.module.moduleId, createdBundle.id);
+        }
       }
-      setShowCustomizeDropdown(false);
+
+      await loadModules();
+      showToast?.(`Collection "${bundleToCopy.name}" duplicated!`);
+    } catch (e) {
+      console.error(e);
+      showToast?.("Failed to duplicate collection", "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleExportCollection = (bundleId) => {
+    const bundleToExport = bundles.find(b => b.id === bundleId);
+    if (!bundleToExport) return;
+    const modsToExport = getModulesForBundle(bundleId, modules);
+    const exportData = {
+      collection: bundleToExport,
+      modules: modsToExport
     };
-    document.addEventListener("click", handleClickOutside);
-    return () => document.removeEventListener("click", handleClickOutside);
-  }, []);
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${bundleToExport.name}_export.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast?.(`Collection exported!`);
+  };
+
 
   // ── Form handling ──
   const handleFormSave = async (moduleData, formValues) => {
@@ -435,21 +497,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                     className="btn primary-btn small-btn mm-top-customize-btn"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (e.nativeEvent) e.nativeEvent.stopImmediatePropagation();
-                      const targetId = selectedBundleId || (bundles.length > 0 ? bundles[0].id : null);
-                      if (!targetId) {
-                        showToast?.("Please create a collection first to customize", "error");
-                        return;
-                      }
-                      if (!selectedBundleId && targetId) {
-                        setSelectedBundleId(targetId);
-                      }
-                      setShowCustomizeDropdown(prev => !prev);
-                    }}
-                    style={{
-                      opacity: (selectedBundleId || bundles.length > 0) ? 1 : 0.7,
-                      cursor: "pointer",
-                      background: (selectedBundleId || bundles.length > 0) ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 255, 255, 0.1)"
+                      setShowCollectionManager(true);
                     }}
                   >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -458,37 +506,6 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                     </svg>
                     Customize
                   </button>
-
-                  {showCustomizeDropdown && (selectedBundleId || bundles.length > 0) && (
-                    <div className="mm-collection-floating-popup">
-                      <button 
-                        className="mm-collection-popup-item"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowCustomizeDropdown(false);
-                          const activeId = selectedBundleId || bundles[0]?.id;
-                          const b = bundles.find(bd => bd.id === activeId);
-                          if (b) setRenameBundle(b);
-                        }}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                        Rename Collection
-                      </button>
-                      <button 
-                        className="mm-collection-popup-item danger"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowCustomizeDropdown(false);
-                          const activeId = selectedBundleId || bundles[0]?.id;
-                          const b = bundles.find(bd => bd.id === activeId);
-                          if (b) setDeleteBundleConfirm(b);
-                        }}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-                        Delete Collection
-                      </button>
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -589,43 +606,14 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
               )}
               <div style={{ position: 'relative', display: 'inline-block' }}>
                 <button 
-                  className={`btn small-btn mm-customize-toggle ${showCustomizeDropdown ? "mm-customize-active" : ""}`}
+                  className={`btn small-btn mm-customize-toggle`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (e.nativeEvent) e.nativeEvent.stopImmediatePropagation();
-                    setShowCustomizeDropdown(prev => !prev);
+                    setShowCollectionManager(true);
                   }}
                 >
                   <SettingsIcon/> Customize
                 </button>
-                {showCustomizeDropdown && activeBundleId && (
-                  <div className="mm-collection-floating-popup" style={{ top: '38px', right: 0 }}>
-                    <button 
-                      className="mm-collection-popup-item"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setShowCustomizeDropdown(false);
-                        const b = bundles.find(bd => bd.id === activeBundleId);
-                        if (b) setRenameBundle(b);
-                      }}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                      Rename Collection
-                    </button>
-                    <button 
-                      className="mm-collection-popup-item danger"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setShowCustomizeDropdown(false);
-                        const b = bundles.find(bd => bd.id === activeBundleId);
-                        if (b) setDeleteBundleConfirm(b);
-                      }}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-                      Delete Collection
-                    </button>
-                  </div>
-                )}
               </div>
               <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateModal(true)}>
                 <PlusIcon/> Create Form
@@ -756,31 +744,18 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       )}
 
       {/* ── Collection Management Modals ── */}
-      {renameBundle && (
+      {showCollectionManager && (
         <Portal>
-          <RenameCollectionModal
-            bundle={renameBundle}
+          <CollectionManagementModal
             bundles={bundles}
-            onClose={() => setRenameBundle(null)}
-            onSubmit={(newName) => {
-              updateBundle(renameBundle.id, newName);
-              setRenameBundle(null);
-              showToast?.("Collection renamed successfully", "success");
-            }}
-          />
-        </Portal>
-      )}
-
-      {deleteBundleConfirm && (
-        <Portal>
-          <DeleteCollectionModal
-            bundle={deleteBundleConfirm}
-            onClose={() => setDeleteBundleConfirm(null)}
-            onConfirm={() => {
-              deleteBundle(deleteBundleConfirm.id);
-              setDeleteBundleConfirm(null);
-              showToast?.("Collection deleted successfully", "success");
-            }}
+            modules={modules}
+            onClose={() => setShowCollectionManager(false)}
+            updateBundle={updateBundle}
+            deleteBundle={deleteBundle}
+            duplicateBundle={handleDuplicateCollection}
+            exportBundle={handleExportCollection}
+            setDefaultBundle={setDefaultBundle}
+            getModulesForBundle={getModulesForBundle}
           />
         </Portal>
       )}
