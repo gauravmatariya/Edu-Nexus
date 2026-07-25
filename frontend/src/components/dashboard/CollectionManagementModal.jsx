@@ -150,6 +150,15 @@ export default function CollectionManagementModal({
 
         {selectedIds.size > 0 && (
           <div className="cmm-bulk-actions">
+            <label className="cmm-select-all-label" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#f8fafc', fontSize: '0.85rem', fontWeight: 600, marginRight: '12px' }}>
+              <input 
+                type="checkbox" 
+                className="cmm-checkbox" 
+                checked={filteredBundles.length > 0 && selectedIds.size === filteredBundles.length} 
+                onChange={handleSelectAll} 
+              />
+              Select All
+            </label>
             <span className="cmm-bulk-text">{selectedIds.size} collections selected</span>
             <button className="cmm-bulk-btn" onClick={handleBulkExport}><DownloadIcon /> Export</button>
             <button className="cmm-bulk-btn" onClick={handleBulkDuplicate}><CopyIcon /> Duplicate</button>
