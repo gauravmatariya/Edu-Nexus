@@ -11,27 +11,100 @@ from app.schemas.knowledge_schemas import (
     KnowledgeLearnRequest, KnowledgeMergeRequest, KnowledgeRollbackRequest,
     KnowledgeResponse, KnowledgeStatsResponse, KnowledgeHistoryResponse, KnowledgeVersion
 )
+from app.services.knowledge.alias_engine import AliasEngine
+from app.services.knowledge.semantic_engine import SemanticMatchingEngine
 
 class DuplicateDetectionEngine:
     @staticmethod
     async def find_duplicates(db, user_id: str, institute_id: str, standard_key: str, value: Any) -> List[Dict]:
         str_val = str(value).lower().strip()
+        
+        # Expand search to all known aliases for the standard_key
+        key_aliases = AliasEngine.expand(standard_key)
+        
         cursor = db.knowledgerecords.find({
             "userId": user_id,
             "instituteId": institute_id,
-            "standardKey": standard_key,
+            "standardKey": {"$in": key_aliases},
             "status": "active"
         })
         records = await cursor.to_list(length=None)
         
+        # Fit semantic engine on the retrieved corpus for second-pass
+        SemanticMatchingEngine.fit(records)
+        
         duplicates = []
         for r in records:
             existing_val = str(r.get("value", "")).lower().strip()
+            # Pass 1: Exact match
             if existing_val == str_val:
                 duplicates.append(r)
-            elif fuzz.WRatio(existing_val, str_val) >= 95:
+            # Pass 2: Fuzzy match (rapidfuzz)
+            elif fuzz.WRatio(existing_val, str_val) >= 92:
                 duplicates.append(r)
+        
+        # Pass 3: Semantic ML match (for records not caught by string similarity)
+        if not duplicates:
+            semantic_matches = SemanticMatchingEngine.find_semantic_duplicates(standard_key, str_val)
+            for match in semantic_matches:
+                if match.get("userId") == user_id and match.get("instituteId") == institute_id:
+                    duplicates.append(match)
+        
         return duplicates
+
+
+class KnowledgeSearchEngine:
+    """Multi-strategy intelligent search over the Knowledge Brain."""
+    
+    @staticmethod
+    async def search(db, user_id: str, institute_id: str, query: str, limit: int = 20) -> List[Dict]:
+        """Search knowledge records using exact → alias → fuzzy → semantic strategies."""
+        results = []
+        seen_ids = set()
+        
+        # Strategy 1: Exact standardKey match
+        async def _collect(cursor):
+            for r in await cursor.to_list(length=limit):
+                rid = str(r.get("_id", ""))
+                if rid not in seen_ids:
+                    seen_ids.add(rid)
+                    results.append(r)
+        
+        await _collect(db.knowledgerecords.find({
+            "userId": user_id, "instituteId": institute_id,
+            "standardKey": query, "status": "active"
+        }))
+        
+        # Strategy 2: Alias expansion
+        expanded = AliasEngine.expand(query)
+        if len(expanded) > 1:
+            await _collect(db.knowledgerecords.find({
+                "userId": user_id, "instituteId": institute_id,
+                "standardKey": {"$in": expanded}, "status": "active"
+            }))
+        
+        # Strategy 3: MongoDB text / regex fuzzy search on fieldName
+        if len(results) < limit:
+            regex_cursor = db.knowledgerecords.find({
+                "userId": user_id, "instituteId": institute_id, "status": "active",
+                "fieldName": {"$regex": query, "$options": "i"}
+            })
+            await _collect(regex_cursor)
+        
+        # Strategy 4: Semantic ML search (if still insufficient results)
+        if len(results) < 3:
+            all_records = await db.knowledgerecords.find(
+                {"userId": user_id, "instituteId": institute_id, "status": "active"}
+            ).to_list(length=500)
+            SemanticMatchingEngine.fit(all_records)
+            semantic = SemanticMatchingEngine.find_semantic_duplicates(query, query, threshold=0.6)
+            for r in semantic:
+                rid = str(r.get("_id", ""))
+                if rid not in seen_ids:
+                    seen_ids.add(rid)
+                    results.append(r)
+        
+        return results[:limit]
 
 class KnowledgeMergeEngine:
     @staticmethod

@@ -88,6 +88,13 @@ class DocumentProcessingOrchestrator:
             **result.get("metadata", {})
         }
         
+        MAX_TEXT_LENGTH = 200000
+        extracted_text = result.get("text", "")
+        if len(extracted_text) > MAX_TEXT_LENGTH:
+            extracted_text = extracted_text[:MAX_TEXT_LENGTH] + "\n\n...[TEXT TRUNCATED DUE TO LENGTH]..."
+            metadata["truncated"] = True
+            logger.warning(f"File '{file_name}' exceeded max length; truncated to {MAX_TEXT_LENGTH} chars.")
+            
         logger.info(
             f"Processed '{file_name}' in {process_time:.2f}s | "
             f"Parser Used: {parser.__class__.__name__} | File Size: {size} bytes"
@@ -95,9 +102,86 @@ class DocumentProcessingOrchestrator:
         
         return {
             "metadata": metadata,
-            "text": result.get("text", ""),
+            "text": extracted_text,
             "detectedStructure": result.get("detected_structure", {}),
             "warnings": result.get("warnings", []),
             "errors": result.get("errors", []),
             "processingTimeMs": int(process_time * 1000)
         }
+
+class CoreParserFactory:
+    """Factory for the new Phase 2 DocumentNode-based parsers."""
+    @staticmethod
+    def get_parser(document_type: str):
+        from app.services.pipeline.core.parsers.spreadsheet import AdvancedSpreadsheetParser
+        from app.services.pipeline.core.parsers.pdf import AdvancedPDFParser
+        from app.services.pipeline.core.parsers.ocr import OCRParser
+        
+        if document_type == "spreadsheet":
+            return AdvancedSpreadsheetParser()
+        elif document_type == "pdf":
+            return AdvancedPDFParser()
+        elif document_type == "image":
+            return OCRParser()
+        # Fallback to OCR for unknown/scanned
+        return OCRParser()
+
+    @staticmethod
+    async def process_v2(file_stream: BinaryIO, file_name: str, mime_type: str, size: int = 0):
+        """Executes the new Phase 2 parsers, returning a populated PipelineContext."""
+        from app.services.pipeline.core.models import PipelineContext, StageResult
+        from app.services.pipeline.core.stages.layout_classification import LayoutClassificationStage
+        from app.services.pipeline.core.stages.hierarchy_construction import HierarchyConstructionStage
+        from app.services.pipeline.core.stages.hierarchy_validation import HierarchyValidationStage
+        
+        start_time = time.time()
+        FileIntegrityValidator.validate(file_stream, file_name, size)
+        format_type = DocumentTypeDetector.detect(mime_type, file_name)
+        
+        parser = CoreParserFactory.get_parser(format_type)
+        logger.info(f"[V2] Dispatching to {parser.__class__.__name__} for file '{file_name}'")
+        
+        context = PipelineContext(file_name=file_name, mime_type=mime_type, file_size_bytes=size, document_type=format_type)
+        
+        # 1. Extraction (Phase 2)
+        result = StageResult(stage_name="Extraction")
+        context = await asyncio.to_thread(parser.parse, file_stream, context, result)
+        
+        process_time = time.time() - start_time
+        result.duration_ms = process_time * 1000
+        context.add_result(result)
+        
+        if not result.success:
+            logger.error(f"[V2] Extraction failed for {file_name}")
+            return context
+            
+        # 2. Layout Classification (Phase 3)
+        layout_stage = LayoutClassificationStage()
+        context = await asyncio.to_thread(layout_stage.execute, context)
+        
+        # 3. Hierarchy Construction (Phase 3)
+        hierarchy_stage = HierarchyConstructionStage()
+        context = await asyncio.to_thread(hierarchy_stage.execute, context)
+        
+        # 4. Hierarchy Validation (Phase 3)
+        validation_stage = HierarchyValidationStage()
+        context = await asyncio.to_thread(validation_stage.execute, context)
+        
+        # 5. Field Detection (Phase 4)
+        from app.services.pipeline.core.stages.field_detection import FieldDetectionStage
+        field_stage = FieldDetectionStage()
+        context = await asyncio.to_thread(field_stage.execute, context)
+        
+        # 6. Relationship Mapping (Phase 4)
+        from app.services.pipeline.core.stages.relationship_mapping import RelationshipMappingStage
+        relationship_stage = RelationshipMappingStage()
+        context = await asyncio.to_thread(relationship_stage.execute, context)
+        
+        # 7. Module Generation (Phase 4)
+        from app.services.pipeline.core.stages.module_generation import ModuleGenerationStage
+        module_stage = ModuleGenerationStage()
+        context = await asyncio.to_thread(module_stage.execute, context)
+        
+        total_time = time.time() - start_time
+        logger.info(f"[V2] Pipeline completed for '{file_name}' in {total_time:.2f}s")
+        return context

@@ -14,8 +14,10 @@ class AutoFillField(BaseModel):
     suggested_value: Optional[Any] = None
     confidence: float = 0.0
     data_source: Optional[str] = None
+    resolution_path: Optional[str] = None        # Phase 6: traceable resolution
     conflict: Optional[AutoFillConflict] = None
     warnings: List[str] = []
+    validation_errors: List[str] = []            # Phase 6: post-fill validation
 
 class AutoFillSection(BaseModel):
     name: str
@@ -46,4 +48,19 @@ class AutoFillResponse(BaseModel):
     module: AutoFillModule
     stats: Dict[str, Any] = {}
     warnings: List[str] = []
+    processing_time_ms: int
+
+class AutoFillApproveRequest(BaseModel):
+    """Phase 6: Submit approved/rejected fields for Knowledge Brain learning."""
+    module_id: str
+    user_id: str
+    institute_id: str
+    approved_fields: List[Dict[str, Any]] = []   # fields accepted by admin
+    rejected_fields: List[Dict[str, Any]] = []   # fields rejected by admin
+
+class AutoFillApproveResponse(BaseModel):
+    success: bool
+    learned_count: int = 0
+    rejected_count: int = 0
+    message: str
     processing_time_ms: int

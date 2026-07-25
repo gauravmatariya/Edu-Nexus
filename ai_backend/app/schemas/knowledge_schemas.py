@@ -10,6 +10,11 @@ class KnowledgeEntry(BaseModel):
     module_id: Optional[str] = None
     form_id: Optional[str] = None
     section_id: Optional[str] = None
+    # Phase 5 enhancements
+    entity_type: Optional[str] = None           # e.g. "institution", "department", "faculty"
+    aliases: List[str] = []                     # Alternative names for this field
+    usage_count: int = 0                        # How many times this value has been used
+    relationships: Optional[Dict[str, str]] = None  # e.g. {"parent_id": "...", "type": "belongs_to"}
 
 class KnowledgeLearnRequest(BaseModel):
     user_id: str
@@ -56,3 +61,9 @@ class KnowledgeHistoryResponse(BaseModel):
     record_id: str
     history: List[KnowledgeVersion]
     processing_time_ms: int
+
+class KnowledgeSearchResponse(BaseModel):
+    success: bool
+    query: str
+    results: List[Dict[str, Any]]
+    count: int

@@ -16,7 +16,7 @@ from app.api.middleware.request_id import RequestIDMiddleware
 from app.api.middleware.logging_middleware import LoggingMiddleware
 from app.api.middleware.metrics import MetricsMiddleware
 from app.api.middleware.limit_middleware import PayloadLimitMiddleware
-from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot
+from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot, export
 from app.api.routes.v1.ocr import router as ocr_router
 from app.api.routes.status import router as status_router
 
@@ -70,6 +70,7 @@ app.include_router(module.router, prefix=f"{settings.API_V1_STR}/module", tags=[
 app.include_router(autofill.router, prefix=f"{settings.API_V1_STR}/autofill", tags=["autofill"])
 app.include_router(knowledge.router, prefix=f"{settings.API_V1_STR}/knowledge", tags=["knowledge"])
 app.include_router(copilot.router, prefix=f"{settings.API_V1_STR}/copilot", tags=["copilot"])
+app.include_router(export.router, prefix=f"{settings.API_V1_STR}/export", tags=["export"])
 
 # Status & Test routes (called by Node.js gateway for health checks)
 app.include_router(status_router, prefix=settings.API_V1_STR, tags=["status"])
