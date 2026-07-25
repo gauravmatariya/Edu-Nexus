@@ -1,9 +1,8 @@
 import asyncio
 import time
-from typing import BinaryIO, Dict, Any
+from typing import BinaryIO, Dict, Any, Optional
 from app.core.logger import logging
 from app.services.document_processing.validation import FileIntegrityValidator
-from typing import Any
 
 logger = logging.getLogger("ai_backend.document_processing")
 
@@ -62,34 +61,139 @@ class DocumentTypeDetector:
         return "text"
 
 
+def _extract_text_from_node(node: Optional[Any]) -> str:
+    if not node:
+        return ""
+    texts = []
+    if getattr(node, "text", None):
+        texts.append(node.text)
+    for child in getattr(node, "children", []):
+        child_text = _extract_text_from_node(child)
+        if child_text:
+            texts.append(child_text)
+    return "\n".join(texts)
+
+
+class PDFParserAdapter:
+    def parse(self, file_stream: BinaryIO, file_name: str, mime_type: str) -> Dict[str, Any]:
+        file_stream.seek(0)
+        from app.services.pipeline.core.parsers.pdf import AdvancedPDFParser
+        from app.services.pipeline.core.models import PipelineContext, StageResult
+
+        ctx = PipelineContext(file_name=file_name, mime_type=mime_type, file_size_bytes=0)
+        res = StageResult(stage_name="Extraction")
+        parser = AdvancedPDFParser()
+        ctx = parser.parse(file_stream, ctx, res)
+
+        extracted_text = _extract_text_from_node(ctx.root_node)
+        return {
+            "text": extracted_text,
+            "metadata": {"pages": len(ctx.root_node.children) if ctx.root_node else 0},
+            "detected_structure": ctx.root_node.to_dict() if ctx.root_node else {},
+            "warnings": res.warnings,
+            "errors": res.errors,
+        }
+
+
+class SpreadsheetParserAdapter:
+    def parse(self, file_stream: BinaryIO, file_name: str, mime_type: str) -> Dict[str, Any]:
+        file_stream.seek(0)
+        from app.services.pipeline.core.parsers.spreadsheet import AdvancedSpreadsheetParser
+        from app.services.pipeline.core.models import PipelineContext, StageResult
+
+        ctx = PipelineContext(file_name=file_name, mime_type=mime_type, file_size_bytes=0)
+        res = StageResult(stage_name="Extraction")
+        parser = AdvancedSpreadsheetParser()
+        ctx = parser.parse(file_stream, ctx, res)
+
+        extracted_text = _extract_text_from_node(ctx.root_node)
+        return {
+            "text": extracted_text,
+            "metadata": {},
+            "detected_structure": ctx.root_node.to_dict() if ctx.root_node else {},
+            "warnings": res.warnings,
+            "errors": res.errors,
+        }
+
+
+class ImageParserAdapter:
+    def parse(self, file_stream: BinaryIO, file_name: str, mime_type: str) -> Dict[str, Any]:
+        file_stream.seek(0)
+        from app.services.pipeline.core.parsers.ocr import OCRParser
+        from app.services.pipeline.core.models import PipelineContext, StageResult
+
+        ctx = PipelineContext(file_name=file_name, mime_type=mime_type, file_size_bytes=0)
+        res = StageResult(stage_name="Extraction")
+        parser = OCRParser()
+        ctx = parser.parse(file_stream, ctx, res)
+
+        extracted_text = _extract_text_from_node(ctx.root_node)
+        return {
+            "text": extracted_text,
+            "metadata": {},
+            "detected_structure": ctx.root_node.to_dict() if ctx.root_node else {},
+            "warnings": res.warnings,
+            "errors": res.errors,
+        }
+
+
+class DOCXParserAdapter:
+    def parse(self, file_stream: BinaryIO, file_name: str, mime_type: str) -> Dict[str, Any]:
+        file_stream.seek(0)
+        try:
+            import docx
+
+            doc = docx.Document(file_stream)
+            full_text = [p.text for p in doc.paragraphs if p.text.strip()]
+            return {
+                "text": "\n".join(full_text),
+                "metadata": {"paragraphs": len(full_text)},
+                "detected_structure": {},
+                "warnings": [],
+                "errors": [],
+            }
+        except Exception as e:
+            file_stream.seek(0)
+            content = file_stream.read().decode("utf-8", errors="ignore")
+            return {
+                "text": content,
+                "metadata": {},
+                "detected_structure": {},
+                "warnings": [f"DOCX parse fallback: {str(e)}"],
+                "errors": [],
+            }
+
+
+class TextParserAdapter:
+    def parse(self, file_stream: BinaryIO, file_name: str, mime_type: str) -> Dict[str, Any]:
+        file_stream.seek(0)
+        try:
+            content = file_stream.read().decode("utf-8")
+        except UnicodeDecodeError:
+            file_stream.seek(0)
+            content = file_stream.read().decode("latin-1", errors="ignore")
+        return {
+            "text": content,
+            "metadata": {"encoding": "utf-8"},
+            "detected_structure": {},
+            "warnings": [],
+            "errors": [],
+        }
+
+
 class ParserFactory:
     @staticmethod
     def get_parser(format_type: str) -> Any:
-        # Import dynamically to avoid circular dependencies if parsers import this
         if format_type == "pdf":
-            from app.services.document_processing.parsers.pdf_parser import PDFParser
-
-            return PDFParser()
+            return PDFParserAdapter()
         elif format_type == "docx":
-            from app.services.document_processing.parsers.docx_parser import DOCXParser
-
-            return DOCXParser()
+            return DOCXParserAdapter()
         elif format_type == "spreadsheet":
-            from app.services.document_processing.parsers.spreadsheet_parser import (
-                SpreadsheetParser,
-            )
-
-            return SpreadsheetParser()
+            return SpreadsheetParserAdapter()
         elif format_type == "image":
-            from app.services.document_processing.parsers.image_parser import (
-                ImageParser,
-            )
-
-            return ImageParser()
+            return ImageParserAdapter()
         else:
-            from app.services.document_processing.parsers.text_parser import TextParser
-
-            return TextParser()
+            return TextParserAdapter()
 
 
 class DocumentProcessingOrchestrator:
