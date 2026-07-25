@@ -8,7 +8,7 @@ import base64
 
 from app.services.orchestrator.engine import EnterpriseAIOrchestrator
 from app.services.document_processing.factory import DocumentProcessingOrchestrator
-from app.services.ai.orchestrator import hybrid_orchestrator
+
 
 router = APIRouter()
 logger = logging.getLogger("ai_backend.document")

@@ -3,7 +3,7 @@ import time
 from typing import BinaryIO, Dict, Any
 from app.core.logger import logging
 from app.services.document_processing.validation import FileIntegrityValidator
-from app.services.document_processing.parsers.base import BaseParser
+from typing import Any
 
 logger = logging.getLogger("ai_backend.document_processing")
 
@@ -39,7 +39,7 @@ class DocumentTypeDetector:
 
 class ParserFactory:
     @staticmethod
-    def get_parser(format_type: str) -> BaseParser:
+    def get_parser(format_type: str) -> Any:
         # Import dynamically to avoid circular dependencies if parsers import this
         if format_type == "pdf":
             from app.services.document_processing.parsers.pdf_parser import PDFParser
