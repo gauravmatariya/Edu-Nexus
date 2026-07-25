@@ -760,10 +760,28 @@ export default function AIManager({
                   <span className="aim-stat aim-stat-badge">{includedCount} form{includedCount !== 1 ? "s" : ""}</span>
                   <span className="aim-stat-sep">·</span>
                   <span className="aim-stat aim-stat-badge">{totalFieldCount} fields</span>
-                  {analysisResult.processingStats?.tier === "chunked_multi" && (
+                  {analysisResult.processingStats && (
                     <>
                       <span className="aim-stat-sep">·</span>
-                      <span className="aim-stat aim-stat-tier" title="Multi-pass chunked analysis">⚡ Multi-Pass</span>
+                      <span className="aim-stat aim-stat-code" title="Processed by deterministic code">
+                        🔧 {Math.round(analysisResult.processingStats.percentByCode || 100)}% Code
+                      </span>
+                      {(analysisResult.processingStats.percentByML || 0) > 0 && (
+                        <>
+                          <span className="aim-stat-sep">·</span>
+                          <span className="aim-stat aim-stat-ml" title="Processed by ML classification">
+                            🧠 {Math.round(analysisResult.processingStats.percentByML)}% ML
+                          </span>
+                        </>
+                      )}
+                      {(analysisResult.processingStats.percentByLLM || 0) > 0 && (
+                        <>
+                          <span className="aim-stat-sep">·</span>
+                          <span className="aim-stat aim-stat-llm" title="Processed by LLM fallback">
+                            🤖 {Math.round(analysisResult.processingStats.percentByLLM)}% LLM
+                          </span>
+                        </>
+                      )}
                     </>
                   )}
                 </div>
@@ -798,8 +816,16 @@ export default function AIManager({
                     </div>
                     {mod._include && !isCollapsed && (
                       <div className="aim-fields-list">
-                        {mod.fields.map((field, fieldIdx) => (
+                        {mod.fields.map((field, fieldIdx) => {
+                          const conf = field.confidence || 0;
+                          const confLevel = conf >= 0.8 ? "high" : conf >= 0.5 ? "medium" : "low";
+                          const resolvedBy = field.resolvedBy || "code";
+                          return (
                           <div key={`${field.name}-${fieldIdx}`} className="aim-field-row">
+                            <span
+                              className={`aim-conf-dot aim-conf-${confLevel}`}
+                              title={`Confidence: ${Math.round(conf * 100)}% (${resolvedBy})`}
+                            />
                             <input
                               className="aim-field-name"
                               value={field.label}
@@ -838,7 +864,8 @@ export default function AIManager({
                               </div>
                             )}
                           </div>
-                        ))}
+                          );
+                        })}
                         <button type="button" className="btn icon-btn" onClick={() => addField(modIdx)} style={{marginTop:"8px", fontSize:"0.8rem", padding:"4px 8px"}}>+ Add Field</button>
                       </div>
                     )}

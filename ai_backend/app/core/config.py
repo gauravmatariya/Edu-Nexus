@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     AI_LOCAL_CONFIDENCE_THRESHOLD: int = 75  # Skip API if local confidence >= this
     AI_ENHANCE_THRESHOLD: int = 40   # API enhance if confidence between this and LOCAL threshold
     
+    # Code-First Pipeline Thresholds
+    PARSER_CONFIDENCE: float = 0.7     # Phase 3→4 gate: rules confident enough → skip ML
+    OCR_CONFIDENCE: float = 0.5        # OCR text quality gate
+    MATCH_CONFIDENCE: float = 0.8      # Phase 4→LLM gate: ML confident enough → skip LLM
+    LLM_THRESHOLD: float = 0.4         # Below this, flag as "uncertain" even after LLM
+    ENABLE_LLM_FALLBACK: bool = True   # Kill switch to disable LLM entirely
+    LLM_CACHE_TTL_SECONDS: int = 3600  # Cache LLM responses for 1 hour
+    
     # Security/Environment
     API_KEY: str = "super_secret_internal_key" # Replace in prod
     AI_ENGINE_API_KEY: str = "super_secret_internal_key" # Keeping for backward compatibility

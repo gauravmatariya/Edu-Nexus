@@ -107,6 +107,11 @@ async def analyze_document(response: Response, document: UploadFile = File(...))
             "extractedStructure": result_data.get("extractedStructure", {}),
             "processingStats": result_data.get("processingStats", {
                 "tier": stats.tier_used,
+                "percentByCode": getattr(stats, 'pct_by_code', 100.0),
+                "percentByML": getattr(stats, 'pct_by_ml', 0.0),
+                "percentByLLM": getattr(stats, 'pct_by_llm', 0.0),
+                "totalForms": getattr(stats, 'total_forms', 0),
+                "totalFields": getattr(stats, 'total_fields', 0),
                 "confidence": stats.local_confidence,
                 "model": stats.model_used,
                 "latencyMs": round(stats.api_latency_ms),
