@@ -9,51 +9,44 @@ def dummy_file():
 
 
 @pytest.mark.asyncio
-async def test_analyze_document_success(client, dummy_file):
-    with patch("app.api.routes.v1.document.parse_document") as mock_parse:
-        mock_parse.return_value = {
-            "text": "Hello world",
+async def test_process_document_success(client, dummy_file):
+    with patch("app.api.routes.v1.document.EnterpriseAIOrchestrator.process_document") as mock_process:
+        mock_process.return_value = {
+            "success": True,
+            "bundleName": "Test Bundle",
+            "modules": [{"name": "mod", "icon": "📝", "fields": [{"name": "testField", "label": "Test Field", "type": "text", "required": False}]}],
             "metadata": {
                 "format": "text",
                 "fileName": "test.txt",
                 "needsMultimodal": False,
-            },
+            }
         }
 
-        with patch("app.api.routes.v1.document.chat_completion") as mock_chat:
-            mock_chat.return_value = """{"bundleName": "Test Bundle", "modules": [{"name": "mod", "icon": "📝", "fields": [{"name": "testField", "label": "Test Field", "type": "text", "required": false}]}]}"""
+        response = client.post(
+            "/api/v1/document/process", 
+            files={"document": dummy_file},
+            data={"user_id": "test_user", "institute_id": "test_inst"}
+        )
 
-            response = client.post(
-                "/api/document/analyze", files={"document": dummy_file}
-            )
+        assert response.status_code == 200
+        data = response.json()
 
-            assert response.status_code == 200
-            data = response.json()
-
-            assert data["success"] is True
-            assert data["bundleName"] == "Test Bundle"
-            assert len(data["modules"]) == 1
-            assert data["metadata"]["format"] == "text"
+        assert data["success"] is True
+        assert data["bundleName"] == "Test Bundle"
+        assert len(data["modules"]) == 1
+        assert data["metadata"]["format"] == "text"
 
 
 @pytest.mark.asyncio
-async def test_analyze_document_invalid_json(client, dummy_file):
-    with patch("app.api.routes.v1.document.parse_document") as mock_parse:
-        mock_parse.return_value = {
-            "text": "Hello world",
-            "metadata": {
-                "format": "text",
-                "fileName": "test.txt",
-                "needsMultimodal": False,
-            },
-        }
+async def test_process_document_failure(client, dummy_file):
+    with patch("app.api.routes.v1.document.EnterpriseAIOrchestrator.process_document") as mock_process:
+        mock_process.side_effect = Exception("Orchestrator failed internally")
 
-        with patch("app.api.routes.v1.document.chat_completion") as mock_chat:
-            mock_chat.return_value = """Invalid Output Not JSON"""
+        response = client.post(
+            "/api/v1/document/process", 
+            files={"document": dummy_file},
+            data={"user_id": "test_user", "institute_id": "test_inst"}
+        )
 
-            response = client.post(
-                "/api/document/analyze", files={"document": dummy_file}
-            )
-
-            assert response.status_code == 502
-            assert "AI returned unexpected results" in response.json()["detail"]
+        assert response.status_code == 500
+        assert "Orchestrator failed internally" in response.json()["detail"]

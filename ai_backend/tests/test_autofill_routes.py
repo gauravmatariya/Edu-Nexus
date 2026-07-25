@@ -1,64 +1,68 @@
 import pytest
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch
+from app.schemas.autofill_schemas import AutoFillResponse
 
 
 @pytest.fixture
 def mock_autofill_payload():
     return {
-        "userId": "user123",
-        "instituteId": "inst123",
-        "moduleId": "mod123",
-        "fields": [{"name": "firstName", "label": "First Name", "type": "text"}],
+        "module_id": "mod_123",
+        "user_id": "user_123",
+        "institute_id": "inst_123",
+        "fields": [{"name": "first_name", "type": "text"}],
     }
 
 
 @pytest.mark.asyncio
 async def test_analyze_autofill_success(client, mock_autofill_payload):
-    with patch("app.api.routes.v1.autofill.analyze_fields") as mock_analyze:
-        mock_analyze.return_value = {
-            "fields": [
-                {
-                    "fieldName": "firstName",
-                    "originalLabel": "First Name",
-                    "standardKey": "first_name",
-                    "semanticConfidence": 100,
-                    "matchType": "direct",
-                    "hasSuggestion": True,
-                    "suggestedValue": "John",
-                    "source": "knowledge_base",
-                    "sourceConfidence": 95,
-                }
-            ],
-            "stats": {
-                "total": 1,
-                "filled": 1,
-                "missing": 0,
-                "matched_keys": ["first_name"],
-            },
-        }
+    with patch("app.api.routes.v1.autofill.SmartAutoFillEngine.process") as mock_process:
+        mock_process.return_value = AutoFillResponse(
+            success=True,
+            fields=[{
+                "name": "first_name",
+                "value": "John",
+                "confidence": 0.95,
+                "source": "Historical"
+            }],
+            metrics={"historical_hits": 1},
+            warnings=[]
+        )
 
-        response = client.post("/api/autofill/analyze", json=mock_autofill_payload)
+        response = client.post("/api/v1/autofill/analyze", json=mock_autofill_payload)
+
         assert response.status_code == 200
-
         data = response.json()
         assert data["success"] is True
-        assert len(data["fields"]) == 1
-        assert data["fields"][0]["suggestedValue"] == "John"
-        assert data["stats"]["filled"] == 1
+        assert data["fields"][0]["value"] == "John"
 
 
 @pytest.mark.asyncio
-async def test_learn_autofill_success(client, mock_autofill_payload):
-    # For learn we need entries not fields
-    mock_autofill_payload["entries"] = mock_autofill_payload.pop("fields")
-    mock_autofill_payload["entries"][0]["value"] = "John"
+async def test_analyze_autofill_missing_fields(client):
+    response = client.post(
+        "/api/v1/autofill/analyze",
+        json={"module_id": "mod_123", "user_id": "user_123"},
+    )
+    # Pydantic validation catches missing fields
+    assert response.status_code == 422
 
-    with patch("app.api.routes.v1.autofill.background_learn_values") as mock_learn:
-        mock_learn.return_value = None
 
-        response = client.post("/api/autofill/learn", json=mock_autofill_payload)
+@pytest.mark.asyncio
+async def test_approve_autofill_success(client):
+    payload = {
+        "user_id": "user_123",
+        "institute_id": "inst_123",
+        "approved_fields": [
+            {"name": "first_name", "value": "John", "source": "LLM"}
+        ],
+        "rejected_fields": []
+    }
+
+    with patch("app.api.routes.v1.autofill.AutoFillLearningEngine.learn_approved") as mock_learn:
+        mock_learn.return_value = 1
+
+        response = client.post("/api/v1/autofill/approve", json=payload)
+
         assert response.status_code == 200
-
         data = response.json()
         assert data["success"] is True
-        assert "background" in data["message"].lower()
+        assert data["learned_count"] == 1
