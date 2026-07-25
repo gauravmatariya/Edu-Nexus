@@ -6,7 +6,7 @@ from app.services.document_processing.parsers.spreadsheet_parser import parse_sp
 from app.services.document_processing.parsers.image_parser import parse_image
 from app.services.document_processing.parsers.text_parser import parse_text
 
-MAX_TEXT_LENGTH = 80000
+MAX_TEXT_LENGTH = 200000
 
 SPREADSHEET_MIMES = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

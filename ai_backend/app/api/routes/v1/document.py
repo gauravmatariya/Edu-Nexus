@@ -104,7 +104,13 @@ async def analyze_document(response: Response, document: UploadFile = File(...))
             "bundleName": result_data.get("bundleName", file_name.rsplit(".", 1)[0] if "." in file_name else "Document"),
             "modules": result_data.get("modules", []),
             "metadata": extraction_metadata,
-            "extractedStructure": result_data.get("extractedStructure", {})
+            "extractedStructure": result_data.get("extractedStructure", {}),
+            "processingStats": result_data.get("processingStats", {
+                "tier": stats.tier_used,
+                "confidence": stats.local_confidence,
+                "model": stats.model_used,
+                "latencyMs": round(stats.api_latency_ms),
+            }),
         }
         
     except AIException:

@@ -4,14 +4,17 @@ HybridOrchestrator — God Level Document Processing Brain
 Controls the flow of document intelligence: Local First → API Fallback.
 
 Workflow:
-1. Run LocalExtractorV2
-2. Evaluate confidence score
-3. Score >= 75: Return local result (Tier: LOCAL_FULL)
-4. Score 40-74: API Enhancement Mode (Tier: API_ENHANCED)
-5. Score < 40: Full API Extraction (Tier: API_REQUIRED)
-6. Any API Failure: Fallback to local result gracefully.
+1. Detect document complexity (form count, text length)
+2. Large/multi-form documents → ChunkedAnalyzer (multi-pass)
+3. Small documents → existing single-pass flow:
+   a. Run LocalExtractorV2
+   b. Score >= 75: LOCAL_FULL
+   c. Score 40-74: API_ENHANCED
+   d. Score < 40: API_REQUIRED
+4. Any API Failure: Fallback to local result gracefully.
 """
 
+import re
 import time
 import json
 import logging
@@ -33,6 +36,7 @@ class ExtractionTier(str, Enum):
     LOCAL_PARTIAL = "local_partial"  # API failed, fell back to local
     API_ENHANCED = "api_enhanced"    # Local provided base, API filled gaps
     API_REQUIRED = "api_required"    # Low local confidence, API did everything
+    CHUNKED_MULTI = "chunked_multi"  # Large doc: multi-pass chunked analysis
 
 
 @dataclass
@@ -54,12 +58,19 @@ class OrchestrationStats:
 
 class HybridOrchestrator:
     """The central brain for document intelligence flow."""
-    
+
+    # Thresholds for routing to ChunkedAnalyzer
+    LARGE_DOC_CHAR_THRESHOLD = 5000
+    LARGE_DOC_HEADING_THRESHOLD = 3
+
     async def analyze(
         self, text: str, metadata: dict, attachments: list = None
     ) -> Tuple[Dict[str, Any], OrchestrationStats]:
         """
-        Analyze document using the optimal tier based on confidence.
+        Analyze document using the optimal tier based on complexity.
+        
+        Large/multi-form documents → ChunkedAnalyzer (multi-pass)
+        Small documents → existing single-pass flow
         
         Args:
             text: Extracted document text
@@ -71,8 +82,12 @@ class HybridOrchestrator:
         """
         stats = OrchestrationStats(start_time=time.time())
         attachments = attachments or []
+
+        # ── 0. Check if this is a large/multi-form document ──
+        if self._should_use_chunked(text, metadata):
+            return await self._run_chunked_analysis(text, metadata, attachments, stats)
         
-        # 1. Run Local Extraction First (Always)
+        # ── 1. Small document: Run Local Extraction First (Always) ──
         logger.info("HybridOrchestrator: Starting Local Extraction...")
         file_name = metadata.get("fileName", "")
         local_result = local_extractor_v2.extract(text, file_name)
@@ -202,6 +217,92 @@ class HybridOrchestrator:
             "modules": result.modules,
             "extractedStructure": result.extracted_structure
         }
+
+    # ─── Chunked Analysis Integration ───────────────────────────
+
+    def _should_use_chunked(self, text: str, metadata: dict) -> bool:
+        """
+        Decide whether to route to ChunkedAnalyzer.
+        Large documents with multiple forms need multi-pass analysis.
+        """
+        text_length = len(text)
+        headings = metadata.get("headingsDetected", 0)
+        sheets = metadata.get("sheetsCount", 0)
+
+        # Explicit multi-sheet spreadsheets
+        if sheets and sheets >= 2:
+            logger.info(f"HybridOrchestrator: {sheets} sheets detected → ChunkedAnalyzer")
+            return True
+
+        # Count form markers from enhanced parsers
+        form_markers = len(re.findall(r'=== FORM:', text))
+        if form_markers >= 3:
+            logger.info(f"HybridOrchestrator: {form_markers} FORM markers → ChunkedAnalyzer")
+            return True
+
+        # Large text with many headings
+        if text_length >= self.LARGE_DOC_CHAR_THRESHOLD and headings >= self.LARGE_DOC_HEADING_THRESHOLD:
+            logger.info(
+                f"HybridOrchestrator: Large doc ({text_length} chars, {headings} headings) → ChunkedAnalyzer"
+            )
+            return True
+
+        return False
+
+    async def _run_chunked_analysis(
+        self, text: str, metadata: dict, attachments: list,
+        stats: OrchestrationStats
+    ) -> Tuple[Dict[str, Any], OrchestrationStats]:
+        """Run the multi-pass ChunkedAnalyzer for large documents."""
+        from app.services.ai.chunked_analyzer import chunked_analyzer
+
+        logger.info("HybridOrchestrator: Routing to ChunkedAnalyzer (multi-pass) 🚀")
+        stats.tier_used = ExtractionTier.CHUNKED_MULTI.value
+
+        try:
+            result, chunk_stats = await chunked_analyzer.analyze(text, metadata, attachments)
+            stats.model_used = chunk_stats.model_used
+            stats.api_latency_ms = chunk_stats.total_latency_ms
+            stats.local_confidence = 0.0  # Not applicable for chunked
+            stats.end_time = time.time()
+
+            # Attach chunked stats to the result for frontend
+            result["processingStats"] = {
+                "tier": "chunked_multi",
+                "passes": chunk_stats.total_passes,
+                "formsDetected": chunk_stats.forms_detected,
+                "formsExtracted": chunk_stats.forms_extracted,
+                "totalFields": chunk_stats.total_fields,
+                "failedForms": chunk_stats.failed_forms,
+                "mapLatencyMs": round(chunk_stats.map_latency_ms),
+                "extractLatencyMs": round(chunk_stats.extract_latency_ms),
+                "totalLatencyMs": round(chunk_stats.total_latency_ms),
+            }
+
+            return result, stats
+
+        except Exception as e:
+            logger.error(f"ChunkedAnalyzer failed: {e}. Falling back to single-pass.")
+            stats.error = str(e)
+            # Fall back to full API single-pass
+            try:
+                from app.services.ai.prompt_builder import build_prompt
+                prompts = build_prompt(text, metadata)
+                api_result, api_latency, model = await self._call_api(prompts, attachments)
+                stats.api_latency_ms = api_latency
+                stats.model_used = model
+                stats.tier_used = ExtractionTier.API_REQUIRED.value
+                stats.end_time = time.time()
+                return api_result, stats
+            except Exception as e2:
+                logger.error(f"Single-pass fallback also failed: {e2}")
+                # Last resort: return local extraction
+                file_name = metadata.get("fileName", "")
+                local_result = local_extractor_v2.extract(text, file_name)
+                stats.tier_used = ExtractionTier.LOCAL_PARTIAL.value
+                stats.local_confidence = local_result.confidence_score
+                stats.end_time = time.time()
+                return self._format_result(local_result), stats
 
 
 # Singleton

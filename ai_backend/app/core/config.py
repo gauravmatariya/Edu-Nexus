@@ -24,8 +24,9 @@ class Settings(BaseSettings):
     DEFAULT_MODEL: str = "google/gemma-4-31b-it:free"
     AI_MODEL_FALLBACK: str = "meta-llama/llama-3.3-70b-instruct:free"
     AI_MODEL_FALLBACKS: str = ""
-    OPENAI_TIMEOUT_MS: int = 120000
-    OPENAI_MAX_TOKENS: int = 4096
+    OPENAI_TIMEOUT_MS: int = 180000
+    OPENAI_MAX_TOKENS: int = 16384
+    AI_CHUNK_MAX_TOKENS: int = 8192
     
     # Auto Model & Hybrid Orchestrator
     AI_MODEL_STRATEGY: str = "auto"  # auto | manual | cost_optimized | quality_first

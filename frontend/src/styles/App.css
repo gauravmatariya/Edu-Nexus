@@ -13020,3 +13020,67 @@ html, body, #root, .app-layout {
 .toast-container {
   z-index: 10000 !important;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   AI Manager — Enhanced Review UI & Progress Styles
+═══════════════════════════════════════════════════════════════════════════ */
+
+.aim-review-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 0 4px;
+}
+
+.aim-toolbar-btn {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--surface-border);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.aim-toolbar-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.aim-review-toolbar-info {
+  font-size: 0.85rem;
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+
+.aim-module-chevron {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--text-tertiary);
+  transition: transform 0.3s ease;
+}
+
+.aim-module-chevron.collapsed {
+  transform: rotate(-90deg);
+}
+
+.aim-stat-badge {
+  background: rgba(16, 185, 129, 0.1);
+  color: #10b981;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.aim-stat-tier {
+  background: rgba(139, 92, 246, 0.1);
+  color: #8b5cf6;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

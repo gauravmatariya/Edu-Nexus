@@ -202,7 +202,7 @@ export const analyzeDocumentAI = (file) => {
   return backendApi
     .post("/api/ai/analyze-document", fd, {
       headers: { "Content-Type": "multipart/form-data" },
-      timeout: 120000, // 2 min timeout for AI analysis
+      timeout: 180000, // 3 min timeout for multi-pass AI analysis
     })
     .then((r) => r.data);
 };

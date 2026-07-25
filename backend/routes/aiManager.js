@@ -100,7 +100,7 @@ router.post(
             "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key"
         },
         maxBodyLength: Infinity,
-        timeout: 90000, // 90 seconds timeout for large documents
+        timeout: 180000, // 3 minutes timeout for multi-pass large document analysis
       });
 
       console.log(`[AI Route] Document analysis complete for user ${req.user.userId}`);
@@ -129,6 +129,7 @@ router.post(
         modules: result.modules,
         metadata: result.metadata,
         extractedStructure: result.extractedStructure || null,
+        processingStats: result.processingStats || null,
         templateId: templateId,
       });
 

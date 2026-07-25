@@ -69,20 +69,11 @@ const FIELD_TYPES = [
 ];
 
 const PROCESSING_STEPS = [
-  { label: "Uploading document", icon: "📤", duration: 800 },
-  { label: "Reading document", icon: "📖", duration: 600 },
-  { label: "Understanding structure", icon: "🏗️", duration: 700 },
-  { label: "Detecting editable fields", icon: "🔍", duration: 600 },
-  { label: "Analyzing layout", icon: "📐", duration: 500 },
-  { label: "Searching Knowledge Base", icon: "🧠", duration: 700 },
-  { label: "Comparing previous records", icon: "📊", duration: 600 },
-  { label: "Matching existing data", icon: "🔗", duration: 500 },
-  { label: "Generating module", icon: "⚙️", duration: 800 },
-  { label: "Generating forms", icon: "📋", duration: 700 },
-  { label: "Auto filling fields", icon: "✨", duration: 600 },
-  { label: "Validating results", icon: "✅", duration: 400 },
-  { label: "Saving knowledge", icon: "💾", duration: 400 },
-  { label: "Preparing preview", icon: "👁️", duration: 300 },
+  { label: "Uploading document", icon: "📤" },
+  { label: "Extracting text & structure", icon: "📖" },
+  { label: "Mapping document structure", icon: "🗺️" },
+  { label: "Extracting forms & fields", icon: "⚙️" },
+  { label: "Validating & finalizing", icon: "✅" },
 ];
 
 const GENERATION_STEPS = [
@@ -163,6 +154,11 @@ export default function AIManager({
   const [overallProgress, setOverallProgress] = useState(0);
   const [estimatedRemaining, setEstimatedRemaining] = useState(0);
   const [completedSteps, setCompletedSteps] = useState([]);
+  const [processingStepLabel, setProcessingStepLabel] = useState("");
+
+  // ── Review UI
+  const [collapsedModules, setCollapsedModules] = useState(new Set());
+  const [allExpanded, setAllExpanded] = useState(true);
 
   const fileInputRef = useRef(null);
   const processingTimerRef = useRef(null);
@@ -202,42 +198,57 @@ export default function AIManager({
   }, []);
 
   // ── Processing animation driver
-  const startProcessingAnimation = useCallback((steps) => {
-    const totalDuration = steps.reduce((s, st) => s + st.duration, 0);
+  const startProcessingAnimation = useCallback(() => {
     processingStartRef.current = Date.now();
     setCompletedSteps([]);
     setCurrentStepIdx(0);
     setOverallProgress(0);
+    setProcessingStepLabel("Uploading document...");
 
+    // Step 0: Upload — show immediately
+    // Steps 1-4 will be driven by time + API completion
     let stepIdx = 0;
-    let elapsed = 0;
 
     const tick = () => {
-      const now = Date.now();
-      const realElapsed = now - processingStartRef.current;
-      const fakeElapsed = realElapsed * 0.7; // animation runs at 70% speed so real API catches up
+      const elapsed = Date.now() - processingStartRef.current;
 
-      elapsed = fakeElapsed;
-      let cumulativeDuration = 0;
-      let newStepIdx = 0;
-      for (let i = 0; i < steps.length; i++) {
-        cumulativeDuration += steps[i].duration;
-        if (elapsed < cumulativeDuration) { newStepIdx = i; break; }
-        if (i === steps.length - 1) newStepIdx = steps.length - 1;
+      // Time-based stage progression (smooth feel while waiting for API)
+      // Step 0: Upload (0-2s)
+      // Step 1: Extracting (2-8s)
+      // Step 2: Mapping (8-20s)
+      // Step 3: Extracting forms (20-90s) — the long one
+      // Step 4: Validating (90-120s)
+      let newStep = 0;
+      let progress = 0;
+
+      if (elapsed < 2000) {
+        newStep = 0;
+        progress = (elapsed / 2000) * 10;
+      } else if (elapsed < 8000) {
+        newStep = 1;
+        progress = 10 + ((elapsed - 2000) / 6000) * 15;
+      } else if (elapsed < 20000) {
+        newStep = 2;
+        progress = 25 + ((elapsed - 8000) / 12000) * 15;
+      } else if (elapsed < 90000) {
+        newStep = 3;
+        progress = 40 + ((elapsed - 20000) / 70000) * 40;
+      } else {
+        newStep = 4;
+        progress = 80 + Math.min(12, ((elapsed - 90000) / 30000) * 12);
       }
 
-      if (newStepIdx > stepIdx) {
+      if (newStep > stepIdx) {
         const completed = [];
-        for (let i = 0; i <= newStepIdx - 1; i++) completed.push(i);
+        for (let i = 0; i < newStep; i++) completed.push(i);
         setCompletedSteps(completed);
-        stepIdx = newStepIdx;
+        stepIdx = newStep;
       }
 
-      setCurrentStepIdx(newStepIdx);
-      const progress = Math.min(92, (elapsed / totalDuration) * 92);
-      setOverallProgress(progress);
+      setCurrentStepIdx(newStep);
+      setOverallProgress(Math.min(92, progress));
 
-      const remaining = Math.max(0, (totalDuration - elapsed) / 1000);
+      const remaining = Math.max(0, (120000 - elapsed) / 1000);
       setEstimatedRemaining(remaining);
 
       if (progress < 92) {
@@ -292,7 +303,9 @@ export default function AIManager({
     setBundleName(cleanName);
     setAnalysisResult(null);
     setView("processing");
-    startProcessingAnimation(PROCESSING_STEPS);
+    setCollapsedModules(new Set());
+    setAllExpanded(true);
+    startProcessingAnimation();
 
     try {
       const aiResult = await analyzeDocumentAI(file);
@@ -326,6 +339,7 @@ export default function AIManager({
         bundleName: cleanName,
         modules,
         templateId: aiResult.templateId,
+        processingStats: aiResult.processingStats || null,
       });
 
       setTimeout(() => setView("review"), 600);
@@ -497,6 +511,9 @@ export default function AIManager({
     setCurrentStepIdx(0);
     setCompletedSteps([]);
     setEstimatedRemaining(0);
+    setProcessingStepLabel("");
+    setCollapsedModules(new Set());
+    setAllExpanded(true);
     stopProcessingAnimation();
   };
 
@@ -504,6 +521,24 @@ export default function AIManager({
   const totalFieldCount = analysisResult
     ? analysisResult.modules.filter((mod) => mod._include).reduce((sum, mod) => sum + mod.fields.length, 0)
     : 0;
+
+  const toggleCollapseModule = (idx) => {
+    setCollapsedModules((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx); else next.add(idx);
+      return next;
+    });
+  };
+
+  const toggleExpandAll = () => {
+    if (allExpanded) {
+      const allIdxs = new Set(analysisResult?.modules?.map((_, i) => i) || []);
+      setCollapsedModules(allIdxs);
+    } else {
+      setCollapsedModules(new Set());
+    }
+    setAllExpanded(!allExpanded);
+  };
 
   // ── Knowledge helpers
   const kbReady = knowledgeStats && (knowledgeStats.totalRecords > 0 || knowledgeStats.totalProfiles > 0);
@@ -638,7 +673,7 @@ export default function AIManager({
                   <div className="aim-ring-inner" />
                   <span className="aim-ring-icon">AI</span>
                 </div>
-                <h3 className="aim-processing-title">Analyzing Document</h3>
+                <h3 className="aim-processing-title">{processingStepLabel || "Analyzing Document"}</h3>
                 <p className="aim-processing-file">{fileName}</p>
               </div>
 
@@ -722,27 +757,46 @@ export default function AIManager({
                   />
                 </div>
                 <div className="aim-review-stats">
-                  <span className="aim-stat">{includedCount} module{includedCount !== 1 ? "s" : ""}</span>
+                  <span className="aim-stat aim-stat-badge">{includedCount} form{includedCount !== 1 ? "s" : ""}</span>
                   <span className="aim-stat-sep">·</span>
-                  <span className="aim-stat">{totalFieldCount} fields</span>
+                  <span className="aim-stat aim-stat-badge">{totalFieldCount} fields</span>
+                  {analysisResult.processingStats?.tier === "chunked_multi" && (
+                    <>
+                      <span className="aim-stat-sep">·</span>
+                      <span className="aim-stat aim-stat-tier" title="Multi-pass chunked analysis">⚡ Multi-Pass</span>
+                    </>
+                  )}
                 </div>
               </div>
 
+              {/* Toolbar */}
+              <div className="aim-review-toolbar">
+                <button type="button" className="btn aim-toolbar-btn" onClick={toggleExpandAll}>
+                  {allExpanded ? "▼ Collapse All" : "▶ Expand All"}
+                </button>
+                <span className="aim-review-toolbar-info">
+                  {analysisResult.modules.length} form{analysisResult.modules.length !== 1 ? "s" : ""} detected
+                </span>
+              </div>
+
               <div className="aim-modules-list">
-                {analysisResult.modules.map((mod, modIdx) => (
-                  <div key={`${mod.name}-${modIdx}`} className={`aim-module-card ${!mod._include ? "excluded" : ""} animate-fade-in`} style={{ animationDelay: `${modIdx * 0.05}s` }}>
-                    <div className="aim-module-header">
-                      <label className="aim-module-toggle">
+                {analysisResult.modules.map((mod, modIdx) => {
+                  const isCollapsed = collapsedModules.has(modIdx);
+                  return (
+                  <div key={`${mod.name}-${modIdx}`} className={`aim-module-card ${!mod._include ? "excluded" : ""} animate-fade-in`} style={{ animationDelay: `${modIdx * 0.03}s` }}>
+                    <div className="aim-module-header" onClick={() => toggleCollapseModule(modIdx)} style={{ cursor: "pointer" }}>
+                      <label className="aim-module-toggle" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" checked={mod._include} onChange={() => toggleModule(modIdx)} />
                         <span className="aim-module-check" />
                       </label>
                       <span className="aim-module-icon">{mod.icon || "AI"}</span>
                       <div className="aim-module-info">
                         <span className="aim-module-name">{mod.name}</span>
-                        <span className="aim-module-meta">{mod.fields.length} editable fields</span>
+                        <span className="aim-module-meta">{mod.fields.length} field{mod.fields.length !== 1 ? "s" : ""}</span>
                       </div>
+                      <span className={`aim-module-chevron ${isCollapsed ? "collapsed" : ""}`}>▼</span>
                     </div>
-                    {mod._include && (
+                    {mod._include && !isCollapsed && (
                       <div className="aim-fields-list">
                         {mod.fields.map((field, fieldIdx) => (
                           <div key={`${field.name}-${fieldIdx}`} className="aim-field-row">
@@ -789,7 +843,8 @@ export default function AIManager({
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="aim-review-actions">
