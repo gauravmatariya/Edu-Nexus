@@ -10196,7 +10196,7 @@ body.light-theme .data-table th {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   box-shadow: 0 6px 24px -6px rgba(0, 0, 0, 0.35);
-  overflow: hidden;
+  overflow: visible;
   animation: phReveal 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 

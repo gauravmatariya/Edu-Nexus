@@ -190,8 +190,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (e.target && e.target.closest && (e.target.closest('.mm-top-customize-btn') || e.target.closest('.mm-customize-toggle'))) {
-        return; // Clicked either toggle button itself
+      if (e.target && e.target.closest && (
+        e.target.closest('.mm-top-customize-btn') || 
+        e.target.closest('.mm-customize-toggle') ||
+        e.target.closest('.mm-collection-floating-popup')
+      )) {
+        return; // Clicked toggle button or floating popup
       }
       setShowCustomizeDropdown(false);
     };
@@ -432,16 +436,20 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                     onClick={(e) => {
                       e.stopPropagation();
                       if (e.nativeEvent) e.nativeEvent.stopImmediatePropagation();
-                      if (!selectedBundleId) {
-                        showToast?.("Please select a collection first to customize", "error");
+                      const targetId = selectedBundleId || (bundles.length > 0 ? bundles[0].id : null);
+                      if (!targetId) {
+                        showToast?.("Please create a collection first to customize", "error");
                         return;
+                      }
+                      if (!selectedBundleId && targetId) {
+                        setSelectedBundleId(targetId);
                       }
                       setShowCustomizeDropdown(prev => !prev);
                     }}
                     style={{
-                      opacity: selectedBundleId ? 1 : 0.7,
+                      opacity: (selectedBundleId || bundles.length > 0) ? 1 : 0.7,
                       cursor: "pointer",
-                      background: selectedBundleId ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 255, 255, 0.1)"
+                      background: (selectedBundleId || bundles.length > 0) ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 255, 255, 0.1)"
                     }}
                   >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -451,14 +459,15 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                     Customize
                   </button>
 
-                  {showCustomizeDropdown && selectedBundleId && (
+                  {showCustomizeDropdown && (selectedBundleId || bundles.length > 0) && (
                     <div className="mm-collection-floating-popup">
                       <button 
                         className="mm-collection-popup-item"
                         onClick={(e) => {
                           e.stopPropagation();
                           setShowCustomizeDropdown(false);
-                          const b = bundles.find(bd => bd.id === selectedBundleId);
+                          const activeId = selectedBundleId || bundles[0]?.id;
+                          const b = bundles.find(bd => bd.id === activeId);
                           if (b) setRenameBundle(b);
                         }}
                       >
@@ -470,7 +479,8 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                         onClick={(e) => {
                           e.stopPropagation();
                           setShowCustomizeDropdown(false);
-                          const b = bundles.find(bd => bd.id === selectedBundleId);
+                          const activeId = selectedBundleId || bundles[0]?.id;
+                          const b = bundles.find(bd => bd.id === activeId);
                           if (b) setDeleteBundleConfirm(b);
                         }}
                       >
