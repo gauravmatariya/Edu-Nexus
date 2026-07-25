@@ -16,16 +16,27 @@ def mock_autofill_payload():
 @pytest.mark.asyncio
 async def test_analyze_autofill_success(client, mock_autofill_payload):
     with patch("app.api.routes.v1.autofill.SmartAutoFillEngine.process") as mock_process:
+        from app.schemas.autofill_schemas import AutoFillModule, AutoFillForm, AutoFillSection, AutoFillField
         mock_process.return_value = AutoFillResponse(
             success=True,
-            fields=[{
-                "name": "first_name",
-                "value": "John",
-                "confidence": 0.95,
-                "source": "Historical"
-            }],
-            metrics={"historical_hits": 1},
-            warnings=[]
+            module=AutoFillModule(
+                name="Test Module",
+                forms=[AutoFillForm(
+                    name="Test Form",
+                    sections=[AutoFillSection(
+                        name="Test Section",
+                        fields=[AutoFillField(
+                            name="first_name",
+                            suggested_value="John",
+                            confidence=0.95,
+                            data_source="Historical"
+                        )]
+                    )]
+                )]
+            ),
+            stats={"historical_hits": 1},
+            warnings=[],
+            processing_time_ms=10
         )
 
         response = client.post("/api/v1/autofill/analyze", json=mock_autofill_payload)
@@ -33,7 +44,7 @@ async def test_analyze_autofill_success(client, mock_autofill_payload):
         assert response.status_code == 200
         data = response.json()
         assert data["success"] is True
-        assert data["fields"][0]["value"] == "John"
+        assert data["module"]["forms"][0]["sections"][0]["fields"][0]["suggested_value"] == "John"
 
 
 @pytest.mark.asyncio
@@ -49,6 +60,7 @@ async def test_analyze_autofill_missing_fields(client):
 @pytest.mark.asyncio
 async def test_approve_autofill_success(client):
     payload = {
+        "module_id": "mod_123",
         "user_id": "user_123",
         "institute_id": "inst_123",
         "approved_fields": [

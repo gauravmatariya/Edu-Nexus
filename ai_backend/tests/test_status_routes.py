@@ -17,7 +17,8 @@ def test_status_authorized(client):
 async def test_test_connection_success(client):
     with patch("app.services.ai.openrouter.openrouter.get_http_client") as mock_client:
         with patch("app.services.ai.openrouter.openrouter.is_configured", return_value=True):
-            mock_response = AsyncMock()
+            from unittest.mock import MagicMock
+            mock_response = MagicMock()
             mock_response.status_code = 200
             mock_response.json.return_value = {"data": []}
 
@@ -35,7 +36,8 @@ async def test_test_connection_success(client):
 @pytest.mark.asyncio
 async def test_test_connection_failure(client):
     with patch("app.services.ai.openrouter.openrouter.get_http_client") as mock_client:
-        mock_response = AsyncMock()
+        from unittest.mock import MagicMock
+        mock_response = MagicMock()
         mock_response.status_code = 401
         mock_response.json.return_value = {}
 

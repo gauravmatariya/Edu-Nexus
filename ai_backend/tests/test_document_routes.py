@@ -49,4 +49,4 @@ async def test_process_document_failure(client, dummy_file):
         )
 
         assert response.status_code == 500
-        assert "Orchestrator failed internally" in response.json()["detail"]
+        assert "Orchestrator failed internally" in response.json()["error"]
