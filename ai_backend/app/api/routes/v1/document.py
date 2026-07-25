@@ -65,9 +65,20 @@ async def analyze_document(response: Response, document: UploadFile = File(...))
         extraction_metadata["format"] = mime_type
         extraction_metadata["fileName"] = file_name
         
+        logger.info(
+            f"[Stage: Extraction] '{file_name}': "
+            f"textLength={len(extracted_text)}, "
+            f"documentType={extraction_metadata.get('documentType', 'unknown')}, "
+            f"warnings={extraction_result.get('warnings', [])}"
+        )
+        
         attachments = []
         if not extracted_text or len(extracted_text.strip()) < 50:
             extraction_metadata["needsMultimodal"] = True
+            logger.warning(
+                f"[Stage: Extraction] '{file_name}': text too short ({len(extracted_text.strip())} chars), "
+                f"falling back to multimodal analysis"
+            )
             file_b64 = base64.b64encode(file_bytes).decode("utf-8")
             
             if mime_type and mime_type.startswith("image/"):
@@ -93,6 +104,21 @@ async def analyze_document(response: Response, document: UploadFile = File(...))
             metadata=extraction_metadata, 
             attachments=attachments
         )
+        
+        modules_count = len(result_data.get("modules", []))
+        total_fields = sum(len(m.get("fields", [])) for m in result_data.get("modules", []))
+        logger.info(
+            f"[Stage: Orchestration] '{file_name}': "
+            f"modules={modules_count}, fields={total_fields}, "
+            f"tier={stats.tier_used}, model={stats.model_used}"
+        )
+        
+        if modules_count == 0:
+            logger.error(
+                f"[Stage: Orchestration] '{file_name}': pipeline produced 0 modules. "
+                f"Text length was {len(extracted_text)} chars. "
+                f"This should not happen — the pipeline has a fallback."
+            )
         
         # 4. Set custom response headers
         response.headers["X-Processing-Tier"] = stats.tier_used

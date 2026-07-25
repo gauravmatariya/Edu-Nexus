@@ -98,8 +98,20 @@ _NUMBERED_H3_RE = re.compile(r'^(\d+\.\d+\.\d+)\.?\s+(.*)')
 _ROMAN_H1_RE = re.compile(r'^([IVX]+)\.\s+(.*)')
 _LETTER_H2_RE = re.compile(r'^([A-Z])\.\s+(.*)')
 
-# Key-value field patterns
-_FIELD_KV_RE = re.compile(r'^([A-Za-z][A-Za-z\s\.\(\)\/&]{1,50}?)\s*[:–—\-]\s*(.*)$')
+# Key-value field patterns — broadened to capture more document field labels
+_FIELD_KV_RE = re.compile(r'^([A-Za-z][A-Za-z0-9\s\.\(\)\/\&\-_,]{1,60}?)\s*[:–—]\s*(.*)$')
+
+# Standalone label patterns (no colon, but looks like a field name)
+_STANDALONE_LABEL_RE = re.compile(r'^[A-Za-z][A-Za-z0-9\s\.\(\)\/\&\-_,]{2,55}$')
+
+# Column header line from SpreadsheetParser
+_COLUMNS_LINE_RE = re.compile(r'^Columns:\s*(.+)$', re.I)
+
+# Total rows line from SpreadsheetParser
+_TOTAL_ROWS_RE = re.compile(r'^Total\s+rows:\s*\d+$', re.I)
+
+# Merged cells info from SpreadsheetParser
+_MERGED_CELLS_RE = re.compile(r'^Merged\s+cells\s+detected:', re.I)
 
 # Checkbox patterns
 _CHECKBOX_RE = re.compile(r'[☐☑✓✗□■◻◼\u2610\u2611\u2612]')
@@ -158,21 +170,39 @@ def classify_line(line: str, line_num: int) -> DocumentBlock:
     if _CHECKBOX_RE.search(stripped):
         return DocumentBlock(BLOCK_CHECKBOX, stripped, position={"line": line_num})
 
-    # Key-value field pattern
+    # Column header lines from SpreadsheetParser (e.g. "Columns: Name | Age | DOB")
+    m = _COLUMNS_LINE_RE.match(stripped)
+    if m:
+        cols = [c.strip() for c in m.group(1).split("|") if c.strip()]
+        return DocumentBlock(BLOCK_TABLE, stripped, position={"line": line_num},
+                             metadata={"columnHeaders": cols})
+
+    # Total rows / merged cells metadata lines — skip as empty
+    if _TOTAL_ROWS_RE.match(stripped) or _MERGED_CELLS_RE.match(stripped):
+        return DocumentBlock(BLOCK_EMPTY, stripped, position={"line": line_num})
+
+    # Key-value field pattern (e.g. "Name: John", "Date of Birth: 01/01/2000")
     m = _FIELD_KV_RE.match(stripped)
     if m:
         key, val = m.group(1).strip(), m.group(2).strip()
-        if 2 <= len(key) <= 50 and len(val) < 200:
+        if 2 <= len(key) <= 60 and len(val) < 300:
             return DocumentBlock(BLOCK_FIELD_LABEL, stripped, position={"line": line_num},
                                  metadata={"key": key, "value": val})
 
-    # Table row (pipe-separated or tab-separated)
-    if stripped.count("|") >= 2 or stripped.count("\t") >= 2:
+    # Table row (pipe-separated or tab-separated) — lowered threshold to catch
+    # spreadsheet data rows like "value1 | value2"
+    if stripped.count("|") >= 1 or stripped.count("\t") >= 2:
         return DocumentBlock(BLOCK_TABLE, stripped, position={"line": line_num})
 
     # List items
     if re.match(r'^[\s]*[•\-\*\u2022]\s+', stripped):
         return DocumentBlock(BLOCK_LIST, stripped, position={"line": line_num})
+
+    # Standalone label — short text that looks like a field name
+    # (not a sentence, not ending in period, not too short)
+    if _STANDALONE_LABEL_RE.match(stripped) and not stripped.endswith(".") and len(stripped) < 56:
+        return DocumentBlock(BLOCK_FIELD_LABEL, stripped, position={"line": line_num},
+                             metadata={"key": stripped, "value": ""})
 
     # Default: paragraph
     return DocumentBlock(BLOCK_PARAGRAPH, stripped, position={"line": line_num})

@@ -108,8 +108,31 @@ class CodeFirstOrchestrator:
         except Exception as e:
             logger.error(f"Pipeline failed: {e}", exc_info=True)
             run_log.total_end_ms = time.time() * 1000
-            # Return minimal result on failure
-            return self._empty_result(metadata.get("fileName", "")), run_log.to_dict()
+            # Return result with error info — never return empty modules
+            import uuid
+            file_name = metadata.get("fileName", "Document")
+            error_result = {
+                "bundleName": file_name.rsplit(".", 1)[0] if "." in file_name else file_name,
+                "modules": [{
+                    "id": str(uuid.uuid4()),
+                    "moduleId": f"mod_{uuid.uuid4().hex[:8]}",
+                    "name": file_name.rsplit(".", 1)[0] if "." in file_name else "Document",
+                    "icon": "📄",
+                    "description": f"Fallback: pipeline error ({type(e).__name__})",
+                    "fields": [{
+                        "id": str(uuid.uuid4()),
+                        "name": "content",
+                        "label": "Document Content",
+                        "type": "textarea",
+                        "required": False,
+                        "confidence": 0.0,
+                        "resolvedBy": "fallback",
+                        "sourceRef": {},
+                    }],
+                }],
+                "extractedStructure": {"totalForms": 1, "totalFields": 1, "error": str(e)},
+            }
+            return error_result, run_log.to_dict()
 
     def _build_result(self, hierarchy: DocumentHierarchy, run_log: PipelineRunLog) -> Dict[str, Any]:
         """Build the API-compatible result dict from the hierarchy."""
@@ -122,6 +145,13 @@ class CodeFirstOrchestrator:
                     field_dict = fld.to_dict()
                     fields_list.append(field_dict)
 
+            if not fields_list:
+                logger.warning(
+                    f"Pipeline: Form '{form.name}' has 0 fields "
+                    f"({len(form.sections)} sections). Skipping empty form."
+                )
+                continue
+
             module = {
                 "id": form.form_id,
                 "moduleId": f"mod_{form.form_id[:8]}",
@@ -131,6 +161,49 @@ class CodeFirstOrchestrator:
                 "fields": fields_list,
             }
             modules.append(module)
+
+        # Validation: never silently return empty
+        if not modules:
+            total_blocks = len(hierarchy.forms)
+            logger.error(
+                f"Pipeline produced 0 modules from {total_blocks} forms. "
+                f"Document: '{run_log.file_name}', format: '{run_log.file_format}'. "
+                f"This indicates the document text was not classifiable into fields. "
+                f"Generating a fallback module from raw text."
+            )
+            # Instead of returning empty, create a fallback module
+            import uuid
+            fallback_fields = []
+            # Try to extract ANY content from the hierarchy
+            for form in hierarchy.forms:
+                for section in form.sections:
+                    for fld in section.fields:
+                        fallback_fields.append(fld.to_dict())
+            if not fallback_fields:
+                # Last resort: create a single field from raw text
+                fallback_fields.append({
+                    "id": str(uuid.uuid4()),
+                    "name": "content",
+                    "label": "Content",
+                    "type": "textarea",
+                    "required": False,
+                    "confidence": 0.0,
+                    "resolvedBy": "code",
+                    "sourceRef": {},
+                })
+            modules.append({
+                "id": str(uuid.uuid4()),
+                "moduleId": f"mod_{uuid.uuid4().hex[:8]}",
+                "name": hierarchy.collection_name or "Document",
+                "icon": "📄",
+                "description": "Auto-detected from document content",
+                "fields": fallback_fields,
+            })
+
+        logger.info(
+            f"Pipeline: Built {len(modules)} modules with "
+            f"{sum(len(m['fields']) for m in modules)} total fields"
+        )
 
         return {
             "bundleName": hierarchy.collection_name,

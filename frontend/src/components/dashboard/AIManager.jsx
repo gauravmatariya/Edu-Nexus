@@ -311,8 +311,31 @@ export default function AIManager({
       const aiResult = await analyzeDocumentAI(file);
       stopProcessingAnimation();
 
-      if (!aiResult.success || !Array.isArray(aiResult.modules) || aiResult.modules.length === 0) {
-        throw new Error("AI did not return any modules for this document.");
+      // Log the full API response for debugging
+      console.log("[AI Manager] API response:", {
+        success: aiResult.success,
+        modulesCount: aiResult.modules?.length,
+        bundleName: aiResult.bundleName,
+        processingStats: aiResult.processingStats,
+      });
+
+      if (!aiResult.success) {
+        throw new Error(aiResult.error || "AI processing failed. Check backend logs for details.");
+      }
+
+      if (!Array.isArray(aiResult.modules)) {
+        throw new Error(`Invalid response format: 'modules' is ${typeof aiResult.modules}, expected array.`);
+      }
+
+      if (aiResult.modules.length === 0) {
+        const stats = aiResult.processingStats || {};
+        const tier = stats.tier || "unknown";
+        const pctCode = stats.percentByCode || 0;
+        throw new Error(
+          `No forms detected in this document. ` +
+          `Processing tier: ${tier}, Code: ${Math.round(pctCode)}%. ` +
+          `The document may be scanned, image-based, or in an unsupported layout.`
+        );
       }
 
       const modules = aiResult.modules

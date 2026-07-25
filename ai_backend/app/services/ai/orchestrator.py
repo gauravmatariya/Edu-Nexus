@@ -109,17 +109,9 @@ class HybridOrchestrator:
             stats.tier_used = "code_first_error"
             stats.end_time = time.time()
 
-            # Return minimal result
-            import uuid
-            return {
-                "bundleName": metadata.get("fileName", "Document"),
-                "modules": [],
-                "extractedStructure": {},
-                "processingStats": {
-                    "tier": "error",
-                    "error": str(e),
-                },
-            }, stats
+            # Re-raise so document.py returns a proper error response
+            # instead of silently sending empty modules to the frontend
+            raise
 
 
 # Singleton

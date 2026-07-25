@@ -211,6 +211,21 @@ class Phase2StructureEngine:
             f"(strategy={stage.details['strategy']}, {stage.duration_ms:.0f}ms)"
         )
 
+        # Per-form debug log
+        for i, form in enumerate(hierarchy.forms):
+            field_count = len(form.all_fields)
+            section_count = len(form.sections)
+            if field_count == 0:
+                logger.warning(
+                    f"Phase2: Form {i+1} '{form.name}' has 0 fields "
+                    f"({section_count} sections)"
+                )
+            else:
+                logger.debug(
+                    f"Phase2: Form {i+1} '{form.name}': "
+                    f"{field_count} fields, {section_count} sections"
+                )
+
         return hierarchy
 
     # ─── Strategy: Build from FORM markers ─────────────────────
@@ -225,7 +240,7 @@ class Phase2StructureEngine:
             if block.block_type == BLOCK_FORM_MARKER:
                 # Start new form
                 if current_form:
-                    if current_section and current_section.fields:
+                    if current_section:
                         current_form.sections.append(current_section)
                     forms.append(current_form)
                 current_form = FormNode(
@@ -237,7 +252,7 @@ class Phase2StructureEngine:
             elif current_form:
                 if block.block_type == BLOCK_HEADING:
                     # Sub-section within form
-                    if current_section and current_section.fields:
+                    if current_section:
                         current_form.sections.append(current_section)
                     current_section = SectionNode(
                         title=self._clean_heading(block.content),
@@ -250,7 +265,7 @@ class Phase2StructureEngine:
 
         # Flush last form
         if current_form:
-            if current_section and current_section.fields:
+            if current_section:
                 current_form.sections.append(current_section)
             forms.append(current_form)
 
@@ -286,7 +301,7 @@ class Phase2StructureEngine:
                     )
                     current_section = SectionNode(title="Main", source_ref=block.position)
                 else:
-                    if current_section and current_section.fields:
+                    if current_section:
                         current_form.sections.append(current_section)
                     current_section = SectionNode(
                         title=self._clean_heading(block.content),
@@ -298,7 +313,7 @@ class Phase2StructureEngine:
                 if current_form is None:
                     current_form = FormNode(name=self._clean_heading(block.content),
                                             source_ref=block.position)
-                if current_section and current_section.fields:
+                if current_section:
                     current_form.sections.append(current_section)
                 current_section = SectionNode(
                     title=self._clean_heading(block.content),
@@ -385,15 +400,24 @@ class Phase2StructureEngine:
                 confidence=0.0,  # Set in Phase 3
                 source_ref=block.position,
             ))
-        # Skip BLOCK_PARAGRAPH unless it looks like a short field label
+        # Skip BLOCK_PARAGRAPH only if it's a real long sentence (>100 chars ending in period)
         elif block.block_type == BLOCK_PARAGRAPH:
             text = block.content.strip()
-            if 3 < len(text) < 60 and ":" not in text and not text.endswith("."):
-                # Could be a standalone label; keep it as a weak field
+            # Accept short standalone text as a potential field
+            if len(text) > 2 and len(text) < 80:
                 section.fields.append(FieldNode(
                     label=text,
                     field_type="text",
-                    confidence=0.0,
+                    confidence=0.0,  # Set in Phase 3
+                    source_ref=block.position,
+                ))
+            # Long text = textarea field
+            elif len(text) >= 80:
+                section.fields.append(FieldNode(
+                    label=text[:60],
+                    value=text,
+                    field_type="textarea",
+                    confidence=0.5,
                     source_ref=block.position,
                 ))
 
