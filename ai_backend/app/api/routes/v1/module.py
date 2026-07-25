@@ -5,10 +5,15 @@ from app.services.module_detection.engine import ModuleDetectionEngine
 
 router = APIRouter()
 
-@router.post("/detect", response_model=ModuleDetectResponse, dependencies=[Depends(verify_api_key)])
+
+@router.post(
+    "/detect",
+    response_model=ModuleDetectResponse,
+    dependencies=[Depends(verify_api_key)],
+)
 async def detect_modules(request: ModuleDetectRequest = Body(...)) -> dict:
     """
-    Intelligently analyzes uploaded documents (text, headers, rows) 
+    Intelligently analyzes uploaded documents (text, headers, rows)
     and automatically identifies:
     - Modules
     - Forms

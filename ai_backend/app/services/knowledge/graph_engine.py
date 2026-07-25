@@ -52,7 +52,11 @@ class InstitutionalGraphEngine:
 
     def get_children(self, node_id: str) -> List[Dict[str, Any]]:
         """Returns direct children of a given node."""
-        return [self._nodes[cid] for cid in self._children.get(node_id, []) if cid in self._nodes]
+        return [
+            self._nodes[cid]
+            for cid in self._children.get(node_id, [])
+            if cid in self._nodes
+        ]
 
     def get_ancestors(self, node_id: str) -> List[Dict[str, Any]]:
         """Returns all ancestors of a node, walking up the parent chain."""

@@ -64,17 +64,17 @@ CRITICAL RULES:
 def build_user_message(document_text: str, metadata: dict) -> str:
     """
     Build the user message payload for the LLM based on extracted document context.
-    
+
     Args:
         document_text (str): The raw text extracted from the document.
         metadata (dict): Metadata describing the document structure and characteristics.
-        
+
     Returns:
         str: The structured user prompt for the LLM.
     """
     file_name = metadata.get("fileName", "")
-    clean_name = re.sub(r'\.[^.]+$', '', file_name)
-    clean_name = re.sub(r'[_-]+', ' ', clean_name).strip() or "Uploaded Document"
+    clean_name = re.sub(r"\.[^.]+$", "", file_name)
+    clean_name = re.sub(r"[_-]+", " ", clean_name).strip() or "Uploaded Document"
 
     hints = []
     hints.append(f"File: {file_name}")
@@ -90,9 +90,13 @@ def build_user_message(document_text: str, metadata: dict) -> str:
     if metadata.get("totalRows"):
         hints.append(f"Total data rows: {metadata.get('totalRows')}")
     if metadata.get("truncated"):
-        hints.append("Note: Document was truncated due to size. Analyze what is available.")
+        hints.append(
+            "Note: Document was truncated due to size. Analyze what is available."
+        )
     if metadata.get("needsMultimodal"):
-        hints.append("Note: This document requires visual/multimodal analysis. Examine all visible text, labels, fields, tables, checkboxes, signatures, and layout elements in the attached image/PDF.")
+        hints.append(
+            "Note: This document requires visual/multimodal analysis. Examine all visible text, labels, fields, tables, checkboxes, signatures, and layout elements in the attached image/PDF."
+        )
 
     return f"""DOCUMENT METADATA:
 {chr(10).join(hints)}
@@ -110,17 +114,17 @@ IMPORTANT REMINDERS:
 def build_prompt(document_text: str, metadata: dict) -> dict:
     """
     Construct the final system and user prompt dictionary.
-    
+
     Args:
         document_text (str): The extracted text.
         metadata (dict): The document metadata.
-        
+
     Returns:
         dict: A dictionary containing 'systemPrompt' and 'userMessage' keys.
     """
     return {
         "systemPrompt": SYSTEM_PROMPT,
-        "userMessage": build_user_message(document_text, metadata)
+        "userMessage": build_user_message(document_text, metadata),
     }
 
 
@@ -181,32 +185,36 @@ def build_enhancement_message(
     """
     Build enhancement prompt that includes both local extraction result
     and raw text, so the API only fills gaps.
-    
+
     Args:
         document_text: The raw extracted text.
         metadata: Document metadata.
         local_result: The result from LocalExtractorV2 (partial).
-        
+
     Returns:
         str: The user message for enhancement.
     """
     import json
-    
+
     file_name = metadata.get("fileName", "")
-    clean_name = re.sub(r'\.[^.]+$', '', file_name)
-    clean_name = re.sub(r'[_-]+', ' ', clean_name).strip() or "Uploaded Document"
-    
-    local_json = json.dumps({
-        "bundleName": local_result.get("bundleName", clean_name),
-        "modules": local_result.get("modules", []),
-    }, indent=2, default=str)
-    
+    clean_name = re.sub(r"\.[^.]+$", "", file_name)
+    clean_name = re.sub(r"[_-]+", " ", clean_name).strip() or "Uploaded Document"
+
+    local_json = json.dumps(
+        {
+            "bundleName": local_result.get("bundleName", clean_name),
+            "modules": local_result.get("modules", []),
+        },
+        indent=2,
+        default=str,
+    )
+
     hints = [f"File: {file_name}", f"Format: {metadata.get('format', 'unknown')}"]
     if metadata.get("pages"):
         hints.append(f"Pages: {metadata['pages']}")
     if metadata.get("needsMultimodal"):
         hints.append("Note: Document may require visual analysis.")
-    
+
     return f"""DOCUMENT METADATA:
 {chr(10).join(hints)}
 
@@ -230,7 +238,7 @@ def build_enhancement_prompt(
 ) -> dict:
     """
     Build the enhancement prompt dict for hybrid mode.
-    
+
     Returns:
         dict: Contains 'systemPrompt' and 'userMessage'.
     """
@@ -238,4 +246,3 @@ def build_enhancement_prompt(
         "systemPrompt": ENHANCEMENT_SYSTEM_PROMPT,
         "userMessage": build_enhancement_message(document_text, metadata, local_result),
     }
-

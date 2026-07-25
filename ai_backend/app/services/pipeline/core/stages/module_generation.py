@@ -8,9 +8,10 @@ logger = logging.getLogger("ai_backend.pipeline.stages.module_gen")
 # Confidence threshold above which detected values auto-feed the Knowledge Brain
 AUTO_LEARN_CONFIDENCE_THRESHOLD = 90.0
 
+
 class ModuleGenerationStage(PipelineStage):
     """
-    Stage 13: Flattens the hierarchical DocumentNode tree into the final 
+    Stage 13: Flattens the hierarchical DocumentNode tree into the final
     EduNexus Collection JSON schema (relational arrays).
     """
 
@@ -34,15 +35,19 @@ class ModuleGenerationStage(PipelineStage):
 
         # Dynamic Naming Fallback (if the document had no distinct title)
         if context.collections and context.collections[0]["name"] == "Main Collection":
-            context.collections[0]["name"] = context.file_name.split(".")[0].replace("_", " ").title()
+            context.collections[0]["name"] = (
+                context.file_name.split(".")[0].replace("_", " ").title()
+            )
 
         # Validation checks
         if not context.forms:
             result.errors.append("Validation Failed: No Forms generated.")
             result.success = False
-            
+
         if not context.fields:
-            result.warnings.append("Validation Warning: Module generated but contains 0 fields.")
+            result.warnings.append(
+                "Validation Warning: Module generated but contains 0 fields."
+            )
 
         # Logging
         logger.info(
@@ -50,19 +55,21 @@ class ModuleGenerationStage(PipelineStage):
             f"{len(context.modules)} Modules, {len(context.forms)} Forms, "
             f"{len(context.sections)} Sections, {len(context.fields)} Fields."
         )
-        
+
         result.metadata["generated_counts"] = {
             "collections": len(context.collections),
             "modules": len(context.modules),
             "forms": len(context.forms),
             "sections": len(context.sections),
-            "fields": len(context.fields)
+            "fields": len(context.fields),
         }
 
         # Auto-learning: queue high-confidence fields to Knowledge Brain as pending
         auto_learn_candidates = [
-            f for f in context.fields
-            if f.get("metadata", {}).get("confidence", 0) >= AUTO_LEARN_CONFIDENCE_THRESHOLD
+            f
+            for f in context.fields
+            if f.get("metadata", {}).get("confidence", 0)
+            >= AUTO_LEARN_CONFIDENCE_THRESHOLD
             and f.get("name")
         ]
         if auto_learn_candidates:
@@ -77,16 +84,18 @@ class ModuleGenerationStage(PipelineStage):
 
         return context
 
-    def _flatten_hierarchy(self, node: DocumentNode, context: PipelineContext, order: int = 1):
+    def _flatten_hierarchy(
+        self, node: DocumentNode, context: PipelineContext, order: int = 1
+    ):
         """Recursively maps nodes into the relational arrays."""
-        
+
         entity = {
             "id": node.node_id,
             "name": node.text.strip(),
             "order": order,
-            "metadata": node.metadata
+            "metadata": node.metadata,
         }
-        
+
         parent_id = node.metadata.get("parent_id")
         if parent_id:
             entity["parent_id"] = parent_id
@@ -105,4 +114,4 @@ class ModuleGenerationStage(PipelineStage):
             context.fields.append(entity)
 
         for i, child in enumerate(node.children):
-            self._flatten_hierarchy(child, context, order=i+1)
+            self._flatten_hierarchy(child, context, order=i + 1)

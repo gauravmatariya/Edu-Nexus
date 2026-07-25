@@ -30,8 +30,13 @@ from rapidfuzz import fuzz, process
 from app.db.connection import get_db
 from app.core.config import settings
 from app.schemas.autofill_schemas import (
-    AutoFillRequest, AutoFillResponse, AutoFillModule, AutoFillForm,
-    AutoFillSection, AutoFillField, AutoFillConflict
+    AutoFillRequest,
+    AutoFillResponse,
+    AutoFillModule,
+    AutoFillForm,
+    AutoFillSection,
+    AutoFillField,
+    AutoFillConflict,
 )
 from app.services.knowledge.alias_engine import AliasEngine
 from app.services.knowledge.semantic_engine import SemanticMatchingEngine
@@ -40,12 +45,12 @@ from app.services.knowledge.engine import KnowledgeSearchEngine
 logger = logging.getLogger("ai_backend.autofill.engine")
 
 # ── Confidence thresholds ────────────────────────────────────────────────────
-P1_THRESHOLD = 95.0   # Exact Knowledge Match
-P2_THRESHOLD = 90.0   # Verified Historical Data
-P3_THRESHOLD = 85.0   # Alias Matching
-P4_THRESHOLD = 80.0   # Rule-Based
-P5_THRESHOLD = 75.0   # ML Prediction
-P6_THRESHOLD = 70.0   # Semantic Similarity
+P1_THRESHOLD = 95.0  # Exact Knowledge Match
+P2_THRESHOLD = 90.0  # Verified Historical Data
+P3_THRESHOLD = 85.0  # Alias Matching
+P4_THRESHOLD = 80.0  # Rule-Based
+P5_THRESHOLD = 75.0  # ML Prediction
+P6_THRESHOLD = 70.0  # Semantic Similarity
 MIN_AUTOFILL_CONFIDENCE = 65.0  # Below this: leave empty, flag for review
 
 
@@ -54,19 +59,24 @@ MIN_AUTOFILL_CONFIDENCE = 65.0  # Below this: leave empty, flag for review
 # ─────────────────────────────────────────────────────────────────────────────
 class ExactKnowledgeMatcher:
     @staticmethod
-    async def resolve(db, user_id: str, institute_id: str, standard_key: str) -> Optional[Dict]:
-        record = await db.knowledgerecords.find_one({
-            "userId": user_id,
-            "instituteId": institute_id,
-            "standardKey": standard_key,
-            "status": "active"
-        }, sort=[("updatedAt", -1)])
+    async def resolve(
+        db, user_id: str, institute_id: str, standard_key: str
+    ) -> Optional[Dict]:
+        record = await db.knowledgerecords.find_one(
+            {
+                "userId": user_id,
+                "instituteId": institute_id,
+                "standardKey": standard_key,
+                "status": "active",
+            },
+            sort=[("updatedAt", -1)],
+        )
         if record and record.get("value"):
             return {
                 "value": record["value"],
                 "confidence": P1_THRESHOLD,
                 "source": "exact_knowledge_match",
-                "resolution_path": "P1:ExactKnowledge"
+                "resolution_path": "P1:ExactKnowledge",
             }
         return None
 
@@ -76,13 +86,18 @@ class ExactKnowledgeMatcher:
 # ─────────────────────────────────────────────────────────────────────────────
 class HistoricalDataMatcher:
     @staticmethod
-    async def resolve(db, user_id: str, institute_id: str, field_name: str) -> Optional[Dict]:
+    async def resolve(
+        db, user_id: str, institute_id: str, field_name: str
+    ) -> Optional[Dict]:
         # Submitted forms (highest trust)
-        forms = await db.assignedmodules.find({
-            "userId": user_id,
-            "instituteId": institute_id,
-            "status": "submitted"
-        }).sort("submittedAt", -1).limit(5).to_list(length=5)
+        forms = (
+            await db.assignedmodules.find(
+                {"userId": user_id, "instituteId": institute_id, "status": "submitted"}
+            )
+            .sort("submittedAt", -1)
+            .limit(5)
+            .to_list(length=5)
+        )
 
         for f in forms:
             val = f.get("formData", {}).get(field_name)
@@ -91,14 +106,18 @@ class HistoricalDataMatcher:
                     "value": val,
                     "confidence": P2_THRESHOLD,
                     "source": "verified_historical_form",
-                    "resolution_path": "P2:HistoricalData"
+                    "resolution_path": "P2:HistoricalData",
                 }
 
         # Activity records (slightly lower trust)
-        activity = await db.activityrecords.find({
-            "userUUID": user_id,
-            "instituteId": institute_id
-        }).sort("updatedAt", -1).limit(5).to_list(length=5)
+        activity = (
+            await db.activityrecords.find(
+                {"userUUID": user_id, "instituteId": institute_id}
+            )
+            .sort("updatedAt", -1)
+            .limit(5)
+            .to_list(length=5)
+        )
 
         for a in activity:
             val = a.get("formFields", {}).get(field_name)
@@ -107,7 +126,7 @@ class HistoricalDataMatcher:
                     "value": val,
                     "confidence": P2_THRESHOLD - 3,
                     "source": "activity_record",
-                    "resolution_path": "P2:ActivityRecord"
+                    "resolution_path": "P2:ActivityRecord",
                 }
         return None
 
@@ -117,7 +136,9 @@ class HistoricalDataMatcher:
 # ─────────────────────────────────────────────────────────────────────────────
 class AliasMatcher:
     @staticmethod
-    async def resolve(db, user_id: str, institute_id: str, field_name: str) -> Optional[Dict]:
+    async def resolve(
+        db, user_id: str, institute_id: str, field_name: str
+    ) -> Optional[Dict]:
         expanded_keys = AliasEngine.expand(field_name)
         if len(expanded_keys) <= 1:
             return None
@@ -125,18 +146,21 @@ class AliasMatcher:
         for alias_key in expanded_keys:
             if alias_key.lower() == field_name.lower():
                 continue
-            record = await db.knowledgerecords.find_one({
-                "userId": user_id,
-                "instituteId": institute_id,
-                "standardKey": alias_key,
-                "status": "active"
-            }, sort=[("updatedAt", -1)])
+            record = await db.knowledgerecords.find_one(
+                {
+                    "userId": user_id,
+                    "instituteId": institute_id,
+                    "standardKey": alias_key,
+                    "status": "active",
+                },
+                sort=[("updatedAt", -1)],
+            )
             if record and record.get("value"):
                 return {
                     "value": record["value"],
                     "confidence": P3_THRESHOLD,
                     "source": "alias_match",
-                    "resolution_path": f"P3:Alias({alias_key}→{field_name})"
+                    "resolution_path": f"P3:Alias({alias_key}→{field_name})",
                 }
         return None
 
@@ -150,12 +174,12 @@ class RuleBasedMapper:
         name_lower = field_name.lower()
 
         # Date fields → today's date
-        if field_type == "date" or re.search(r'\b(date|day|month|year)\b', name_lower):
+        if field_type == "date" or re.search(r"\b(date|day|month|year)\b", name_lower):
             return {
                 "value": date.today().isoformat(),
                 "confidence": P4_THRESHOLD,
                 "source": "rule_based_date",
-                "resolution_path": "P4:RuleDate"
+                "resolution_path": "P4:RuleDate",
             }
 
         # Academic year pattern
@@ -169,7 +193,7 @@ class RuleBasedMapper:
                 "value": ay,
                 "confidence": P4_THRESHOLD,
                 "source": "rule_based_academic_year",
-                "resolution_path": "P4:RuleAcademicYear"
+                "resolution_path": "P4:RuleAcademicYear",
             }
 
         # Number default
@@ -178,7 +202,7 @@ class RuleBasedMapper:
                 "value": 0,
                 "confidence": P4_THRESHOLD - 5,
                 "source": "rule_based_number_default",
-                "resolution_path": "P4:RuleNumber"
+                "resolution_path": "P4:RuleNumber",
             }
 
         return None
@@ -189,28 +213,32 @@ class RuleBasedMapper:
 # ─────────────────────────────────────────────────────────────────────────────
 class MLPredictor:
     @staticmethod
-    async def resolve(db, user_id: str, institute_id: str, field_name: str) -> Optional[Dict]:
-        all_records = await db.knowledgerecords.find({
-            "userId": user_id,
-            "instituteId": institute_id,
-            "status": "active"
-        }).to_list(length=300)
+    async def resolve(
+        db, user_id: str, institute_id: str, field_name: str
+    ) -> Optional[Dict]:
+        all_records = await db.knowledgerecords.find(
+            {"userId": user_id, "instituteId": institute_id, "status": "active"}
+        ).to_list(length=300)
 
         if not all_records:
             return None
 
         SemanticMatchingEngine.fit(all_records)
-        matches = SemanticMatchingEngine.find_semantic_duplicates(field_name, field_name, threshold=0.72)
+        matches = SemanticMatchingEngine.find_semantic_duplicates(
+            field_name, field_name, threshold=0.72
+        )
 
         for m in matches:
             val = m.get("value")
             if val:
-                conf = SemanticMatchingEngine.compute_confidence(m.get("_semantic_score", 0.72))
+                conf = SemanticMatchingEngine.compute_confidence(
+                    m.get("_semantic_score", 0.72)
+                )
                 return {
                     "value": val,
                     "confidence": min(conf, P5_THRESHOLD),
                     "source": "ml_tfidf_prediction",
-                    "resolution_path": f"P5:MLPredict(score={m.get('_semantic_score', 0):.2f})"
+                    "resolution_path": f"P5:MLPredict(score={m.get('_semantic_score', 0):.2f})",
                 }
         return None
 
@@ -220,8 +248,12 @@ class MLPredictor:
 # ─────────────────────────────────────────────────────────────────────────────
 class SemanticSimilarityResolver:
     @staticmethod
-    async def resolve(db, user_id: str, institute_id: str, field_name: str) -> Optional[Dict]:
-        results = await KnowledgeSearchEngine.search(db, user_id, institute_id, field_name, limit=5)
+    async def resolve(
+        db, user_id: str, institute_id: str, field_name: str
+    ) -> Optional[Dict]:
+        results = await KnowledgeSearchEngine.search(
+            db, user_id, institute_id, field_name, limit=5
+        )
         for r in results:
             val = r.get("value")
             if val:
@@ -229,7 +261,7 @@ class SemanticSimilarityResolver:
                     "value": val,
                     "confidence": P6_THRESHOLD,
                     "source": "semantic_search",
-                    "resolution_path": f"P6:SemanticSearch"
+                    "resolution_path": f"P6:SemanticSearch",
                 }
         return None
 
@@ -245,20 +277,21 @@ class TableAutoFillEngine:
 
     @staticmethod
     async def resolve(
-        db, user_id: str, institute_id: str,
-        field_name: str, department: Optional[str]
+        db, user_id: str, institute_id: str, field_name: str, department: Optional[str]
     ) -> Optional[Dict]:
         # Build a targeted query for table-level records
         query: Dict[str, Any] = {
             "userId": user_id,
             "instituteId": institute_id,
             "status": "active",
-            "fieldName": {"$regex": field_name, "$options": "i"}
+            "fieldName": {"$regex": field_name, "$options": "i"},
         }
         if department:
             query["department"] = department
 
-        records = await db.knowledgerecords.find(query).sort("order", 1).to_list(length=200)
+        records = (
+            await db.knowledgerecords.find(query).sort("order", 1).to_list(length=200)
+        )
 
         if not records:
             return None
@@ -266,17 +299,19 @@ class TableAutoFillEngine:
         # Rows: list of dicts keyed by standardKey
         rows = []
         for rec in records:
-            rows.append({
-                "standardKey": rec.get("standardKey", ""),
-                "value": rec.get("value", ""),
-                "confidence": rec.get("confidence", 80.0)
-            })
+            rows.append(
+                {
+                    "standardKey": rec.get("standardKey", ""),
+                    "value": rec.get("value", ""),
+                    "confidence": rec.get("confidence", 80.0),
+                }
+            )
 
         return {
             "value": rows,
             "confidence": 88.0,
             "source": "table_knowledge_query",
-            "resolution_path": "P2:TableKnowledge"
+            "resolution_path": "P2:TableKnowledge",
         }
 
 
@@ -287,7 +322,9 @@ class FieldValidationEngine:
     """Post-fill validation: dates, numbers, required fields, relationships."""
 
     @staticmethod
-    def validate(field: AutoFillField, field_type: str, required: bool) -> AutoFillField:
+    def validate(
+        field: AutoFillField, field_type: str, required: bool
+    ) -> AutoFillField:
         val = field.suggested_value
 
         if required and (val is None or str(val).strip() == ""):
@@ -301,13 +338,17 @@ class FieldValidationEngine:
             try:
                 datetime.fromisoformat(str(val).strip())
             except ValueError:
-                field.warnings.append(f"VALIDATION_DATE: '{val}' is not a valid ISO date.")
+                field.warnings.append(
+                    f"VALIDATION_DATE: '{val}' is not a valid ISO date."
+                )
                 field.suggested_value = None
                 field.confidence = 0.0
 
         elif field_type == "email":
-            if not re.match(r'^[\w\.\+\-]+@[\w\-]+\.[a-z]{2,}$', str(val), re.I):
-                field.warnings.append(f"VALIDATION_EMAIL: '{val}' is not a valid email.")
+            if not re.match(r"^[\w\.\+\-]+@[\w\-]+\.[a-z]{2,}$", str(val), re.I):
+                field.warnings.append(
+                    f"VALIDATION_EMAIL: '{val}' is not a valid email."
+                )
                 field.suggested_value = None
                 field.confidence = 0.0
 
@@ -315,14 +356,18 @@ class FieldValidationEngine:
             try:
                 float(str(val))
             except ValueError:
-                field.warnings.append(f"VALIDATION_NUMBER: '{val}' is not a valid number.")
+                field.warnings.append(
+                    f"VALIDATION_NUMBER: '{val}' is not a valid number."
+                )
                 field.suggested_value = None
                 field.confidence = 0.0
 
         elif field_type == "phone":
-            digits = re.sub(r'\D', '', str(val))
+            digits = re.sub(r"\D", "", str(val))
             if len(digits) < 7 or len(digits) > 15:
-                field.warnings.append(f"VALIDATION_PHONE: '{val}' failed phone length check.")
+                field.warnings.append(
+                    f"VALIDATION_PHONE: '{val}' failed phone length check."
+                )
 
         return field
 
@@ -336,7 +381,9 @@ class SourceRankingEngine:
         if len(candidates) <= 1:
             return candidates
 
-        confidences = np.array([c.get("confidence", 0) for c in candidates], dtype=np.float64)
+        confidences = np.array(
+            [c.get("confidence", 0) for c in candidates], dtype=np.float64
+        )
         timestamps = []
         for c in candidates:
             ts = c.get("timestamp", 0)
@@ -349,7 +396,11 @@ class SourceRankingEngine:
 
         ts_arr = np.array(timestamps, dtype=np.float64)
         ts_range = ts_arr.max() - ts_arr.min()
-        ts_normalized = ((ts_arr - ts_arr.min()) / ts_range) if ts_range > 0 else np.ones_like(ts_arr)
+        ts_normalized = (
+            ((ts_arr - ts_arr.min()) / ts_range)
+            if ts_range > 0
+            else np.ones_like(ts_arr)
+        )
         combined = (confidences * 0.7) + (ts_normalized * 30.0)
 
         return [candidates[i] for i in np.argsort(-combined)]
@@ -370,10 +421,12 @@ class ConflictDetectionEngine:
         if len(unique) > 1:
             vals = list(unique.values())
             return AutoFillConflict(
-                old_value=vals[1]["value"], new_value=vals[0]["value"],
-                source=vals[0]["source"], confidence=vals[0]["confidence"],
+                old_value=vals[1]["value"],
+                new_value=vals[0]["value"],
+                source=vals[0]["source"],
+                confidence=vals[0]["confidence"],
                 recommendation="Review conflicting values before submitting.",
-                reason=f"'{vals[0]['value']}' ({vals[0]['source']}) vs '{vals[1]['value']}' ({vals[1]['source']})"
+                reason=f"'{vals[0]['value']}' ({vals[0]['source']}) vs '{vals[1]['value']}' ({vals[1]['source']})",
             )
         return None
 
@@ -389,34 +442,51 @@ class AutoFillLearningEngine:
     """
 
     @staticmethod
-    async def learn_approved(db, user_id: str, institute_id: str, filled_fields: List[Dict]) -> int:
+    async def learn_approved(
+        db, user_id: str, institute_id: str, filled_fields: List[Dict]
+    ) -> int:
         from datetime import timezone
+
         learned = 0
         for f in filled_fields:
             if f.get("confidence", 0) < P3_THRESHOLD:
                 continue
             standard_key = AliasEngine.resolve(f.get("name", ""))
-            existing = await db.knowledgerecords.find_one({
-                "userId": user_id, "instituteId": institute_id,
-                "standardKey": standard_key, "status": "active"
-            })
+            existing = await db.knowledgerecords.find_one(
+                {
+                    "userId": user_id,
+                    "instituteId": institute_id,
+                    "standardKey": standard_key,
+                    "status": "active",
+                }
+            )
             if not existing:
-                await db.knowledgerecords.insert_one({
-                    "userId": user_id, "instituteId": institute_id,
-                    "standardKey": standard_key, "fieldName": f.get("name", ""),
-                    "value": f.get("suggested_value"), "confidence": f.get("confidence", 80),
-                    "source": "autofill_approved", "status": "active",
-                    "createdAt": datetime.now(timezone.utc),
-                    "updatedAt": datetime.now(timezone.utc)
-                })
-                await db.knowledgeaudits.insert_one({
-                    "recordId": standard_key, "action": "autofill_learned",
-                    "userId": user_id, "instituteId": institute_id,
-                    "newValue": f.get("suggested_value"),
-                    "reason": "Approved by administrator via AutoFill",
-                    "confidence": f.get("confidence", 80),
-                    "timestamp": datetime.now(timezone.utc)
-                })
+                await db.knowledgerecords.insert_one(
+                    {
+                        "userId": user_id,
+                        "instituteId": institute_id,
+                        "standardKey": standard_key,
+                        "fieldName": f.get("name", ""),
+                        "value": f.get("suggested_value"),
+                        "confidence": f.get("confidence", 80),
+                        "source": "autofill_approved",
+                        "status": "active",
+                        "createdAt": datetime.now(timezone.utc),
+                        "updatedAt": datetime.now(timezone.utc),
+                    }
+                )
+                await db.knowledgeaudits.insert_one(
+                    {
+                        "recordId": standard_key,
+                        "action": "autofill_learned",
+                        "userId": user_id,
+                        "instituteId": institute_id,
+                        "newValue": f.get("suggested_value"),
+                        "reason": "Approved by administrator via AutoFill",
+                        "confidence": f.get("confidence", 80),
+                        "timestamp": datetime.now(timezone.utc),
+                    }
+                )
                 learned += 1
         return learned
 
@@ -424,7 +494,9 @@ class AutoFillLearningEngine:
     def register_rejection(field_name: str, resolved_alias: str):
         """Mark a resolution path as rejected so AliasEngine can avoid it."""
         if resolved_alias and resolved_alias.lower() != field_name.lower():
-            logger.warning(f"AutoFill rejection: alias '{resolved_alias}' rejected for '{field_name}'. Skipping future mapping.")
+            logger.warning(
+                f"AutoFill rejection: alias '{resolved_alias}' rejected for '{field_name}'. Skipping future mapping."
+            )
         # NOTE: In production, store to DB for persistent rejection tracking.
 
 
@@ -434,8 +506,7 @@ class AutoFillLearningEngine:
 class SmartAutoFillEngine:
     @classmethod
     async def _resolve_field(
-        cls, db, req: AutoFillRequest,
-        field_def: Dict[str, Any]
+        cls, db, req: AutoFillRequest, field_def: Dict[str, Any]
     ) -> AutoFillField:
         name: str = field_def.get("name", "")
         label: str = field_def.get("label", name)
@@ -447,11 +518,15 @@ class SmartAutoFillEngine:
         result = None
 
         # P1: Exact Knowledge Match
-        result = await ExactKnowledgeMatcher.resolve(db, req.user_id, req.institute_id, standard_key)
+        result = await ExactKnowledgeMatcher.resolve(
+            db, req.user_id, req.institute_id, standard_key
+        )
 
         # P2: Verified Historical Data
         if not result:
-            result = await HistoricalDataMatcher.resolve(db, req.user_id, req.institute_id, name)
+            result = await HistoricalDataMatcher.resolve(
+                db, req.user_id, req.institute_id, name
+            )
 
         # P3: Alias Matching
         if not result:
@@ -467,7 +542,9 @@ class SmartAutoFillEngine:
 
         # P6: Semantic Similarity Search
         if not result:
-            result = await SemanticSimilarityResolver.resolve(db, req.user_id, req.institute_id, name)
+            result = await SemanticSimilarityResolver.resolve(
+                db, req.user_id, req.institute_id, name
+            )
 
         # P7: LLM Fallback (gated via kill switch)
         if not result and getattr(settings, "ENABLE_LLM_FALLBACK", False):
@@ -510,8 +587,11 @@ class SmartAutoFillEngine:
             # Route table fields through the dedicated Table Engine
             if field_type == "table":
                 result = await TableAutoFillEngine.resolve(
-                    db, req.user_id, req.institute_id,
-                    field_def.get("name", ""), req.department
+                    db,
+                    req.user_id,
+                    req.institute_id,
+                    field_def.get("name", ""),
+                    req.department,
                 )
                 field = AutoFillField(name=field_def.get("name", ""))
                 if result:
@@ -528,14 +608,21 @@ class SmartAutoFillEngine:
                 stats["empty"] += 1
 
             # Conflict detection from existing data
-            existing_val = req.existing_data.get(field.name) if req.existing_data else None
-            if existing_val and field.suggested_value and str(existing_val) != str(field.suggested_value):
+            existing_val = (
+                req.existing_data.get(field.name) if req.existing_data else None
+            )
+            if (
+                existing_val
+                and field.suggested_value
+                and str(existing_val) != str(field.suggested_value)
+            ):
                 field.conflict = AutoFillConflict(
-                    old_value=existing_val, new_value=field.suggested_value,
+                    old_value=existing_val,
+                    new_value=field.suggested_value,
                     source=field.data_source or "unknown",
                     confidence=field.confidence,
                     recommendation="Existing value differs from suggested. Please review.",
-                    reason=f"Existing: '{existing_val}' vs Suggested: '{field.suggested_value}'"
+                    reason=f"Existing: '{existing_val}' vs Suggested: '{field.suggested_value}'",
                 )
                 stats["conflicts"] += 1
 
@@ -543,12 +630,14 @@ class SmartAutoFillEngine:
                 stats["validated"] += 1
 
             section.fields.append(field)
-            fields_meta.append({
-                "name": field.name,
-                "has_value": field.suggested_value is not None,
-                "confidence": field.confidence,
-                "has_conflict": field.conflict is not None
-            })
+            fields_meta.append(
+                {
+                    "name": field.name,
+                    "has_value": field.suggested_value is not None,
+                    "confidence": field.confidence,
+                    "has_conflict": field.conflict is not None,
+                }
+            )
 
         form.sections.append(section)
         module.forms.append(form)
@@ -556,7 +645,11 @@ class SmartAutoFillEngine:
         # Aggregate confidence
         if fields_meta:
             df = pd.DataFrame(fields_meta)
-            module.confidence = float(df["confidence"].mean()) if not df["confidence"].isna().all() else 0.0
+            module.confidence = (
+                float(df["confidence"].mean())
+                if not df["confidence"].isna().all()
+                else 0.0
+            )
 
         processing_time = int((time.time() - start_time) * 1000)
         logger.info(
@@ -570,5 +663,5 @@ class SmartAutoFillEngine:
             module=module,
             stats=stats,
             warnings=[],
-            processing_time_ms=processing_time
+            processing_time_ms=processing_time,
         )

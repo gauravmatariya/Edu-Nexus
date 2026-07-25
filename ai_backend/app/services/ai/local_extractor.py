@@ -29,9 +29,11 @@ logger = logging.getLogger("ai_backend.local_extractor")
 # Extraction Result Dataclass
 # ═══════════════════════════════════════════════════════════════════
 
+
 @dataclass
 class ExtractionResult:
     """Result from local extraction with quality metrics."""
+
     bundle_name: str = "Auto-Extracted Document"
     modules: List[Dict[str, Any]] = field(default_factory=list)
     extracted_structure: Dict[str, Any] = field(default_factory=dict)
@@ -60,7 +62,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)communication\s+details",
         r"(?i)address\s+(?:details|information)",
     ],
-
     # ── Education & Qualifications ──
     "Education": [
         r"(?i)education(?:al)?\s*(?:qualifications?|details|background)?",
@@ -75,7 +76,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)GATE\s+(?:qualified|details|score)",
         r"(?i)PhD\s+(?:details|guide|supervision)",
     ],
-
     # ── Work Experience ──
     "Experience": [
         r"(?i)(?:work|professional|teaching|industry)\s+experience",
@@ -84,7 +84,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)career\s+(?:history|details|summary)",
         r"(?i)positions?\s+held",
     ],
-
     # ── Research & Publications ──
     "Publications": [
         r"(?i)publications?\s*(?:details|list)?",
@@ -99,7 +98,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)areas?\s+of\s+(?:research|specialization|expertise)",
         r"(?i)research\s+(?:profile|summary|statement)",
     ],
-
     # ── Projects & Grants ──
     "Projects": [
         r"(?i)(?:research|funded|sponsored|major|minor)\s+projects?",
@@ -112,7 +110,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)financial\s+(?:support|assistance|grants?)",
         r"(?i)sponsored\s+(?:research|projects?)",
     ],
-
     # ── Patents & IPR ──
     "Patents": [
         r"(?i)patents?\s*(?:details|filed|granted|published)?",
@@ -121,7 +118,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)copyrights?",
         r"(?i)design\s+(?:registrations?|patents?)",
     ],
-
     # ── Awards & Recognition ──
     "Awards & Honors": [
         r"(?i)awards?\s*(?:and\s+)?(?:honours?|honors?|recognition|achievements?)?",
@@ -131,7 +127,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)recognition\s+(?:received|details)",
         r"(?i)fellowships?\s*(?:details|awarded)?",
     ],
-
     # ── Certifications & Training ──
     "Certifications": [
         r"(?i)certifications?\s*(?:details|obtained|courses?)?",
@@ -139,7 +134,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)online\s+(?:courses?|certifications?)",
         r"(?i)MOOC\s+(?:courses?|completed)",
     ],
-
     # ── Seminars, Workshops, Conferences ──
     "Seminars & Workshops": [
         r"(?i)seminars?\s*(?:attended|organized|conducted|details)?",
@@ -156,7 +150,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)refresher\s+(?:courses?|programme)",
         r"(?i)orientation\s+(?:courses?|programme)",
     ],
-
     # ── Teaching ──
     "Teaching": [
         r"(?i)teaching\s+(?:details|load|subjects?|courses?|experience)",
@@ -165,7 +158,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)lecture\s+(?:details|hours?|load)",
         r"(?i)curriculum\s+(?:development|design|details)",
     ],
-
     # ── Guidance & Supervision ──
     "PhD Guidance": [
         r"(?i)PhD\s+(?:guidance|supervision|scholars?|students?)",
@@ -173,7 +165,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)M\.?\s*Phil\s+(?:guidance|supervision)",
         r"(?i)PG\s+(?:projects?|dissertation|thesis)\s+(?:guided|supervised)",
     ],
-
     # ── Industry & Collaboration ──
     "Industrial Visits": [
         r"(?i)industrial\s+(?:visits?|tours?|training)",
@@ -186,7 +177,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)collaborations?\s*(?:details|national|international)?",
         r"(?i)linkages?\s*(?:details|industry|academic)?",
     ],
-
     # ── Placement ──
     "Placements": [
         r"(?i)placements?\s*(?:details|record|data|statistics)?",
@@ -194,7 +184,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)employment\s+(?:statistics|data|details)",
         r"(?i)job\s+(?:placements?|offers?|details)",
     ],
-
     # ── Infrastructure ──
     "Infrastructure": [
         r"(?i)infrastructure\s*(?:details|facilities|available)?",
@@ -211,7 +200,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)journals?\s+(?:subscribed|available|collection)",
         r"(?i)e[\s\-]?resources?\s*(?:available|details)?",
     ],
-
     # ── Finance ──
     "Finance": [
         r"(?i)financ(?:e|ial)\s*(?:details|statement|report|data)?",
@@ -220,7 +208,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)income\s+(?:and\s+)?expenditure",
         r"(?i)audit\s+(?:report|statement|details)",
     ],
-
     # ── Student Services ──
     "Hostel": [
         r"(?i)hostel\s*(?:details|facilities|information)?",
@@ -236,7 +223,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)ex[\s\-]?students?\s*(?:details|data)?",
         r"(?i)alumni\s+(?:contributions?|achievements?|feedback)",
     ],
-
     # ── Events & Activities ──
     "Events": [
         r"(?i)events?\s*(?:organized|conducted|details|list)?",
@@ -256,7 +242,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)national\s+cadet\s+corps",
         r"(?i)community\s+(?:service|outreach|engagement)",
     ],
-
     # ── Examination ──
     "Examination": [
         r"(?i)examination\s*(?:details|results?|schedule|pattern)?",
@@ -267,7 +252,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)attendance\s*(?:details|record|data|report)?",
         r"(?i)leave\s+(?:record|details|management)",
     ],
-
     # ── Accreditation & Quality ──
     "Accreditation": [
         r"(?i)accreditation\s*(?:details|report|status)?",
@@ -284,7 +268,6 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)SSR\s*(?:details|report|data)?",
         r"(?i)self[\s\-]?study\s+report",
     ],
-
     # ── Governance & Administration ──
     "Governance": [
         r"(?i)governance\s*(?:details|structure|framework)?",
@@ -298,14 +281,12 @@ MODULE_PATTERNS: Dict[str, List[str]] = {
         r"(?i)employer\s+(?:feedback|survey)",
         r"(?i)stakeholder\s+(?:feedback|survey|analysis)",
     ],
-
     # ── Extension & Outreach ──
     "Extension Activities": [
         r"(?i)extension\s+(?:activities|programmes?|services?|work)",
         r"(?i)outreach\s+(?:activities|programmes?|services?)",
         r"(?i)social\s+(?:responsibility|activities|outreach)",
     ],
-
     # ── Best Practices ──
     "Best Practices": [
         r"(?i)best\s+practices?\s*(?:details|adopted|implemented)?",
@@ -365,12 +346,13 @@ FIELD_PATTERNS: Dict[str, Dict[str, Any]] = {
         "confidence": 85,
     },
     "PAN": {
-        "patterns": [r"(?i)(?:PAN|pan\s+(?:no|number|card))[\s:\-]+([A-Z]{5}\d{4}[A-Z])"],
+        "patterns": [
+            r"(?i)(?:PAN|pan\s+(?:no|number|card))[\s:\-]+([A-Z]{5}\d{4}[A-Z])"
+        ],
         "type": "text",
         "required": False,
         "confidence": 92,
     },
-
     # ── Academic Fields ──
     "Department": {
         "patterns": [
@@ -413,7 +395,6 @@ FIELD_PATTERNS: Dict[str, Dict[str, Any]] = {
         "required": False,
         "confidence": 85,
     },
-
     # ── Research Identifiers ──
     "ORCID": {
         "patterns": [r"(?i)(?:ORCID)[\s:\-]*((?:\d{4}-){3}\d{3}[\dX])"],
@@ -422,7 +403,9 @@ FIELD_PATTERNS: Dict[str, Dict[str, Any]] = {
         "confidence": 95,
     },
     "Google Scholar ID": {
-        "patterns": [r"(?i)(?:google\s+scholar(?:\s+ID)?)[\s:\-]+([A-Za-z0-9_\-]{8,20})"],
+        "patterns": [
+            r"(?i)(?:google\s+scholar(?:\s+ID)?)[\s:\-]+([A-Za-z0-9_\-]{8,20})"
+        ],
         "type": "text",
         "required": False,
         "confidence": 85,
@@ -434,12 +417,13 @@ FIELD_PATTERNS: Dict[str, Dict[str, Any]] = {
         "confidence": 88,
     },
     "Researcher ID": {
-        "patterns": [r"(?i)(?:researcher\s+ID|WoS\s+ID)[\s:\-]+([A-Z]{1,3}-\d{4}-\d{4})"],
+        "patterns": [
+            r"(?i)(?:researcher\s+ID|WoS\s+ID)[\s:\-]+([A-Z]{1,3}-\d{4}-\d{4})"
+        ],
         "type": "text",
         "required": False,
         "confidence": 88,
     },
-
     # ── Publication Fields ──
     "Journal Name": {
         "patterns": [
@@ -501,7 +485,6 @@ FIELD_PATTERNS: Dict[str, Dict[str, Any]] = {
         "required": False,
         "confidence": 88,
     },
-
     # ── Project & Grant Fields ──
     "Funding Agency": {
         "patterns": [
@@ -527,7 +510,6 @@ FIELD_PATTERNS: Dict[str, Dict[str, Any]] = {
         "required": False,
         "confidence": 88,
     },
-
     # ── Address Fields ──
     "Address": {
         "patterns": [
@@ -543,7 +525,6 @@ FIELD_PATTERNS: Dict[str, Dict[str, Any]] = {
         "required": False,
         "confidence": 90,
     },
-
     # ── Dates ──
     "Date": {
         "patterns": [
@@ -577,13 +558,22 @@ TYPE_INFERENCE_MAP: List[Tuple[str, str]] = [
     (r"(?i)email|e[\-\s]?mail", "email"),
     (r"(?i)phone|mobile|contact|tel|cell|fax", "tel"),
     (r"(?i)website|url|link|homepage|web\s+page", "url"),
-    (r"(?i)description|summary|details|abstract|remarks|comments|objectives?|about|synopsis|overview", "textarea"),
+    (
+        r"(?i)description|summary|details|abstract|remarks|comments|objectives?|about|synopsis|overview",
+        "textarea",
+    ),
     (r"(?i)address|location|venue|place", "textarea"),
     (r"(?i)signature|sign|signed\s+by", "signature"),
     (r"(?i)upload|file|document|attachment|certificate|proof|photo|image", "file"),
-    (r"(?i)gender|sex|category|caste|nationality|marital|blood\s+group|religion|type|status|level|mode", "select"),
+    (
+        r"(?i)gender|sex|category|caste|nationality|marital|blood\s+group|religion|type|status|level|mode",
+        "select",
+    ),
     (r"(?i)(?:yes|no)\s*[\/?]\s*(?:yes|no)|agree|consent|applicable", "checkbox"),
-    (r"(?i)number|count|total|quantity|amount|salary|pay|budget|score|marks?|percentage|cgpa|sgpa|gpa|credits?|duration|experience|age", "number"),
+    (
+        r"(?i)number|count|total|quantity|amount|salary|pay|budget|score|marks?|percentage|cgpa|sgpa|gpa|credits?|duration|experience|age",
+        "number",
+    ),
     (r"(?i)time|hours?|schedule|slot|timing", "time"),
     (r"(?i)checklist|items?\s+(?:to|for)|tasks?|activities", "checklist"),
     (r"(?i)(?:select|choose|pick)\s+(?:one|any)", "radio"),
@@ -601,6 +591,7 @@ def infer_field_type(label: str) -> str:
 # ═══════════════════════════════════════════════════════════════════
 # Value Validators
 # ═══════════════════════════════════════════════════════════════════
+
 
 def validate_value(value: str, field_type: str) -> Tuple[bool, float]:
     """
@@ -658,6 +649,7 @@ def validate_value(value: str, field_type: str) -> Tuple[bool, float]:
 # Section Hierarchy Detector
 # ═══════════════════════════════════════════════════════════════════
 
+
 def detect_heading_level(line: str) -> Optional[int]:
     """
     Detect if a line is a heading and return its level (1-3).
@@ -685,7 +677,9 @@ def detect_heading_level(line: str) -> Optional[int]:
 
     # Title Case short lines
     words = stripped.split()
-    if len(words) <= 6 and all(w[0].isupper() for w in words if len(w) > 2 and w[0].isalpha()):
+    if len(words) <= 6 and all(
+        w[0].isupper() for w in words if len(w) > 2 and w[0].isalpha()
+    ):
         if not re.search(r"[:\-=]", stripped):  # Not a key:value line
             return 2
 
@@ -695,6 +689,7 @@ def detect_heading_level(line: str) -> Optional[int]:
 # ═══════════════════════════════════════════════════════════════════
 # LocalExtractorV2 — The Main Engine
 # ═══════════════════════════════════════════════════════════════════
+
 
 class LocalExtractorV2:
     """
@@ -831,10 +826,14 @@ class LocalExtractorV2:
                         current_fields = pending_global_fields + current_fields
                         pending_global_fields = []
 
-                    modules.append(self._create_module(
-                        current_module_name, current_module_icon,
-                        current_fields, module_names_seen
-                    ))
+                    modules.append(
+                        self._create_module(
+                            current_module_name,
+                            current_module_icon,
+                            current_fields,
+                            module_names_seen,
+                        )
+                    )
 
                 current_module_name = matched[0]
                 current_module_icon = matched[1]
@@ -853,10 +852,14 @@ class LocalExtractorV2:
             current_fields = pending_global_fields + current_fields
 
         if current_fields or current_module_name != "General Information":
-            modules.append(self._create_module(
-                current_module_name, current_module_icon,
-                current_fields, module_names_seen
-            ))
+            modules.append(
+                self._create_module(
+                    current_module_name,
+                    current_module_icon,
+                    current_fields,
+                    module_names_seen,
+                )
+            )
 
         # If nothing was found, create a generic module
         if not modules:
@@ -864,13 +867,15 @@ class LocalExtractorV2:
             if not generic_fields:
                 generic_fields = self._create_fallback_fields(lines)
 
-            modules.append({
-                "id": str(uuid.uuid4()),
-                "name": "Document Content",
-                "icon": "📄",
-                "description": "Auto-extracted content structure",
-                "fields": generic_fields,
-            })
+            modules.append(
+                {
+                    "id": str(uuid.uuid4()),
+                    "name": "Document Content",
+                    "icon": "📄",
+                    "description": "Auto-extracted content structure",
+                    "fields": generic_fields,
+                }
+            )
 
         return modules
 
@@ -881,22 +886,44 @@ class LocalExtractorV2:
 
         # Module icon mapping
         icons = {
-            "Personal Details": "👤", "Contact Information": "📞",
-            "Education": "🎓", "Professional Qualifications": "📜",
-            "Experience": "💼", "Publications": "📝", "Research": "🔬",
-            "Projects": "📊", "Grants & Funding": "💰",
-            "Patents": "💡", "Awards & Honors": "🏆",
-            "Certifications": "📋", "Seminars & Workshops": "🎤",
-            "FDP": "👨‍🏫", "Teaching": "📚", "PhD Guidance": "🎓",
-            "Industrial Visits": "🏭", "MoU & Collaboration": "🤝",
-            "Placements": "🎯", "Infrastructure": "🏗️",
-            "Laboratory": "🧪", "Library": "📖", "Finance": "💵",
-            "Hostel": "🏠", "Scholarship": "🎁", "Alumni": "🧑‍🎓",
-            "Events": "🎉", "Sports": "🏅", "NSS/NCC": "🇮🇳",
-            "Examination": "📝", "Attendance": "📅",
-            "Accreditation": "⭐", "AQAR": "📊", "SSR": "📑",
-            "Governance": "🏛️", "Feedback": "💬",
-            "Extension Activities": "🌍", "Best Practices": "✨",
+            "Personal Details": "👤",
+            "Contact Information": "📞",
+            "Education": "🎓",
+            "Professional Qualifications": "📜",
+            "Experience": "💼",
+            "Publications": "📝",
+            "Research": "🔬",
+            "Projects": "📊",
+            "Grants & Funding": "💰",
+            "Patents": "💡",
+            "Awards & Honors": "🏆",
+            "Certifications": "📋",
+            "Seminars & Workshops": "🎤",
+            "FDP": "👨‍🏫",
+            "Teaching": "📚",
+            "PhD Guidance": "🎓",
+            "Industrial Visits": "🏭",
+            "MoU & Collaboration": "🤝",
+            "Placements": "🎯",
+            "Infrastructure": "🏗️",
+            "Laboratory": "🧪",
+            "Library": "📖",
+            "Finance": "💵",
+            "Hostel": "🏠",
+            "Scholarship": "🎁",
+            "Alumni": "🧑‍🎓",
+            "Events": "🎉",
+            "Sports": "🏅",
+            "NSS/NCC": "🇮🇳",
+            "Examination": "📝",
+            "Attendance": "📅",
+            "Accreditation": "⭐",
+            "AQAR": "📊",
+            "SSR": "📑",
+            "Governance": "🏛️",
+            "Feedback": "💬",
+            "Extension Activities": "🌍",
+            "Best Practices": "✨",
         }
 
         for module_name, patterns in MODULE_PATTERNS.items():
@@ -965,8 +992,7 @@ class LocalExtractorV2:
         return field
 
     def _create_module(
-        self, name: str, icon: str, fields: List[Dict[str, Any]],
-        seen_names: set
+        self, name: str, icon: str, fields: List[Dict[str, Any]], seen_names: set
     ) -> Dict[str, Any]:
         """Create a module dict, handling duplicate names."""
         unique_name = name
@@ -981,15 +1007,21 @@ class LocalExtractorV2:
             "name": unique_name,
             "icon": icon,
             "description": f"Extracted {unique_name} section",
-            "fields": fields if fields else [{
-                "id": str(uuid.uuid4()),
-                "name": "content",
-                "label": "Content",
-                "type": "textarea",
-                "required": False,
-                "value": "",
-                "confidence": 30,
-            }],
+            "fields": (
+                fields
+                if fields
+                else [
+                    {
+                        "id": str(uuid.uuid4()),
+                        "name": "content",
+                        "label": "Content",
+                        "type": "textarea",
+                        "required": False,
+                        "value": "",
+                        "confidence": 30,
+                    }
+                ]
+            ),
         }
 
     def _create_fallback_fields(self, lines: List[str]) -> List[Dict[str, Any]]:
@@ -1005,15 +1037,17 @@ class LocalExtractorV2:
 
         if not fields:
             full_text = "\n".join(l.strip() for l in lines if l.strip())[:500]
-            fields = [{
-                "id": str(uuid.uuid4()),
-                "name": "content",
-                "label": "Extracted Content",
-                "type": "textarea",
-                "required": False,
-                "value": full_text + ("..." if len(full_text) >= 500 else ""),
-                "confidence": 25,
-            }]
+            fields = [
+                {
+                    "id": str(uuid.uuid4()),
+                    "name": "content",
+                    "label": "Extracted Content",
+                    "type": "textarea",
+                    "required": False,
+                    "value": full_text + ("..." if len(full_text) >= 500 else ""),
+                    "confidence": 25,
+                }
+            ]
 
         return fields
 
@@ -1037,7 +1071,9 @@ class LocalExtractorV2:
                 if current_section:
                     sections.append(current_section)
                 current_section = {"title": stripped, "contentSnippet": ""}
-            elif current_section and len(current_section.get("contentSnippet", "")) < 200:
+            elif (
+                current_section and len(current_section.get("contentSnippet", "")) < 200
+            ):
                 current_section["contentSnippet"] += " " + stripped
 
             # Simple table detection (lines with multiple | separators or tabs)
@@ -1183,21 +1219,25 @@ class LocalExtractorV2:
         """Return an empty result for empty input."""
         return ExtractionResult(
             bundle_name=file_name or "Empty Document",
-            modules=[{
-                "id": str(uuid.uuid4()),
-                "name": "Document Content",
-                "icon": "📄",
-                "description": "No content could be extracted",
-                "fields": [{
+            modules=[
+                {
                     "id": str(uuid.uuid4()),
-                    "name": "content",
-                    "label": "Content",
-                    "type": "textarea",
-                    "required": False,
-                    "value": "",
-                    "confidence": 0,
-                }],
-            }],
+                    "name": "Document Content",
+                    "icon": "📄",
+                    "description": "No content could be extracted",
+                    "fields": [
+                        {
+                            "id": str(uuid.uuid4()),
+                            "name": "content",
+                            "label": "Content",
+                            "type": "textarea",
+                            "required": False,
+                            "value": "",
+                            "confidence": 0,
+                        }
+                    ],
+                }
+            ],
             confidence_score=0.0,
         )
 

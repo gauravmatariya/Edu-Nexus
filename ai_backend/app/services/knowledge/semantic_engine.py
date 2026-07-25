@@ -23,6 +23,7 @@ def _get_vectorizer():
     global _tfidf
     if _tfidf is None:
         from sklearn.feature_extraction.text import TfidfVectorizer
+
         _tfidf = TfidfVectorizer(
             ngram_range=(1, 2),
             analyzer="char_wb",
@@ -39,7 +40,9 @@ class SemanticMatchingEngine:
     paraphrases that string similarity alone cannot catch.
     """
 
-    SIMILARITY_THRESHOLD = 0.82  # Tuned empirically; lower = more aggressive deduplication
+    SIMILARITY_THRESHOLD = (
+        0.82  # Tuned empirically; lower = more aggressive deduplication
+    )
 
     @classmethod
     def fit(cls, records: List[Dict[str, Any]]):
@@ -59,7 +62,9 @@ class SemanticMatchingEngine:
         try:
             vectorizer = _get_vectorizer()
             vectorizer.fit(_fitted_corpus)
-            logger.info(f"SemanticMatchingEngine: fitted on {len(_fitted_corpus)} records.")
+            logger.info(
+                f"SemanticMatchingEngine: fitted on {len(_fitted_corpus)} records."
+            )
         except Exception as e:
             logger.warning(f"SemanticMatchingEngine fit failed: {e}")
 
@@ -108,4 +113,13 @@ class SemanticMatchingEngine:
     def compute_confidence(cls, score: float) -> float:
         """Maps cosine similarity score to a Knowledge Brain confidence percentage."""
         # Linear mapping: score 0.82 → 70%, score 1.0 → 99%
-        return round(min(99.0, 70.0 + (score - cls.SIMILARITY_THRESHOLD) / (1.0 - cls.SIMILARITY_THRESHOLD) * 29.0), 1)
+        return round(
+            min(
+                99.0,
+                70.0
+                + (score - cls.SIMILARITY_THRESHOLD)
+                / (1.0 - cls.SIMILARITY_THRESHOLD)
+                * 29.0,
+            ),
+            1,
+        )

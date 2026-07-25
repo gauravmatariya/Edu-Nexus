@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional
 import numpy as np
 
+
 class OCRProvider(ABC):
     """
     Abstract Base Class for OCR providers.
@@ -9,7 +10,9 @@ class OCRProvider(ABC):
     """
 
     @abstractmethod
-    def extract_text(self, image_array: np.ndarray, lang: str = "eng") -> Dict[str, Any]:
+    def extract_text(
+        self, image_array: np.ndarray, lang: str = "eng"
+    ) -> Dict[str, Any]:
         """
         Extract text and metadata from a preprocessed image array.
 

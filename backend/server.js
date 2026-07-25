@@ -26,6 +26,7 @@ const helmet        = require("helmet");
 const morgan        = require("morgan");
 const rateLimit     = require("express-rate-limit");
 const mongoSanitize = require("express-mongo-sanitize");
+const logger        = require("./utils/logger");
 
 const connectDB        = require("./config/db");
 const { seedDefaultUsers } = require("./models/User");
@@ -55,15 +56,25 @@ const app = express();
 // });
 
 // ── CORS ───────────────────────────────────────────────────────────────────
-// TEMPORARY PERMISSIVE CONFIG — origin callback replaced with `origin: true`
-// to reflect any requesting origin and isolate CORS issues.
-// Restore the whitelist callback once the root cause is identified.
-app.options(/.*/, cors());  // Express 5: path-to-regexp v8 rejects bare "*"
+const allowedOrigins = process.env.ALLOWED_ORIGINS 
+  ? process.env.ALLOWED_ORIGINS.split(",") 
+  : [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000"
+    ];
+
+app.options(/.*/, cors()); 
 app.use(cors({
-  origin: true,
+  origin: function (origin, callback) {
+    if (!origin || allowedOrigins.indexOf(origin) !== -1) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "Authorization", "x-no-compression"],
 }));
 
 // Security and Performance Middleware (applied after CORS)
@@ -79,7 +90,9 @@ app.use(compression({
     return compression.filter(req, res);
   },
 }));
-app.use(morgan(process.env.NODE_ENV === "production" ? "tiny" : "dev"));
+app.use(morgan(process.env.NODE_ENV === "production" ? "tiny" : "dev", {
+  stream: { write: (message) => logger.info(message.trim()) }
+}));
 
 // Workaround for Express 5 where req.query is read-only
 app.use((req, res, next) => {
@@ -202,11 +215,8 @@ app.use("/api/insights", insightsRoutes);
 
 
 // ── Global error handler ───────────────────────────────────────────────────
-app.use((err, req, res, next) => {
-  console.error("🚨 Unhandled Error:", err.message);
-  const status = err.status || err.statusCode || 500;
-  res.status(status).json({ error: status === 500 ? "Internal Server Error" : err.type || "Error", details: err.message });
-});
+const errorHandler = require("./middleware/errorHandler");
+app.use(errorHandler);
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────
 
@@ -220,9 +230,9 @@ const { startBackgroundService } = require("./services/backgroundService");
 // gracefully with a 503 if the DB isn't ready yet.
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
-  console.log(`   Environment: ${process.env.NODE_ENV || "development"}`);
-  console.log(`   Frontend:    ${process.env.FRONTEND_URL || "http://localhost:3000"}`);
+  logger.info(`🚀 Server running on port ${PORT}`);
+  logger.info(`   Environment: ${process.env.NODE_ENV || "development"}`);
+  logger.info(`   Frontend:    ${process.env.FRONTEND_URL || "http://localhost:3000"}`);
   
   // ── Render Keep-Alive Ping ───────────────────────────────────────────────
   const selfUrl = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
@@ -245,12 +255,30 @@ app.listen(PORT, () => {
       seedDefaultModules(),
       seedDefaultMappings(),
     ]);
-    console.log("✅ Database ready and default data seeded.");
+    logger.info("✅ Database ready and default data seeded.");
     // Start background workers after DB is ready
     startQueueWorker();
     startBackgroundService();
   } catch (err) {
-    console.error("❌ DB init error (server still running):", err.message);
+    logger.error("❌ DB init error (server still running): %s", err.message);
   }
 })();
+
+// ── Graceful Shutdown ─────────────────────────────────────────────────────
+const shutdown = () => {
+  logger.info("Graceful shutdown initiated...");
+  // Assuming a global 'server' reference could be kept, but here we just exit process
+  // after attempting to disconnect from MongoDB.
+  const mongoose = require("mongoose");
+  mongoose.connection.close(false).then(() => {
+    logger.info("MongoDB connection closed.");
+    process.exit(0);
+  }).catch(err => {
+    logger.error("Error during MongoDB disconnection: %s", err.message);
+    process.exit(1);
+  });
+};
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
 

@@ -1,22 +1,22 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field
 
+
 class Settings(BaseSettings):
     # App
     PROJECT_NAME: str = "EduNexus Enterprise AI Engine"
     API_V1_STR: str = "/api/v1"
-    
+
     # Database — accepts both MONGO_URI and MONGODB_URI from .env
     MONGO_URI: str = Field(
-        default="mongodb://127.0.0.1:27017/edunexus",
-        validation_alias="MONGODB_URI"
+        default="mongodb://127.0.0.1:27017/edunexus", validation_alias="MONGODB_URI"
     )
     MONGO_DB_NAME: str = "edunexus_ai"
-    
+
     @property
     def effective_mongo_uri(self) -> str:
         return self.MONGO_URI
-    
+
     # OpenRouter
     OPENROUTER_API_KEY: str = ""
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
@@ -27,32 +27,36 @@ class Settings(BaseSettings):
     OPENAI_TIMEOUT_MS: int = 180000
     OPENAI_MAX_TOKENS: int = 16384
     AI_CHUNK_MAX_TOKENS: int = 8192
-    
+
     # Auto Model & Hybrid Orchestrator
     AI_MODEL_STRATEGY: str = "auto"  # auto | manual | cost_optimized | quality_first
-    AI_PREFER_FREE: bool = True      # Prefer free-tier models when using auto strategy
+    AI_PREFER_FREE: bool = True  # Prefer free-tier models when using auto strategy
     AI_LOCAL_CONFIDENCE_THRESHOLD: int = 75  # Skip API if local confidence >= this
-    AI_ENHANCE_THRESHOLD: int = 40   # API enhance if confidence between this and LOCAL threshold
-    
+    AI_ENHANCE_THRESHOLD: int = (
+        40  # API enhance if confidence between this and LOCAL threshold
+    )
+
     # Code-First Pipeline Thresholds
-    PARSER_CONFIDENCE: float = 0.7     # Phase 3→4 gate: rules confident enough → skip ML
-    OCR_CONFIDENCE: float = 0.5        # OCR text quality gate
-    MATCH_CONFIDENCE: float = 0.8      # Phase 4→LLM gate: ML confident enough → skip LLM
-    LLM_THRESHOLD: float = 0.4         # Below this, flag as "uncertain" even after LLM
-    ENABLE_LLM_FALLBACK: bool = True   # Kill switch to disable LLM entirely
+    PARSER_CONFIDENCE: float = 0.7  # Phase 3→4 gate: rules confident enough → skip ML
+    OCR_CONFIDENCE: float = 0.5  # OCR text quality gate
+    MATCH_CONFIDENCE: float = 0.8  # Phase 4→LLM gate: ML confident enough → skip LLM
+    LLM_THRESHOLD: float = 0.4  # Below this, flag as "uncertain" even after LLM
+    ENABLE_LLM_FALLBACK: bool = True  # Kill switch to disable LLM entirely
     LLM_CACHE_TTL_SECONDS: int = 3600  # Cache LLM responses for 1 hour
-    
+
     # Security/Environment
-    API_KEY: str = "super_secret_internal_key" # Replace in prod
-    AI_ENGINE_API_KEY: str = "super_secret_internal_key" # Keeping for backward compatibility
+    API_KEY: str = "super_secret_internal_key"  # Replace in prod
+    AI_ENGINE_API_KEY: str = (
+        "super_secret_internal_key"  # Keeping for backward compatibility
+    )
     FRONTEND_URL: str = "http://localhost:3000"
     MAX_UPLOAD_SIZE: int = 52428800  # 50 MB
     MAX_FILE_SIZE_MB: int = 50
-    
+
     # Logging
     LOG_LEVEL: str = "INFO"
     ENABLE_JSON_LOGS: bool = True
-    
+
     # Settings config
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -60,5 +64,6 @@ class Settings(BaseSettings):
         extra="ignore",
         populate_by_name=True,  # Allow both field name and alias
     )
+
 
 settings = Settings()

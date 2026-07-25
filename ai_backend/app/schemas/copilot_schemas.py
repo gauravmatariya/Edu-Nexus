@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
 
+
 class CopilotContext(BaseModel):
     user_id: str
     institute_id: str
@@ -9,6 +10,7 @@ class CopilotContext(BaseModel):
     form_id: Optional[str] = None
     section_id: Optional[str] = None
     recent_changes: Optional[Dict[str, Any]] = None
+
 
 class CopilotRecommendation(BaseModel):
     recommendation_id: str
@@ -23,6 +25,7 @@ class CopilotRecommendation(BaseModel):
     reason: str
     suggested_action: Dict[str, Any]
 
+
 class CopilotResponse(BaseModel):
     success: bool
     recommendations: List[CopilotRecommendation]
@@ -30,6 +33,7 @@ class CopilotResponse(BaseModel):
     warnings: List[str] = []
     errors: List[str] = []
     processing_time_ms: int
+
 
 class CopilotStatusResponse(BaseModel):
     success: bool

@@ -4,11 +4,14 @@ from app.core.logger import logging
 
 logger = logging.getLogger("ai_backend.db")
 
+
 class MongoDB:
     client: AsyncIOMotorClient = None
     db = None
 
+
 db_client = MongoDB()
+
 
 async def connect_to_mongo():
     logger.info("Connecting to MongoDB with connection pooling...")
@@ -18,10 +21,11 @@ async def connect_to_mongo():
         maxPoolSize=100,
         serverSelectionTimeoutMS=5000,
         socketTimeoutMS=20000,
-        connectTimeoutMS=20000
+        connectTimeoutMS=20000,
     )
     db_client.db = db_client.client[settings.MONGO_DB_NAME]
     logger.info("Connected to MongoDB successfully.")
+
 
 async def close_mongo_connection():
     logger.info("Closing MongoDB connection...")
@@ -29,7 +33,10 @@ async def close_mongo_connection():
         db_client.client.close()
     logger.info("MongoDB connection closed.")
 
+
 def get_db():
     if db_client.db is None:
-        raise Exception("Database not initialized. Ensure connect_to_mongo() was called.")
+        raise Exception(
+            "Database not initialized. Ensure connect_to_mongo() was called."
+        )
     return db_client.db

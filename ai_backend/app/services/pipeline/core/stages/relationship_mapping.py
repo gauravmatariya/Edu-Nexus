@@ -4,9 +4,10 @@ from app.services.pipeline.core.models import PipelineContext, DocumentNode, Sta
 
 logger = logging.getLogger("ai_backend.pipeline.stages.relationships")
 
+
 class RelationshipMappingStage(PipelineStage):
     """
-    Stage 10: Ensures every node in the hierarchy has a strict parent_id linkage 
+    Stage 10: Ensures every node in the hierarchy has a strict parent_id linkage
     for relational database exporting.
     """
 
@@ -25,6 +26,6 @@ class RelationshipMappingStage(PipelineStage):
     def _map_relationships(self, node: DocumentNode, parent_id: str = None):
         if parent_id:
             node.metadata["parent_id"] = parent_id
-            
+
         for child in node.children:
             self._map_relationships(child, node.node_id)

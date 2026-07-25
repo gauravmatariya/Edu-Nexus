@@ -29,7 +29,6 @@ INSTITUTIONAL_ALIAS_SEED: Dict[str, str] = {
     "dean": "Dean",
     "principal": "Principal",
     "director": "Director",
-
     # Quality & Accreditation
     "naac": "National Assessment and Accreditation Council",
     "nba": "National Board of Accreditation",
@@ -41,7 +40,6 @@ INSTITUTIONAL_ALIAS_SEED: Dict[str, str] = {
     "aicte": "All India Council for Technical Education",
     "ugc": "University Grants Commission",
     "mhrd": "Ministry of Human Resource Development",
-
     # Programs & Degrees
     "ug": "Undergraduate",
     "pg": "Postgraduate",
@@ -64,7 +62,6 @@ INSTITUTIONAL_ALIAS_SEED: Dict[str, str] = {
     "llb": "Bachelor of Laws",
     "mbbs": "Bachelor of Medicine and Bachelor of Surgery",
     "md": "Doctor of Medicine",
-
     # Academic terms
     "gpa": "Grade Point Average",
     "cgpa": "Cumulative Grade Point Average",
@@ -79,13 +76,11 @@ INSTITUTIONAL_ALIAS_SEED: Dict[str, str] = {
     "dob": "Date of Birth",
     "doe": "Date of Enrollment",
     "doj": "Date of Joining",
-
     # Research
     "pi": "Principal Investigator",
     "co-pi": "Co-Principal Investigator",
     "srf": "Senior Research Fellow",
     "jrf": "Junior Research Fellow",
-
     # Infrastructure
     "lab": "Laboratory",
     "lib": "Library",
@@ -93,7 +88,6 @@ INSTITUTIONAL_ALIAS_SEED: Dict[str, str] = {
     "ict": "Information and Communication Technology",
     "lms": "Learning Management System",
     "erp": "Enterprise Resource Planning",
-
     # Documents
     "aadhaar": "Aadhaar Number",
     "pan": "Permanent Account Number",

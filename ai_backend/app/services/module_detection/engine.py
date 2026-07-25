@@ -2,9 +2,14 @@ import json
 import time
 from typing import Dict, Any, List
 from app.services.ai.openrouter import openrouter
-from app.schemas.module_schemas import ModuleSchema, ModuleDetectRequest, ModuleDetectResponse
+from app.schemas.module_schemas import (
+    ModuleSchema,
+    ModuleDetectRequest,
+    ModuleDetectResponse,
+)
 from app.core.exceptions import AIException
 from app.core.logger import logger
+
 
 class ModuleDetectionEngine:
     """
@@ -76,7 +81,7 @@ Example format:
             text = text[7:]
         elif text.startswith("```"):
             text = text[3:]
-        
+
         if text.endswith("```"):
             text = text[:-3]
         return text.strip()
@@ -84,16 +89,18 @@ Example format:
     @classmethod
     async def process(cls, request: ModuleDetectRequest) -> ModuleDetectResponse:
         start_time = time.time()
-        
+
         try:
             # Build the user prompt with the available data
             input_data = {}
             if request.document_text:
-                input_data["document_text"] = request.document_text[:10000] # Limit text to avoid token limits
+                input_data["document_text"] = request.document_text[
+                    :10000
+                ]  # Limit text to avoid token limits
             if request.headers:
                 input_data["headers"] = request.headers
             if request.rows:
-                input_data["sample_rows"] = request.rows[:5] # Send a few sample rows
+                input_data["sample_rows"] = request.rows[:5]  # Send a few sample rows
             if request.metadata:
                 input_data["metadata"] = request.metadata
 
@@ -103,40 +110,46 @@ Example format:
             response_text = await openrouter.chat_completion(
                 cls.SYSTEM_PROMPT,
                 user_message,
-                {"response_format": {"type": "json_object"}}
+                {"response_format": {"type": "json_object"}},
             )
 
             clean_text = cls._clean_json_response(response_text)
-            
+
             try:
                 result_json = json.loads(clean_text)
             except json.JSONDecodeError as e:
                 logger.error(f"Failed to parse LLM response as JSON: {e}")
-                raise AIException("AI returned invalid JSON. Please retry.", status_code=502)
+                raise AIException(
+                    "AI returned invalid JSON. Please retry.", status_code=502
+                )
 
             modules_data = result_json.get("modules", [])
-            
+
             # Validate against schema
             parsed_modules = []
             for mod_data in modules_data:
                 parsed_modules.append(ModuleSchema(**mod_data))
 
             processing_time = int((time.time() - start_time) * 1000)
-            
-            logger.info(f"Module detection completed in {processing_time}ms, found {len(parsed_modules)} modules")
-            
+
+            logger.info(
+                f"Module detection completed in {processing_time}ms, found {len(parsed_modules)} modules"
+            )
+
             return ModuleDetectResponse(
                 success=True,
                 modules=parsed_modules,
                 warnings=[],
-                processing_time_ms=processing_time
+                processing_time_ms=processing_time,
             )
 
         except Exception as e:
             logger.error(f"Module detection failed: {e}")
             processing_time = int((time.time() - start_time) * 1000)
-            
+
             if isinstance(e, AIException):
                 raise
-                
-            raise AIException(f"Failed to process module detection: {str(e)}", status_code=500)
+
+            raise AIException(
+                f"Failed to process module detection: {str(e)}", status_code=500
+            )

@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
 
+
 class AutoFillConflict(BaseModel):
     old_value: Any
     new_value: Any
@@ -9,31 +10,36 @@ class AutoFillConflict(BaseModel):
     recommendation: str
     reason: str
 
+
 class AutoFillField(BaseModel):
     name: str
     suggested_value: Optional[Any] = None
     confidence: float = 0.0
     data_source: Optional[str] = None
-    resolution_path: Optional[str] = None        # Phase 6: traceable resolution
+    resolution_path: Optional[str] = None  # Phase 6: traceable resolution
     conflict: Optional[AutoFillConflict] = None
     warnings: List[str] = []
-    validation_errors: List[str] = []            # Phase 6: post-fill validation
+    validation_errors: List[str] = []  # Phase 6: post-fill validation
+
 
 class AutoFillSection(BaseModel):
     name: str
     fields: List[AutoFillField] = []
     confidence: float = 0.0
 
+
 class AutoFillForm(BaseModel):
     name: str
     sections: List[AutoFillSection] = []
     confidence: float = 0.0
+
 
 class AutoFillModule(BaseModel):
     name: str
     forms: List[AutoFillForm] = []
     confidence: float = 0.0
     warnings: List[str] = []
+
 
 class AutoFillRequest(BaseModel):
     module_id: str
@@ -43,6 +49,7 @@ class AutoFillRequest(BaseModel):
     fields: List[Dict[str, Any]]
     existing_data: Optional[Dict[str, Any]] = {}
 
+
 class AutoFillResponse(BaseModel):
     success: bool
     module: AutoFillModule
@@ -50,13 +57,16 @@ class AutoFillResponse(BaseModel):
     warnings: List[str] = []
     processing_time_ms: int
 
+
 class AutoFillApproveRequest(BaseModel):
     """Phase 6: Submit approved/rejected fields for Knowledge Brain learning."""
+
     module_id: str
     user_id: str
     institute_id: str
-    approved_fields: List[Dict[str, Any]] = []   # fields accepted by admin
-    rejected_fields: List[Dict[str, Any]] = []   # fields rejected by admin
+    approved_fields: List[Dict[str, Any]] = []  # fields accepted by admin
+    rejected_fields: List[Dict[str, Any]] = []  # fields rejected by admin
+
 
 class AutoFillApproveResponse(BaseModel):
     success: bool

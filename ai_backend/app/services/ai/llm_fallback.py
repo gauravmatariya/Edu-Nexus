@@ -30,6 +30,7 @@ logger = logging.getLogger("ai_backend.pipeline.llm_fallback")
 # LRU Cache for LLM responses
 # ═══════════════════════════════════════════════════════════════════
 
+
 class LLMResponseCache:
     """Thread-safe in-memory LRU cache for LLM responses."""
 
@@ -72,6 +73,7 @@ _cache = LLMResponseCache()
 # LLM Fallback Engine
 # ═══════════════════════════════════════════════════════════════════
 
+
 class LLMFallbackEngine:
     """
     Gated LLM fallback for fields that code + ML cannot classify.
@@ -108,6 +110,7 @@ class LLMFallbackEngine:
         # Check if OpenRouter is configured
         try:
             from app.services.ai.openrouter import openrouter
+
             if not openrouter.is_configured():
                 logger.warning("LLM fallback: OpenRouter not configured. Skipping.")
                 return self.call_logs
@@ -120,7 +123,9 @@ class LLMFallbackEngine:
         call_log = LLMCallLog(
             trigger_reason=f"{len(uncertain_fields)} fields below MATCH_CONFIDENCE ({settings.MATCH_CONFIDENCE})",
             threshold=settings.MATCH_CONFIDENCE,
-            actual_confidence=max(f.confidence for f in uncertain_fields) if uncertain_fields else 0.0,
+            actual_confidence=(
+                max(f.confidence for f in uncertain_fields) if uncertain_fields else 0.0
+            ),
         )
 
         # Check cache
@@ -143,12 +148,13 @@ class LLMFallbackEngine:
                 "Given a list of field labels, classify each into one of these types: "
                 "text, email, tel, date, year, number, currency, select, checkbox, "
                 "textarea, signature, file, url, table. "
-                "Respond with a JSON array of objects: [{\"label\": \"...\", \"type\": \"...\", \"confidence\": 0.0-1.0}]"
+                'Respond with a JSON array of objects: [{"label": "...", "type": "...", "confidence": 0.0-1.0}]'
             )
 
             response_text = await openrouter.chat_completion(
-                system_prompt, prompt,
-                {"temperature": 0.1, "response_format": {"type": "json_object"}}
+                system_prompt,
+                prompt,
+                {"temperature": 0.1, "response_format": {"type": "json_object"}},
             )
 
             latency = (time.time() - start) * 1000
@@ -161,12 +167,16 @@ class LLMFallbackEngine:
             if parsed:
                 _cache.put(prompt, parsed)
                 self._apply_llm_response(parsed, uncertain_fields)
-                logger.info(f"LLM fallback: resolved {len(uncertain_fields)} fields in {latency:.0f}ms")
+                logger.info(
+                    f"LLM fallback: resolved {len(uncertain_fields)} fields in {latency:.0f}ms"
+                )
             else:
                 logger.warning("LLM fallback: invalid response, fields unchanged")
 
         except Exception as e:
-            call_log.latency_ms = (time.time() - start) * 1000 if 'start' in dir() else 0
+            call_log.latency_ms = (
+                (time.time() - start) * 1000 if "start" in dir() else 0
+            )
             logger.error(f"LLM fallback failed: {e}")
 
         self.call_logs.append(call_log)
@@ -176,9 +186,9 @@ class LLMFallbackEngine:
         """Build a batch classification prompt for uncertain fields."""
         field_list = []
         for f in fields:
-            entry = f"- Label: \"{f.label}\""
+            entry = f'- Label: "{f.label}"'
             if f.value:
-                entry += f", Sample value: \"{f.value[:100]}\""
+                entry += f', Sample value: "{f.value[:100]}"'
             field_list.append(entry)
 
         prompt = "Classify the following field labels into types:\n\n"
@@ -213,11 +223,13 @@ class LLMFallbackEngine:
             valid = []
             for entry in parsed:
                 if isinstance(entry, dict) and "label" in entry and "type" in entry:
-                    valid.append({
-                        "label": str(entry["label"]),
-                        "type": str(entry["type"]),
-                        "confidence": float(entry.get("confidence", 0.7)),
-                    })
+                    valid.append(
+                        {
+                            "label": str(entry["label"]),
+                            "type": str(entry["type"]),
+                            "confidence": float(entry.get("confidence", 0.7)),
+                        }
+                    )
             return valid if valid else None
 
         except (json.JSONDecodeError, ValueError) as e:
@@ -232,8 +244,22 @@ class LLMFallbackEngine:
             key = cls["label"].lower().strip()
             llm_map[key] = cls
 
-        valid_types = {"text", "email", "tel", "date", "year", "number", "currency",
-                       "select", "checkbox", "textarea", "signature", "file", "url", "table"}
+        valid_types = {
+            "text",
+            "email",
+            "tel",
+            "date",
+            "year",
+            "number",
+            "currency",
+            "select",
+            "checkbox",
+            "textarea",
+            "signature",
+            "file",
+            "url",
+            "table",
+        }
 
         for fld in fields:
             key = fld.label.lower().strip()

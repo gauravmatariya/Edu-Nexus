@@ -5,6 +5,7 @@ from app.services.pipeline.core.models import PipelineContext, DocumentNode, Sta
 
 logger = logging.getLogger("ai_backend.pipeline.stages.validation")
 
+
 class HierarchyValidationStage(PipelineStage):
     """
     Stage 11 subset: Verifies the integrity of the logical hierarchy tree.
@@ -26,7 +27,7 @@ class HierarchyValidationStage(PipelineStage):
 
         def traverse(node: DocumentNode):
             node_type = node.node_type
-            
+
             if node_type == "COLLECTION":
                 stats["collections"] += 1
             elif node_type == "MODULE":
@@ -37,33 +38,37 @@ class HierarchyValidationStage(PipelineStage):
                 stats["sections"] += 1
             elif node_type == "TABLE":
                 stats["tables"] += 1
-                
+
             conf = node.metadata.get("confidence")
             if conf is not None:
                 confidences.append(float(conf))
-                
+
             for child in node.children:
                 traverse(child)
 
         traverse(context.root_node)
-        
+
         # Calculate tree confidence
         avg_confidence = sum(confidences) / len(confidences) if confidences else 0.0
         result.metadata["average_hierarchy_confidence"] = avg_confidence
         result.metadata["hierarchy_stats"] = stats
-        
+
         # 1. Validation Rule: No missing hierarchies
         if stats["forms"] == 0:
             result.success = False
             result.errors.append("Validation Failed: No Forms detected in document.")
-            
+
         if stats["sections"] == 0:
-            result.warnings.append("Validation Warning: No Sections detected. Form is entirely flat.")
-            
+            result.warnings.append(
+                "Validation Warning: No Sections detected. Form is entirely flat."
+            )
+
         # 2. Confidence Rules
         if avg_confidence < 80.0:
-            result.warnings.append(f"Low overall hierarchy confidence: {avg_confidence:.1f}%")
-            
+            result.warnings.append(
+                f"Low overall hierarchy confidence: {avg_confidence:.1f}%"
+            )
+
         logger.info(
             f"Hierarchy Validated: {stats['forms']} Forms, {stats['sections']} Sections, "
             f"{stats['tables']} Tables. Avg Confidence: {avg_confidence:.1f}%"

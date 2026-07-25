@@ -9,19 +9,20 @@ import time
 
 router = APIRouter()
 
+
 @router.get("/status")
 async def health_check() -> dict:
     """
     Perform a comprehensive health check of the AI backend and its dependencies.
-    
-    Checks MongoDB connectivity, OpenRouter API key configuration, 
+
+    Checks MongoDB connectivity, OpenRouter API key configuration,
     Tesseract OCR availability, and host system resource usage.
-    
+
     Returns a dict with `configured: true/false` which the Node.js backend checks
     to determine if the AI service is online.
     """
     health = {
-        "status": "ok", 
+        "status": "ok",
         "service": "ai_backend",
         "configured": False,
         "modelStrategy": settings.AI_MODEL_STRATEGY,
@@ -29,13 +30,17 @@ async def health_check() -> dict:
         "localExtractorVersion": "v2",
         "hybridMode": True,
         "modelHealth": auto_model_selector.get_status(),
-        "fallbackModels": [m.strip() for m in settings.AI_MODEL_FALLBACKS.split(",") if m.strip()] if settings.AI_MODEL_FALLBACKS else [settings.AI_MODEL_FALLBACK],
+        "fallbackModels": (
+            [m.strip() for m in settings.AI_MODEL_FALLBACKS.split(",") if m.strip()]
+            if settings.AI_MODEL_FALLBACKS
+            else [settings.AI_MODEL_FALLBACK]
+        ),
         "baseUrl": settings.OPENROUTER_BASE_URL,
         "maxFileSize": settings.MAX_UPLOAD_SIZE,
         "components": {},
-        "system": {}
+        "system": {},
     }
-    
+
     # 1. MongoDB Check
     try:
         db = get_db()
@@ -44,7 +49,7 @@ async def health_check() -> dict:
     except Exception as e:
         health["components"]["mongodb"] = "error"
         health["status"] = "degraded"
-        
+
     # 2. OpenRouter Check — use singleton's is_configured()
     try:
         if openrouter.is_configured():
@@ -56,15 +61,16 @@ async def health_check() -> dict:
     except Exception as e:
         health["components"]["openrouter"] = "error"
         health["status"] = "degraded"
-        
+
     # 3. Tesseract Check (optional — don't fail if not installed)
     try:
         import pytesseract
+
         tesseract_version = pytesseract.get_tesseract_version()
         health["components"]["ocr"] = "ok"
     except Exception:
         health["components"]["ocr"] = "not_available"
-        
+
     # 4. System Stats
     try:
         health["system"]["cpu_percent"] = psutil.cpu_percent(interval=None)
@@ -72,14 +78,15 @@ async def health_check() -> dict:
         health["system"]["uptime"] = time.time() - psutil.boot_time()
     except Exception:
         pass
-        
+
     return health
+
 
 @router.get("/test")
 async def test_ai_connection() -> dict:
     """
     Test live connectivity to the upstream OpenRouter AI service.
-    
+
     Returns the success status and message from the connectivity test.
     """
     if not openrouter.is_configured():
@@ -89,16 +96,22 @@ async def test_ai_connection() -> dict:
     try:
         response = await client.get(
             f"{settings.OPENROUTER_BASE_URL}/models",
-            headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"}
+            headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
         )
         if response.status_code == 200:
             data = response.json()
             model_count = len(data.get("data", []))
             return {
-                "success": True, 
+                "success": True,
                 "message": f"Successfully connected to OpenRouter AI. {model_count} models available.",
-                "model": settings.AI_MODEL
+                "model": settings.AI_MODEL,
             }
-        return {"success": False, "message": f"OpenRouter returned {response.status_code}"}
+        return {
+            "success": False,
+            "message": f"OpenRouter returned {response.status_code}",
+        }
     except Exception as e:
-        return {"success": False, "message": f"Failed to connect to OpenRouter: {str(e)}"}
+        return {
+            "success": False,
+            "message": f"Failed to connect to OpenRouter: {str(e)}",
+        }
