@@ -213,20 +213,15 @@ class AdvancedSpreadsheetParser(CoreParser):
         self, row, row_idx: int, merged_map: Dict
     ) -> Dict[str, Any]:
         """
-        Classify a single row.
-
-        KEY FIX: Only count cells that are either:
-        - Not part of any merged range, OR
-        - The origin (top-left) cell of a merged range.
-
-        This prevents a merged title spanning 10 columns from being counted
-        as 10 separate cells and misclassified as CANDIDATE_HEADER.
+        Classify a single row with semantic and formatting awareness.
         """
         origin_cells = []   # Cells that are origins (or non-merged)
         origin_texts = []   # Text values from origin cells only
         all_texts = []      # All non-empty cell text (for debug/display)
         has_bold = False
         has_large_font = False
+        has_bg_color = False
+        has_borders = False
         max_merge_span = 1
 
         for cell in row:
@@ -243,12 +238,16 @@ class AdvancedSpreadsheetParser(CoreParser):
                     origin_texts.append(val)
                     max_merge_span = max(max_merge_span, merge_span)
 
-                    # Font analysis (only from origin cells)
+                    # Font and formatting analysis
                     if cell.font:
                         if cell.font.bold:
                             has_bold = True
                         if cell.font.size and cell.font.size > 14:
                             has_large_font = True
+                    if cell.fill and cell.fill.start_color and cell.fill.start_color.index != "00000000":
+                        has_bg_color = True
+                    if cell.border and (cell.border.bottom.style or cell.border.top.style):
+                        has_borders = True
 
         origin_count = len(origin_cells)
         unique_values = set(origin_texts)
@@ -260,6 +259,8 @@ class AdvancedSpreadsheetParser(CoreParser):
             "all_texts": all_texts,
             "has_bold": has_bold,
             "has_large_font": has_large_font,
+            "has_bg_color": has_bg_color,
+            "has_borders": has_borders,
         }
 
         # ── Classification logic ──
@@ -293,11 +294,12 @@ class AdvancedSpreadsheetParser(CoreParser):
             all_short = all(len(t) < MAX_HEADER_CELL_LEN for t in origin_texts)
             numeric_count = sum(1 for t in origin_texts if _is_numeric(t))
             numeric_ratio = numeric_count / origin_count if origin_count > 0 else 0
-
-            # Additional check: headers should have mostly unique values
             uniqueness_ratio = len(unique_values) / origin_count if origin_count > 0 else 0
 
-            if all_short and numeric_ratio < 0.4 and uniqueness_ratio > 0.5:
+            # Semantic boost if bold, colored, or has borders
+            semantic_header = (has_bold or has_bg_color or has_borders) and uniqueness_ratio > 0.5
+            
+            if (all_short and numeric_ratio < 0.4 and uniqueness_ratio > 0.5) or semantic_header:
                 info["type"] = ROW_CANDIDATE_HEADER
                 return info
 

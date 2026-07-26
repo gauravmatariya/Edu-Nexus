@@ -91,98 +91,76 @@ async def analyze_document(
     try:
         file_stream = io.BytesIO(file_bytes)
         from app.services.orchestrator.qa_engine import QAEngine
+        from app.services.module_detection.engine import ModuleDetectionEngine
+        from app.schemas.module_schemas import ModuleDetectRequest
+
         context = await QAEngine.process_with_healing(
             file_stream, file_name, mime_type, len(file_bytes)
         )
 
-        # 3. Map pipeline context to legacy frontend format
+        # 3. Use LLM for intelligent semantic extraction (Enterprise Intelligence Engine)
+        llm_request = ModuleDetectRequest(
+            document_text=context.root_node.text,
+            structured_nodes=context.root_node.to_dict(),
+            metadata={"source_file": file_name}
+        )
+        llm_response = await ModuleDetectionEngine.process(llm_request)
+
+        # 4. Map LLM's rich hierarchical response to frontend's legacy flat format
         modules_list = []
         
         def _sanitize_field_name(text: str) -> str:
-            """Convert a label into a safe field name key."""
             import re as _re
             cleaned = text.lower().strip()
             cleaned = _re.sub(r"[^a-z0-9]+", "_", cleaned)
             cleaned = cleaned.strip("_")[:40]
             return cleaned or "field"
 
-        def extract_fields(node):
-            """Extract FIELD nodes, deduplicating by normalized name."""
-            fields = []
-            seen_names: set = set()
+        for mod in llm_response.modules:
+            flat_fields = []
+            seen_names = set()
 
-            def _walk(n):
-                if n.node_type == "FIELD":
-                    raw_name = n.text.strip().rstrip(":")
-                    if not raw_name:
-                        return
-                    
-                    # Deduplicate: skip fields with the same normalized name
-                    norm_key = raw_name.lower().strip()
-                    if norm_key in seen_names:
-                        return
-                    seen_names.add(norm_key)
-                    
-                    field_name = _sanitize_field_name(raw_name)
-                    
-                    fields.append({
-                        "id": n.node_id,
-                        "name": field_name,
-                        "label": raw_name,
-                        "type": n.metadata.get("fieldType", "text"),
-                        "required": n.metadata.get("required", False),
-                        "confidence": n.metadata.get("confidence", 0),
-                        "originalText": n.text,
-                    })
-                for child in n.children:
-                    _walk(child)
+            for form in mod.forms:
+                for section in form.sections:
+                    for group in section.groups:
+                        for field in group.fields:
+                            norm_key = field.name.lower().strip()
+                            if norm_key in seen_names:
+                                continue
+                            seen_names.add(norm_key)
+
+                            flat_fields.append({
+                                "id": f"field_{len(flat_fields)}",
+                                "name": _sanitize_field_name(field.name),
+                                "label": field.label or field.name,
+                                "type": field.type or "text",
+                                "required": field.required,
+                                "confidence": field.confidence * 100,
+                                "originalText": field.label,
+                                "metadata": {
+                                    "form": form.name,
+                                    "section": section.name,
+                                    "group": group.name
+                                }
+                            })
             
-            _walk(node)
-            return fields
-
-        def find_modules(node):
-            if node.node_type == "MODULE":
-                mod_fields = extract_fields(node)
-                mod_name = node.text.strip()
-                
-                modules_list.append({
-                    "id": node.node_id,
-                    "name": mod_name,
-                    "fields": mod_fields,
-                    "icon": "📋",
-                    "metadata": {
-                        "sourceSheet": node.metadata.get("sourceSheet"),
-                        "sectionIndex": node.metadata.get("sectionIndex"),
-                        "originalTitle": node.metadata.get("originalTitle"),
-                    }
-                })
-                
-                if not mod_fields:
-                    logger.warning(
-                        f"Module '{mod_name}' has 0 fields after deduplication. "
-                        f"It may contain only decorative rows."
-                    )
-            else:
-                for child in node.children:
-                    find_modules(child)
-
-        if context.root_node:
-            find_modules(context.root_node)
-            if not modules_list:
-                modules_list.append({
-                    "id": context.root_node.node_id,
-                    "name": context.root_node.text.strip() or "Document Module",
-                    "fields": extract_fields(context.root_node),
-                    "icon": "📋",
-                })
+            modules_list.append({
+                "id": f"mod_{len(modules_list)}",
+                "name": mod.name,
+                "fields": flat_fields,
+                "icon": mod.icon or "📋",
+                "metadata": {
+                    "confidence": mod.confidence * 100
+                }
+            })
 
         modules_count = len(modules_list)
         total_fields = sum(len(m.get("fields", [])) for m in modules_list)
         
         if modules_count == 0:
             logger.error(
-                f"[Stage: Orchestration] '{file_name}': pipeline produced 0 modules. "
-                f"This should not happen — the pipeline has a fallback."
+                f"[Stage: Orchestration] '{file_name}': LLM produced 0 modules. "
+                f"Falling back to original document structure."
             )
 
         tier_used = "enterprise"

@@ -126,8 +126,6 @@ function formatTimeRemaining(seconds) {
 ═══════════════════════════════════════════════════════════════════════════ */
 export default function AIManager({
   onClose,
-  createBundle,
-  assignModuleToBundle,
   onModulesCreated,
   showToast,
 }) {
@@ -467,27 +465,13 @@ export default function AIManager({
         })),
       }));
 
-      // Generate modules transactionally
-      const result = await generateModulesBatch(analysisResult.documentId, moduleDefinitions);
+      // Generate modules transactionally (this also creates the Bundle)
+      const result = await generateModulesBatch(analysisResult.documentId, moduleDefinitions, bundleName || "AI Generated Bundle");
       const createdModuleIds = result.createdModuleIds || [];
       console.log(`[AI Manager] Batch generated ${createdModuleIds.length} modules for Document: ${analysisResult.documentId}`);
 
-      // Create the bundle
-      if (createdModuleIds.length > 0) {
-        const gradPick = BUNDLE_GRADIENTS[Math.floor(Math.random() * BUNDLE_GRADIENTS.length)];
-        const newBundle = createBundle({
-          name: bundleName || "AI Generated Bundle",
-          icon: "AI",
-          subtitle: `AI Generated - ${createdModuleIds.length} module${createdModuleIds.length !== 1 ? "s" : ""}`,
-          accentGrad: gradPick.grad,
-          accentColor: gradPick.color,
-        });
-        const newBundleId = newBundle?.id || newBundle;
-
-        for (const mId of createdModuleIds) {
-          assignModuleToBundle(mId, newBundleId);
-        }
-      }
+      // Global event triggers Bundle reload in ModuleManager
+      window.dispatchEvent(new Event("modules_created"));
 
       stopProcessingAnimation();
       setCompletedSteps(GENERATION_STEPS.map((_, i) => i));

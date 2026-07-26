@@ -23,6 +23,7 @@ const SourceDocument = require("../models/SourceDocument");
 const { authenticateToken, authenticateDownload } = require("../middleware/auth");
 const { cleanData, inferDataType } = require("../utils/dataCleaner");
 const axios = require("axios");
+const logger = require("../utils/logger");
 
 const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1";
 
@@ -228,14 +229,14 @@ router.post("/upload", authenticateToken, (req, res, next) => {
       });
     }
 
-    console.log(`[AI Import] Processing: ${fileName} (${(req.file.size / 1024).toFixed(1)} KB) by ${getUploadedBy(req)}`);
+    logger.info("AI Import", `Processing: ${fileName} (${(req.file.size / 1024).toFixed(1)} KB) by ${getUploadedBy(req)}`);
 
     // 1. Parse the file
     let parsed;
     try {
       parsed = parseFileBuffer(req.file.buffer, fileName);
     } catch (parseErr) {
-      console.error("[AI Import] Parse error:", parseErr.message);
+      logger.error("AI Import", "Parse error", { error: parseErr.message });
       return res.status(400).json({ error: `Failed to parse file: ${parseErr.message}` });
     }
 
@@ -246,7 +247,7 @@ router.post("/upload", authenticateToken, (req, res, next) => {
       cleanedHeaders = cleaned.headers;
       cleanedRows = cleaned.rows;
     } catch (cleanErr) {
-      console.error("[AI Import] Clean error:", cleanErr.message);
+      logger.error("AI Import", "Clean error", { error: cleanErr.message });
       return res.status(400).json({ error: `Failed to process file data: ${cleanErr.message}` });
     }
 
@@ -258,7 +259,7 @@ router.post("/upload", authenticateToken, (req, res, next) => {
       return res.status(400).json({ error: "No data rows found in file. Please ensure the file has at least one data row." });
     }
 
-    console.log(`[AI Import] Parsed ${cleanedRows.length} rows, ${cleanedHeaders.length} columns`);
+    logger.info("AI Import", `Parsed ${cleanedRows.length} rows, ${cleanedHeaders.length} columns`);
 
     // 3. AI module detection
     let modules, columnTypes;
@@ -319,13 +320,13 @@ router.post("/upload", authenticateToken, (req, res, next) => {
         columnTypes[cleanedHeaders[ci]] = inferDataType(cleanedHeaders[ci], colValues);
       }
     } catch (detectErr) {
-      console.error("[AI Import] Detection error:", detectErr.message);
+      logger.error("AI Import", "Detection error", { error: detectErr.message });
       // Non-fatal: fallback to raw module
       modules = [{ name: "Raw Data", icon: "📁", columns: cleanedHeaders, columnIndices: cleanedHeaders.map((_, i) => i), rowCount: cleanedRows.length }];
       columnTypes = {};
     }
 
-    console.log(`[AI Import] Detected ${modules.length} modules:`, modules.map(m => m.name));
+    logger.info("AI Import", `Detected ${modules.length} modules`, { modules: modules.map(m => m.name) });
 
     // 4. Build raw data as array of objects
     const rawData = cleanedRows.map(row => {
@@ -359,7 +360,7 @@ router.post("/upload", authenticateToken, (req, res, next) => {
     });
 
     await doc.save();
-    console.log(`[AI Import] Saved "${doc.fileName}" (ID: ${doc._id}) — ${rawData.length} records`);
+    logger.info("AI Import", `Saved "${doc.fileName}" (ID: ${doc._id}) — ${rawData.length} records`);
 
     // 6. Return response
     res.json({
@@ -381,7 +382,7 @@ router.post("/upload", authenticateToken, (req, res, next) => {
       },
     });
   } catch (err) {
-    console.error("[AI Import] Unexpected error:", err);
+    logger.error("AI Import", "Unexpected error", { error: err.message, stack: err.stack });
     res.status(500).json({ error: `File processing failed: ${err.message || "Unknown error"}` });
   }
 });
@@ -398,7 +399,7 @@ router.get("/", authenticateToken, async (req, res) => {
 
     const { role, userId, username, _id } = req.user;
     const currentUserId = (userId || _id || "").toString();
-    console.log(`[Data Isolation] GET /imported-files | user=${currentUserId} (${username || "unknown"}) role=${role}`);
+    logger.info("Data Isolation", `GET /imported-files | user=${currentUserId} (${username || "unknown"}) role=${role}`);
 
     // Scope queries by role:
     //   super_admin / admin         → all files
@@ -439,7 +440,7 @@ router.get("/", authenticateToken, async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("[AI Files] List error:", err);
+    logger.error("AI Files", "List error", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Failed to fetch files. Please try again." });
   }
 });
@@ -462,7 +463,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
     const { isOwner, isAdmin } = checkOwnership(metaDoc, req);
 
     if (!isOwner && !isAdmin) {
-      console.warn(`[Security] User ${req.user.userId} attempted to access file ${req.params.id}`);
+      logger.warn("Security", `User ${req.user.userId} attempted to access file ${req.params.id}`);
       return res.status(403).json({ error: "Access denied. You do not own this file." });
     }
 
@@ -485,7 +486,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("[AI Files] Get error:", err);
+    logger.error("AI Files", "Get error", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Failed to fetch file data. Please try again." });
   }
 });
@@ -519,7 +520,7 @@ router.put("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
 
     res.json({ message: "Record updated successfully.", rowIndex });
   } catch (err) {
-    console.error("[AI Files] Update row error:", err);
+    logger.error("AI Files", "Update row error", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Failed to update record. Please try again." });
   }
 });
@@ -561,7 +562,7 @@ router.post("/:id/row", authenticateToken, async (req, res) => {
       totalRecords: doc.totalRecords,
     });
   } catch (err) {
-    console.error("[AI Files] Add row error:", err);
+    logger.error("AI Files", "Add row error", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Failed to add record. Please try again." });
   }
 });
@@ -591,7 +592,7 @@ router.delete("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
 
     res.json({ message: "Record deleted successfully.", totalRecords: doc.totalRecords });
   } catch (err) {
-    console.error("[AI Files] Delete row error:", err);
+    logger.error("AI Files", "Delete row error", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Failed to delete record. Please try again." });
   }
 });
@@ -647,7 +648,7 @@ router.put("/:id/schema", authenticateToken, async (req, res) => {
 
     res.json({ message: "Schema updated successfully.", columnHeaders: headers });
   } catch (err) {
-    console.error("[AI Files] Schema update error:", err);
+    logger.error("AI Files", "Schema update error", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Failed to update schema. Please try again." });
   }
 });
@@ -662,15 +663,15 @@ router.delete("/:id", authenticateToken, async (req, res) => {
 
     const { isOwner, isAdmin } = checkOwnership(doc, req);
     if (!isOwner && !isAdmin) {
-      console.warn(`[Security] User ${req.user.userId} attempted to delete file ${req.params.id}`);
+      logger.warn("Security", `User ${req.user.userId} attempted to delete file ${req.params.id}`);
       return res.status(403).json({ error: "Access denied. You do not own this file." });
     }
 
     await doc.deleteOne();
-    console.log(`[AI Files] Deleted "${doc.fileName}" (ID: ${doc._id})`);
+    logger.info("AI Files", `Deleted "${doc.fileName}" (ID: ${doc._id})`);
     res.json({ message: `File "${doc.fileName}" deleted successfully.` });
   } catch (err) {
-    console.error("[AI Files] Delete error:", err);
+    logger.error("AI Files", "Delete error", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Failed to delete file. Please try again." });
   }
 });
@@ -700,7 +701,7 @@ router.get("/:id/export", exportAuthMiddleware, async (req, res) => {
 
     const { isOwner, isAdmin } = checkOwnership(doc, req);
     if (!isOwner && !isAdmin) {
-      console.warn(`[Security] User ${req.user.userId} attempted to export file ${req.params.id}`);
+      logger.warn("Security", `User ${req.user.userId} attempted to export file ${req.params.id}`);
       return res.status(403).json({ error: "Access denied. You do not own this file." });
     }
 
@@ -774,7 +775,7 @@ router.get("/:id/export", exportAuthMiddleware, async (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename="${safeName}.xlsx"`);
     res.send(Buffer.from(xlsxBuffer));
   } catch (err) {
-    console.error("[AI Files] Export error:", err);
+    logger.error("AI Files", "Export error", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Failed to export file. Please try again." });
   }
 });

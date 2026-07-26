@@ -16,6 +16,7 @@ const router = express.Router();
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 const SourceDocument = require("../models/SourceDocument");
 const { Module } = require("../models/Module");
+const logger = require("../utils/logger");
 
 const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1";
 
@@ -65,7 +66,7 @@ router.post("/upload", authenticateToken, upload.single("document"), async (req,
     });
 
     await doc.save();
-    console.log(`[Document Lifecycle] Uploaded new document: ${documentId}`);
+    logger.info("Document Lifecycle", `Uploaded new document: ${documentId}`, { documentId });
 
     // Do not return fileData buffer in JSON
     const docResponse = doc.toObject();
@@ -73,8 +74,15 @@ router.post("/upload", authenticateToken, upload.single("document"), async (req,
 
     res.status(201).json(docResponse);
   } catch (err) {
-    console.error("[Document Lifecycle] Upload failed:", err);
-    res.status(500).json({ error: "Failed to upload document." });
+    logger.error("Document Lifecycle", "Upload failed", { error: err.message, stack: err.stack });
+    res.status(500).json({ 
+      error: {
+        code: "UPLOAD_FAILED",
+        stage: "UPLOAD",
+        message: "Failed to upload document.",
+        details: err.message
+      }
+    });
   }
 });
 
@@ -88,7 +96,7 @@ router.post("/:documentId/analyze", authenticateToken, async (req, res) => {
     doc.status = "ANALYZING";
     await doc.save();
 
-    console.log(`[Document Lifecycle] Forwarding ${documentId} to AI Engine...`);
+    logger.info("Document Lifecycle", `Forwarding ${documentId} to AI Engine...`, { documentId });
 
     const form = new FormData();
     form.append("document", doc.fileData, {
@@ -111,7 +119,7 @@ router.post("/:documentId/analyze", authenticateToken, async (req, res) => {
       doc.status = "ANALYZED";
       await doc.save();
 
-      console.log(`[Document Lifecycle] Analysis complete for ${documentId}`);
+      logger.info("Document Lifecycle", `Analysis complete for ${documentId}`, { documentId });
       return res.json({ success: true, aiResult, documentId });
 
     } catch (aiErr) {
@@ -119,12 +127,30 @@ router.post("/:documentId/analyze", authenticateToken, async (req, res) => {
       doc.statusMessage = aiErr.message;
       await doc.save();
       
-      console.error("[Document Lifecycle] AI Engine error:", aiErr.message);
-      return res.status(502).json({ error: "AI analysis failed.", details: aiErr.message });
+      logger.error("Document Lifecycle", "AI Engine error", { 
+        documentId, 
+        error: aiErr.message,
+        stage: "AI_ANALYZE_EXTERNAL"
+      });
+      return res.status(502).json({ 
+        error: {
+          code: "AI_ENGINE_FAILED",
+          stage: "ANALYZE",
+          message: "AI analysis failed.",
+          details: aiErr.message
+        } 
+      });
     }
   } catch (err) {
-    console.error("[Document Lifecycle] Analyze route failed:", err);
-    res.status(500).json({ error: "Analysis request failed." });
+    logger.error("Document Lifecycle", "Analyze route failed", { error: err.message, stack: err.stack });
+    res.status(500).json({ 
+      error: {
+        code: "ANALYZE_ROUTE_ERROR",
+        stage: "ANALYZE",
+        message: "Analysis request failed.",
+        details: err.message
+      } 
+    });
   }
 });
 
@@ -149,6 +175,7 @@ router.post("/:documentId/generate-modules", authenticateToken, authorizeRoles("
 
     const createdIds = [];
     const createdModules = [];
+    const createdObjectIds = [];
 
     for (const modDef of modules) {
       const safeId = await generateUniqueModuleId(session, modDef.name || "module");
@@ -167,8 +194,38 @@ router.post("/:documentId/generate-modules", authenticateToken, authorizeRoles("
       }], { session });
 
       createdIds.push(newMod[0].moduleId);
+      createdObjectIds.push(newMod[0]._id);
       createdModules.push(newMod[0]);
     }
+
+    // Create Bundle
+    const Bundle = require("../models/Bundle");
+    const BUNDLE_GRADIENTS = [
+      { grad: "linear-gradient(135deg,#f59e0b,#ef4444)", color: "#f59e0b" },
+      { grad: "linear-gradient(135deg,#10b981,#06b6d4)", color: "#10b981" },
+      { grad: "linear-gradient(135deg,#8b5cf6,#ec4899)", color: "#8b5cf6" },
+      { grad: "linear-gradient(135deg,#3b82f6,#6366f1)", color: "#3b82f6" },
+      { grad: "linear-gradient(135deg,#14b8a6,#22d3ee)", color: "#14b8a6" },
+    ];
+    const gradPick = BUNDLE_GRADIENTS[Math.floor(Math.random() * BUNDLE_GRADIENTS.length)];
+
+    const bundleName = req.body.bundleName || (doc.originalName ? doc.originalName.replace(/\.[^/.]+$/, "") : "AI Generated Bundle");
+    const newBundle = await Bundle.create([{
+      name: bundleName,
+      icon: "AI",
+      subtitle: `AI Generated - ${createdIds.length} module${createdIds.length !== 1 ? "s" : ""}`,
+      accentGrad: gradPick.grad,
+      accentColor: gradPick.color,
+      createdByUserId: (req.user._id || req.user.userId || "").toString(),
+      instituteName: req.user.instituteName || "",
+    }], { session });
+
+    // Link modules to Bundle
+    await Module.updateMany(
+      { _id: { $in: createdObjectIds } },
+      { $set: { bundleId: newBundle[0]._id.toString() } },
+      { session }
+    );
 
     // Link modules to document
     doc.linkedModules = [...new Set([...(doc.linkedModules || []), ...createdIds])];
@@ -176,7 +233,10 @@ router.post("/:documentId/generate-modules", authenticateToken, authorizeRoles("
     await doc.save({ session });
 
     await session.commitTransaction();
-    console.log(`[Document Lifecycle] Successfully generated ${createdIds.length} modules for ${documentId}`);
+    logger.info("Document Lifecycle", `Successfully generated ${createdIds.length} modules and Bundle ${newBundle[0]._id} for ${documentId}`, {
+      documentId,
+      createdModules: createdIds.length
+    });
     
     // Invalidate caches if needed (mocked here)
     const cache = require("../config/cache");
@@ -188,8 +248,20 @@ router.post("/:documentId/generate-modules", authenticateToken, authorizeRoles("
 
   } catch (err) {
     await session.abortTransaction();
-    console.error("[Document Lifecycle] Module generation failed:", err);
-    res.status(500).json({ error: "Module generation failed. Transaction aborted.", details: err.message });
+    logger.error("Document Lifecycle", "Module generation failed", {
+      documentId,
+      error: err.message,
+      stack: err.stack,
+      stage: "GENERATE_MODULES"
+    });
+    res.status(500).json({ 
+      error: {
+        code: "GENERATE_FAILED",
+        stage: "GENERATE_MODULES",
+        message: "Module generation failed. Transaction aborted.", 
+        details: err.message
+      }
+    });
   } finally {
     session.endSession();
   }

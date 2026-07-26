@@ -45,6 +45,7 @@ class ModuleSchema(BaseModel):
 
 class ModuleDetectRequest(BaseModel):
     document_text: Optional[str] = ""
+    structured_nodes: Optional[Dict[str, Any]] = None
     headers: Optional[List[str]] = []
     rows: Optional[List[List[Any]]] = []
     metadata: Optional[Dict[str, Any]] = {}

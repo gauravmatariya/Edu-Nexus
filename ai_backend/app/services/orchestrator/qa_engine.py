@@ -105,7 +105,8 @@ class QAEngine:
 
         if confidences:
             avg_conf = sum(confidences) / len(confidences)
-            if avg_conf < 70.0:
+            if avg_conf < 75.0:
+                context.global_metadata["qa_failure_reason"] = f"Average confidence too low ({avg_conf:.1f}% < 75.0%)"
                 return True
 
         return False

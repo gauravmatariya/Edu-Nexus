@@ -18,7 +18,7 @@ class ModuleDetectionEngine:
     """
 
     SYSTEM_PROMPT = """
-You are an advanced AI Module Detection Engine. Your task is to intelligently analyze document contents (text, headers, rows) and automatically identify logical structures.
+You are an advanced Enterprise Document Intelligence Engine. Your task is to semantically analyze document structures (provided as hierarchical nodes, text, and metadata) and automatically reconstruct the logical structure representing the original author's intent.
 
 You must output a strict JSON object that matches the requested schema exactly.
 
@@ -27,17 +27,13 @@ The hierarchical schema is:
 
 Identify standard modules like: Faculty, Student, Research, Publication, Patent, Project, Department, Course, Laboratory, Infrastructure, Placement, Finance, Library, Accreditation, Examination, Attendance, Hostel, Scholarship, Alumni, Event, etc., or create custom modules if needed.
 
-FIELD GROUPING:
-Automatically group related fields. Example: Name, DOB, Gender -> 'Personal Information'
-
-MODULE MERGING:
-If multiple pieces of data describe the same logical module, merge them intelligently to avoid duplicates while maintaining hierarchy.
-
-NORMALIZATION:
-Normalize names for Modules, Sections, and Fields.
-
-CONFIDENCE:
-Include a confidence score (0.0 to 1.0) for every level (Module, Form, Section, Group, Field).
+INSTRUCTIONS:
+1. SEMANTIC SECTIONING: Reconstruct the document hierarchically. Use titles, merged headers, and structured_nodes to define independent sections and modules. Do not treat spreadsheets as flat tables.
+2. INDEPENDENT TABLES = INDEPENDENT MODULES: If multiple unrelated tables exist in the data, separate them into distinct modules, even if they share a sheet.
+3. FIELD GROUPING: Automatically group related fields. Example: Name, DOB, Gender -> 'Personal Information'
+4. INTELLIGENT DEDUPLICATION: If multiple sections contain identical field names (e.g. "Department"), keep them independent if they belong to different logical modules. Eliminate true duplicate fields caused by parser artifacts.
+5. TRACEABILITY: Every generated Field MUST map back to the original document. If a field comes from a Node, include its `node_id` or `id` in the field metadata if possible.
+6. CONFIDENCE: Include a confidence score (0.0 to 1.0) for every level (Module, Form, Section, Group, Field). If you are uncertain about a section, assign a low confidence score (< 0.70).
 
 Your response MUST be a JSON object with a single root key 'modules', containing a list of Module objects.
 Example format:
@@ -94,13 +90,13 @@ Example format:
             # Build the user prompt with the available data
             input_data = {}
             if request.document_text:
-                input_data["document_text"] = request.document_text[
-                    :10000
-                ]  # Limit text to avoid token limits
+                input_data["document_text"] = request.document_text[:10000]
+            if request.structured_nodes:
+                input_data["structured_nodes"] = request.structured_nodes
             if request.headers:
                 input_data["headers"] = request.headers
             if request.rows:
-                input_data["sample_rows"] = request.rows[:5]  # Send a few sample rows
+                input_data["sample_rows"] = request.rows[:5]
             if request.metadata:
                 input_data["metadata"] = request.metadata
 

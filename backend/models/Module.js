@@ -32,6 +32,7 @@ const moduleSchema = new mongoose.Schema({
   theme:        { type: String, default: "default" },
   hasTemplate:  { type: Boolean, default: false },
   templateVersion: { type: Number, default: 0 },
+  bundleId:     { type: String, default: "", index: true },
 }, { timestamps: true });
 
 const Module = mongoose.model("Module", moduleSchema);

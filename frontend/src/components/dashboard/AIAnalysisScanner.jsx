@@ -498,7 +498,7 @@ export default function AIAnalysisScanner({ isComplete = false, fileName = "" })
         {fileName && (
           <div
             style={{
-              color: "var(--text-muted, rgba(255,255,255,0.30))",
+              color: "var(--text-muted, rgba(152, 133, 133, 0.3))",
               fontSize: "10.5px",
               marginTop: "2px",
               maxWidth: "280px",

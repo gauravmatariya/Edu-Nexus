@@ -215,9 +215,9 @@ export const analyzeDocumentById = (documentId) => {
     .then((r) => r.data);
 };
 
-export const generateModulesBatch = (documentId, modules) => {
+export const generateModulesBatch = (documentId, modules, bundleName) => {
   return backendApi
-    .post(`/api/documents/${documentId}/generate-modules`, { modules })
+    .post(`/api/documents/${documentId}/generate-modules`, { modules, bundleName })
     .then((r) => r.data);
 };
 
@@ -225,6 +225,20 @@ export const generateModulesBatch = (documentId, modules) => {
 export const analyzeDocumentAI = (file) => {
   return uploadDocument(file).then(doc => analyzeDocumentById(doc.documentId));
 };
+
+// ── Bundles API ─────────────────────────────────────────────────────────────
+
+export const fetchBundles = () =>
+  backendApi.get("/api/bundles").then((r) => r.data);
+
+export const createBundle = (bundleData) =>
+  backendApi.post("/api/bundles", bundleData).then((r) => r.data);
+
+export const updateBundle = (bundleId, bundleData) =>
+  backendApi.put(`/api/bundles/${bundleId}`, bundleData).then((r) => r.data);
+
+export const deleteBundle = (bundleId) =>
+  backendApi.delete(`/api/bundles/${bundleId}`).then((r) => r.data);
 
 export const checkAIStatus = () =>
   backendApi.get("/api/ai/status").then((r) => r.data);

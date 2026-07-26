@@ -854,7 +854,7 @@ router.put("/:id", authenticateToken, authorizeRoles("super_admin", "institute_a
     }
 
     const previousModule = mod.toObject();
-    const { name, icon, fields, role_access, description, moduleColor, coverImage, theme } = req.body;
+    const { name, icon, fields, role_access, description, moduleColor, coverImage, theme, bundleId } = req.body;
     if (name) {
       mod.name = String(name).trim();
       mod.sheetSection = mod.name;
@@ -878,6 +878,7 @@ router.put("/:id", authenticateToken, authorizeRoles("super_admin", "institute_a
     if (Object.prototype.hasOwnProperty.call(req.body, "moduleColor")) mod.moduleColor = moduleColor || "";
     if (Object.prototype.hasOwnProperty.call(req.body, "coverImage")) mod.coverImage = coverImage || "";
     if (Object.prototype.hasOwnProperty.call(req.body, "theme")) mod.theme = theme || "default";
+    if (Object.prototype.hasOwnProperty.call(req.body, "bundleId")) mod.bundleId = bundleId || "";
     await mod.save();
     await synchronizeModuleDependents(previousModule, mod.toObject());
 

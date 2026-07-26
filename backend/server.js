@@ -41,6 +41,7 @@ const importedFilesRoutes  = require("./routes/importedFiles");
 const recordsRoutes        = require("./routes/records");        // { router, cache }
 const exportReportRoutes   = require("./routes/exportReport");
 const googleDriveRoutes    = require("./routes/googleDrive");
+const bundlesRoutes        = require("./routes/bundles");
 
 // ──────────────────────────────────────────────────────────────────────────
 // Express app setup
@@ -182,6 +183,10 @@ app.use("/api/ai", aiManagerRoutes);
 // Document Lifecycle (Replaces disconnected uploads)
 const documentsRoutes = require("./routes/documents");
 app.use("/api/documents", documentsRoutes);
+
+// Bundles API (Phase 5)
+const bundlesRoutes = require("./routes/bundles");
+app.use("/api/bundles", bundlesRoutes);
 
 // Template Export (export filled data in original document format)
 const templateExportRoutes = require("./routes/templateExport");

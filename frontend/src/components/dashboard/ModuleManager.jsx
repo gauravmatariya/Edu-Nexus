@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line
 // eslint-disable-next-line
-import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment, changeModuleTemplate, duplicateModule } from "../../services/api";
+import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment, changeModuleTemplate, duplicateModule, fetchBundles, createBundle as apiCreateBundle, updateBundle as apiUpdateBundle, deleteBundle as apiDeleteBundle } from "../../services/api";
 import { autoSelectIcon } from "../../utils/iconService";
 import AIManager from "./AIManager";
 import AutoFillDialog    from "./AutoFillDialog";
@@ -29,139 +29,103 @@ function PaperSendIcon(){ return <svg width="13" height="13" viewBox="0 0 24 24"
 const ROLE_LABELS = { faculty: "Faculty", student: "Student" };
 const ROLE_COLORS = { faculty: "#6366f1", student: "#10b981" };
 
-// ── Bundle Registry (Frontend-Only localStorage) ──
+// ── Bundle Registry ──
 function useBundleRegistry(modules) {
   const [bundles, setBundles] = useState([]);
   const [moduleBundleMap, setModuleBundleMap] = useState({});
 
+  const loadBundles = useCallback(async () => {
+    try {
+      const data = await fetchBundles();
+      setBundles(data);
+    } catch (err) {
+      console.error("Failed to fetch bundles:", err);
+    }
+  }, []);
+
   useEffect(() => {
-    // 1. Load bundles from localStorage
-    let savedBundles = [];
-    try {
-      savedBundles = JSON.parse(localStorage.getItem("edunexus_bundles") || "[]");
-      if (!Array.isArray(savedBundles)) savedBundles = [];
-    } catch(e) { savedBundles = []; }
+    loadBundles();
+  }, [loadBundles]);
 
-    // Filter invalid, corrupted, or unnamed bundles
-    let currentBundles = savedBundles.filter(b => 
-      b && typeof b === "object" && 
-      typeof b.id === "string" && b.id.trim() !== "" &&
-      typeof b.name === "string" && b.name.trim() !== ""
-    );
+  // When global event fires, reload bundles
+  useEffect(() => {
+    const handleRefresh = () => loadBundles();
+    window.addEventListener("records_changed", handleRefresh);
+    window.addEventListener("modules_created", handleRefresh);
+    return () => {
+      window.removeEventListener("records_changed", handleRefresh);
+      window.removeEventListener("modules_created", handleRefresh);
+    };
+  }, [loadBundles]);
 
-    // Remove duplicates by ID (keep first occurrence)
-    const seenIds = new Set();
-    currentBundles = currentBundles.filter(b => {
-      if (seenIds.has(b.id)) return false;
-      seenIds.add(b.id);
-      return true;
-    });
-
-    // 2. Ensure "2026 Data" default bundle exists
-    if (!currentBundles.find(b => b.id === "bundle_2026_data")) {
-      const defaultBundle = {
-        id: "bundle_2026_data",
-        name: "2026 Data",
-        icon: "🗂️",
-        subtitle: "Default Modules",
-        accentGrad: "linear-gradient(135deg, #6366f1, #8b5cf6)",
-        accentColor: "#6366f1",
-        isDefault: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-      currentBundles = [defaultBundle, ...currentBundles];
-    }
-    
-    // Always sync back the cleaned up bundles to prevent future corruptions
-    localStorage.setItem("edunexus_bundles", JSON.stringify(currentBundles));
-    setBundles(currentBundles);
-
-    // 3. Load module->bundle mapping
-    let savedMap = {};
-    try {
-      savedMap = JSON.parse(localStorage.getItem("edunexus_module_bundle_map") || "{}");
-      if (typeof savedMap !== "object") savedMap = {};
-    } catch(e) { savedMap = {}; }
-    
-    const currentMap = { ...savedMap };
-    let mapUpdated = false;
-    const validModuleIds = new Set(modules.map(m => m.moduleId));
-
-    // 4. Auto-map all backend 'isDefault' modules to the "2026 Data" bundle if not mapped
-    modules.forEach(m => {
-      if (m.isDefault && currentMap[m.moduleId] !== "bundle_2026_data") {
-        currentMap[m.moduleId] = "bundle_2026_data";
-        mapUpdated = true;
+  useEffect(() => {
+    // Reconstruct mapping based on the module's bundleId field
+    const map = {};
+    modules.forEach((m) => {
+      if (m.bundleId) {
+        map[m.moduleId] = m.bundleId;
       }
     });
-    
-    // Clean up mapping for modules that no longer exist in the backend
-    Object.keys(currentMap).forEach(mId => {
-      if (!validModuleIds.has(mId)) {
-        delete currentMap[mId];
-        mapUpdated = true;
-      }
-    });
-
-    if (mapUpdated) {
-      localStorage.setItem("edunexus_module_bundle_map", JSON.stringify(currentMap));
-    }
-    setModuleBundleMap(currentMap);
-
+    setModuleBundleMap(map);
   }, [modules]);
 
-  const createBundle = (bundleDef) => {
-    const newBundle = {
-      id: "bundle_" + Date.now(),
-      ...bundleDef,
-      isDefault: false,
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    };
-    const newBundles = [...bundles, newBundle];
-    setBundles(newBundles);
-    localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
-    return newBundle;
+  const createBundle = async (bundleDef) => {
+    try {
+      const newBundle = await apiCreateBundle(bundleDef);
+      setBundles(prev => [newBundle, ...prev]);
+      return newBundle;
+    } catch (err) {
+      console.error("Create bundle error:", err);
+      return null;
+    }
   };
 
-  const deleteBundle = (bundleId) => {
-    const newBundles = bundles.filter(b => b.id !== bundleId);
-    setBundles(newBundles);
-    localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
-    
-    const newMap = { ...moduleBundleMap };
-    Object.keys(newMap).forEach(mId => {
-      if (newMap[mId] === bundleId) delete newMap[mId];
-    });
-    setModuleBundleMap(newMap);
-    localStorage.setItem("edunexus_module_bundle_map", JSON.stringify(newMap));
+  const deleteBundle = async (bundleId) => {
+    try {
+      await apiDeleteBundle(bundleId);
+      setBundles(prev => prev.filter(b => b.id !== bundleId));
+      
+      const newMap = { ...moduleBundleMap };
+      Object.keys(newMap).forEach(mId => {
+        if (newMap[mId] === bundleId) delete newMap[mId];
+      });
+      setModuleBundleMap(newMap);
+    } catch (err) {
+      console.error("Delete bundle error:", err);
+    }
   };
 
+  // Assigning a module to a bundle uses the update module API.
+  // Note: We expect the caller to make the API call to update the module.
+  // But for fast UI response, we update state optimistically.
   const assignModuleToBundle = (moduleId, bundleId) => {
-    const newMap = { ...moduleBundleMap, [moduleId]: bundleId };
-    setModuleBundleMap(newMap);
-    localStorage.setItem("edunexus_module_bundle_map", JSON.stringify(newMap));
+    setModuleBundleMap(prev => ({ ...prev, [moduleId]: bundleId }));
   };
 
   const getModulesForBundle = (bundleId, allModules) => {
     return allModules.filter(m => moduleBundleMap[m.moduleId] === bundleId);
   };
 
-  const updateBundle = (bundleId, newName) => {
-    const newBundles = bundles.map(b => b.id === bundleId ? { ...b, name: newName, updatedAt: Date.now() } : b);
-    setBundles(newBundles);
-    localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
+  const updateBundle = async (bundleId, newName) => {
+    try {
+      const updated = await apiUpdateBundle(bundleId, { name: newName });
+      setBundles(prev => prev.map(b => b.id === bundleId ? updated : b));
+    } catch (err) {
+      console.error("Update bundle error:", err);
+    }
   };
 
-  const setDefaultBundle = (bundleId) => {
-    const newBundles = bundles.map(b => ({
-      ...b,
-      isDefault: b.id === bundleId,
-      updatedAt: Date.now()
-    }));
-    setBundles(newBundles);
-    localStorage.setItem("edunexus_bundles", JSON.stringify(newBundles));
+  const setDefaultBundle = async (bundleId) => {
+    try {
+      const updated = await apiUpdateBundle(bundleId, { isDefault: true });
+      setBundles(prev => prev.map(b => ({
+        ...b,
+        isDefault: b.id === bundleId,
+        updatedAt: b.id === bundleId ? updated.updatedAt : b.updatedAt
+      })));
+    } catch (err) {
+      console.error("Set default bundle error:", err);
+    }
   };
 
   return { bundles, moduleBundleMap, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle, setDefaultBundle };
@@ -810,8 +774,6 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
         <Portal>
           <AIManager
             onClose={() => setShowAIManager(false)}
-            createBundle={createBundle}
-            assignModuleToBundle={assignModuleToBundle}
             onModulesCreated={loadModules}
             showToast={showToast}
           />
