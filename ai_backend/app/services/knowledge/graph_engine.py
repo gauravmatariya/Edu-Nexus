@@ -25,17 +25,19 @@ class InstitutionalGraphEngine:
     """
 
     def __init__(self):
-        # adjacency list: node_id → list of child node_ids
+        # adjacency list: node_id → list of child node_ids (for legacy hierarchy)
         self._children: Dict[str, List[str]] = defaultdict(list)
         # parent map: node_id → parent node_id
         self._parents: Dict[str, str] = {}
+        # semantic edges: node_id -> list of dict {target_id, relationship_type, weight}
+        self._semantic_edges: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
         # node data: node_id → record metadata
         self._nodes: Dict[str, Dict[str, Any]] = {}
 
     def build_from_records(self, records: List[Dict[str, Any]]):
         """
         Populates the graph from a list of knowledge records.
-        Each record that contains `relationships.parent_id` is wired in.
+        Records can contain `relationships.parent_id` (legacy) or `edges` array (semantic graph).
         """
         for rec in records:
             node_id = str(rec.get("_id", rec.get("id", "")))
@@ -43,12 +45,40 @@ class InstitutionalGraphEngine:
                 continue
             self._nodes[node_id] = rec
 
+            # Legacy hierarchical relationships
             parent_id = rec.get("relationships", {}).get("parent_id")
             if parent_id:
                 self._children[parent_id].append(node_id)
                 self._parents[node_id] = parent_id
+            
+            # Phase 5: Rich Semantic Edges
+            edges = rec.get("edges", [])
+            for edge in edges:
+                target_id = edge.get("targetId")
+                if target_id:
+                    self._semantic_edges[node_id].append({
+                        "target_id": target_id,
+                        "type": edge.get("relationshipType", "related_to"),
+                        "weight": float(edge.get("weight", 1.0))
+                    })
 
-        logger.info(f"InstitutionalGraph: built with {len(self._nodes)} nodes.")
+        logger.info(f"InstitutionalGraph: built with {len(self._nodes)} nodes and {sum(len(e) for e in self._semantic_edges.values())} semantic edges.")
+
+    def get_semantic_neighbors(self, node_id: str, rel_type: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Returns neighboring nodes connected via semantic edges, optionally filtered by relationship type."""
+        neighbors = []
+        edges = self._semantic_edges.get(node_id, [])
+        for edge in edges:
+            if rel_type and edge["type"] != rel_type:
+                continue
+            target_id = edge["target_id"]
+            if target_id in self._nodes:
+                neighbors.append({
+                    "node": self._nodes[target_id],
+                    "relationship_type": edge["type"],
+                    "weight": edge["weight"]
+                })
+        return neighbors
 
     def get_children(self, node_id: str) -> List[Dict[str, Any]]:
         """Returns direct children of a given node."""
@@ -93,6 +123,7 @@ class InstitutionalGraphEngine:
             "id": root_id,
             "data": node,
             "children": [self.to_dict(cid) for cid in self._children.get(root_id, [])],
+            "semantic_edges": self._semantic_edges.get(root_id, [])
         }
 
     def find_roots(self) -> List[str]:

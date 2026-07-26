@@ -4,6 +4,7 @@ const mongoose       = require("mongoose");
 const { User }       = require("../models/User");
 const ActivityRecord = require("../models/ActivityRecord");
 const { Module }     = require("../models/Module");
+const AuditLog       = require("../models/AuditLog");
 const { authenticateToken, isInstituteAllowed } = require("../middleware/auth");
 const cache = require("../config/cache");
 const knowledge = require("../services/knowledge");
@@ -104,21 +105,36 @@ router.post("/save-data", authenticateToken, async (req, res) => {
       console.log(`Persisted missing userId for '${user.username}': ${userId}`);
     }
 
-    const record = await ActivityRecord.findOneAndUpdate(
-      { userUUID: user.userId, moduleName: moduleId },
-      {
-        $set: {
-          userUUID:     user.userId,
-          moduleName:   moduleId,
-          sheetSection: moduleId,
-          formFields:   data,
-          owner:        user.username || "Default",
-          instituteId:  user.instituteName || "",
-        },
-        $setOnInsert: { createdAt: new Date() },
-      },
-      { upsert: true, new: true }
-    );
+    const { recordId } = req.body;
+    let record;
+
+    if (recordId) {
+      // Autosave / Update existing record
+      record = await ActivityRecord.findById(recordId);
+      if (!record) return res.status(404).json({ success: false, message: "Record not found." });
+      if (record.userUUID !== user.userId) return res.status(403).json({ success: false, message: "Unauthorized record access." });
+      
+      record.formFields = data;
+      // Do not change status, just update the data (autosave)
+      await record.save();
+    } else {
+      // Create new Draft record
+      record = await ActivityRecord.create({
+        userUUID:     user.userId,
+        moduleName:   moduleId,
+        sheetSection: moduleId,
+        formFields:   data,
+        owner:        user.username || "Default",
+        instituteId:  user.instituteName || "",
+        status:       "Draft",
+        workflowHistory: [{
+          status: "Draft",
+          timestamp: new Date(),
+          userId: user._id,
+          comments: "Initial creation"
+        }]
+      });
+    }
 
     // Invalidate records & dashboard caches for this user
     cache.invalidatePrefix(`records_${userId}`);
@@ -152,6 +168,212 @@ router.post("/save-data", authenticateToken, async (req, res) => {
     });
   } catch (err) {
     console.error("POST /save-data error:", err.message);
+    return res.status(500).json({ success: false, message: "Server error." });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /submit
+// Transitions a record from Draft to Under Review with validation
+// ─────────────────────────────────────────────────────────────────────────────
+router.post("/submit", authenticateToken, async (req, res) => {
+  try {
+    const { recordId } = req.body;
+    if (!recordId) return res.status(400).json({ success: false, message: "Record ID required." });
+
+    const record = await ActivityRecord.findById(recordId);
+    if (!record) return res.status(404).json({ success: false, message: "Record not found." });
+    
+    // Security check
+    if (record.userUUID !== req.user.userId && req.user.role !== "institute_admin") {
+      return res.status(403).json({ success: false, message: "Unauthorized." });
+    }
+
+    // Phase 4 Part 2: Comprehensive Backend Validation
+    const moduleDef = await Module.findOne({ moduleId: record.moduleName }, { fields: 1 }).lean();
+    let validationErrors = [];
+    if (moduleDef && moduleDef.fields) {
+      for (const field of moduleDef.fields) {
+        const val = record.formFields[field.name];
+        const isEmpty = val === undefined || val === null || val === "";
+
+        if (field.required && isEmpty) {
+          validationErrors.push(`${field.label} is required.`);
+          continue;
+        }
+
+        if (!isEmpty) {
+          if (field.type === "email") {
+            const emailRegex = /^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$/;
+            if (!emailRegex.test(val)) validationErrors.push(`Invalid email format for ${field.label}.`);
+          } else if (field.type === "number") {
+            if (isNaN(Number(val))) validationErrors.push(`${field.label} must be a number.`);
+          } else if (field.type === "date") {
+            if (isNaN(Date.parse(val))) validationErrors.push(`Invalid date format for ${field.label}.`);
+          } else if (field.type === "phone") {
+            const phoneRegex = /^\+?[\d\s-]{10,15}$/;
+            if (!phoneRegex.test(val)) validationErrors.push(`Invalid phone number format for ${field.label}.`);
+          } else if (field.type === "select" || field.type === "dropdown") {
+            if (field.options && field.options.length > 0 && !field.options.includes(val)) {
+              validationErrors.push(`${val} is not a valid option for ${field.label}.`);
+            }
+          }
+        }
+      }
+    }
+
+    if (validationErrors.length > 0) {
+      record.validationState = { isValid: false, errors: validationErrors };
+      await record.save();
+      return res.status(400).json({ success: false, message: "Validation failed", errors: validationErrors });
+    }
+
+    // Transition state
+    record.status = "Under Review";
+    record.validationState = { isValid: true, errors: [] };
+    record.workflowHistory.push({
+      status: "Under Review",
+      timestamp: new Date(),
+      userId: req.user._id,
+      comments: "Submitted for review"
+    });
+    
+    await record.save();
+    
+    await AuditLog.create({
+      userId: req.user.userId,
+      instituteId: req.user.instituteName || "",
+      username: req.user.username,
+      role: req.user.role,
+      action: "record_submitted",
+      description: `Record submitted for review: ${record.moduleName}`,
+      metadata: { recordId: record._id, moduleId: record.moduleName }
+    });
+
+    return res.json({ success: true, message: "Record submitted successfully.", recordId: record._id });
+  } catch (err) {
+    console.error("POST /submit error:", err.message);
+    return res.status(500).json({ success: false, message: "Server error." });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /approve
+// Transitions a record from Under Review to Approved (Admin only)
+// ─────────────────────────────────────────────────────────────────────────────
+router.post("/approve", authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role !== "institute_admin" && req.user.role !== "super_admin") {
+      return res.status(403).json({ success: false, message: "Unauthorized. Admin only." });
+    }
+
+    const { recordId } = req.body;
+    if (!recordId) return res.status(400).json({ success: false, message: "Record ID required." });
+
+    const record = await ActivityRecord.findById(recordId);
+    if (!record) return res.status(404).json({ success: false, message: "Record not found." });
+    
+    if (record.status !== "Under Review") {
+      return res.status(400).json({ success: false, message: "Record is not Under Review." });
+    }
+
+    record.status = "Approved";
+    record.workflowHistory.push({
+      status: "Approved",
+      timestamp: new Date(),
+      userId: req.user._id,
+      comments: "Approved by admin"
+    });
+    
+    await record.save();
+
+    await AuditLog.create({
+      userId: req.user.userId,
+      instituteId: req.user.instituteName || "",
+      username: req.user.username,
+      role: req.user.role,
+      action: "record_approved",
+      description: `Record approved for module ${record.moduleName}`,
+      metadata: { recordId: record._id, moduleId: record.moduleName }
+    });
+
+    return res.json({ success: true, message: "Record approved successfully.", recordId: record._id });
+  } catch (err) {
+    console.error("POST /approve error:", err.message);
+    return res.status(500).json({ success: false, message: "Server error." });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /reject
+// Transitions a record from Under Review to Rejected with comments (Admin only)
+// ─────────────────────────────────────────────────────────────────────────────
+router.post("/reject", authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role !== "institute_admin" && req.user.role !== "super_admin") {
+      return res.status(403).json({ success: false, message: "Unauthorized. Admin only." });
+    }
+
+    const { recordId, comments } = req.body;
+    if (!recordId) return res.status(400).json({ success: false, message: "Record ID required." });
+    if (!comments || comments.trim() === "") return res.status(400).json({ success: false, message: "Rejection comments required." });
+
+    const record = await ActivityRecord.findById(recordId);
+    if (!record) return res.status(404).json({ success: false, message: "Record not found." });
+    
+    if (record.status !== "Under Review") {
+      return res.status(400).json({ success: false, message: "Record is not Under Review." });
+    }
+
+    record.status = "Rejected";
+    record.workflowHistory.push({
+      status: "Rejected",
+      timestamp: new Date(),
+      userId: req.user._id,
+      comments: comments
+    });
+    
+    await record.save();
+
+    await AuditLog.create({
+      userId: req.user.userId,
+      instituteId: req.user.instituteName || "",
+      username: req.user.username,
+      role: req.user.role,
+      action: "record_rejected",
+      description: `Record rejected for module ${record.moduleName}`,
+      metadata: { recordId: record._id, moduleId: record.moduleName, comments }
+    });
+
+    return res.json({ success: true, message: "Record rejected successfully.", recordId: record._id });
+  } catch (err) {
+    console.error("POST /reject error:", err.message);
+    return res.status(500).json({ success: false, message: "Server error." });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /audit/:recordId
+// Fetches the complete audit trail for a specific record
+// ─────────────────────────────────────────────────────────────────────────────
+router.get("/audit/:recordId", authenticateToken, async (req, res) => {
+  try {
+    const { recordId } = req.params;
+    let logs = [];
+    if (mongoose.Types.ObjectId.isValid(recordId)) {
+      logs = await AuditLog.find({ "metadata.recordId": mongoose.Types.ObjectId(recordId) }).sort({ createdAt: -1 }).lean();
+    }
+    
+    const record = await ActivityRecord.findById(recordId).lean();
+    if (!record) return res.status(404).json({ success: false, message: "Record not found." });
+
+    return res.json({ 
+      success: true, 
+      logs: logs,
+      workflowHistory: record.workflowHistory || []
+    });
+  } catch (err) {
+    console.error("GET /audit error:", err.message);
     return res.status(500).json({ success: false, message: "Server error." });
   }
 });

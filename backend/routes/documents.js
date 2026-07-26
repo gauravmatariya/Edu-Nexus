@@ -178,26 +178,60 @@ router.post("/:documentId/generate-modules", authenticateToken, authorizeRoles("
     const createdObjectIds = [];
 
     for (const modDef of modules) {
-      const safeId = await generateUniqueModuleId(session, modDef.name || "module");
-      
-      const newMod = await Module.create([{
-        moduleId: safeId,
-        name: modDef.name,
-        icon: modDef.icon || "📋",
-        sheetSection: modDef.name,
-        fields: modDef.fields,
-        isDefault: false,
-        createdBy: req.user._id || null,
-        instituteName: req.user.instituteName || "",
-        role_access: ["faculty", "student"],
-        hasTemplate: true,
-      }], { session });
+      // Intelligent Deduplication & Knowledge Base Integration
+      let existingMod = await Module.findOne({ 
+        name: modDef.name, 
+        instituteName: req.user.instituteName 
+      }).session(session);
 
-      createdIds.push(newMod[0].moduleId);
-      createdObjectIds.push(newMod[0]._id);
-      createdModules.push(newMod[0]);
+      let finalMod;
+      if (existingMod) {
+        // Version bump
+        const currentVersion = existingMod.version || 1;
+        existingMod.versionHistory.push({
+           version: currentVersion,
+           editedAt: new Date(),
+           editedBy: req.user._id,
+           changes: "AI re-analysis & knowledge base merge"
+        });
+        existingMod.version = currentVersion + 1;
+        
+        // Semantic merge: retain existing fields, add new ones
+        const existingFieldNames = existingMod.fields.map(f => f.name);
+        for (const newField of modDef.fields) {
+            if (!existingFieldNames.includes(newField.name)) {
+                existingMod.fields.push(newField);
+            }
+        }
+        existingMod.sourceDocumentId = documentId;
+        existingMod.aiConfidence = modDef.metadata?.confidence || 100;
+        await existingMod.save({ session });
+        finalMod = existingMod;
+      } else {
+        const safeId = await generateUniqueModuleId(session, modDef.name || "module");
+        const newMod = await Module.create([{
+          moduleId: safeId,
+          name: modDef.name,
+          icon: modDef.icon || "📋",
+          sheetSection: modDef.name,
+          fields: modDef.fields,
+          isDefault: false,
+          createdBy: req.user._id || null,
+          instituteName: req.user.instituteName || "",
+          role_access: ["faculty", "student"],
+          hasTemplate: true,
+          version: 1,
+          sourceDocumentId: documentId,
+          aiConfidence: modDef.metadata?.confidence || 100,
+          isKnowledgeBase: true
+        }], { session });
+        finalMod = newMod[0];
+      }
+
+      createdIds.push(finalMod.moduleId);
+      createdObjectIds.push(finalMod._id);
+      createdModules.push(finalMod);
     }
-
     // Create Bundle
     const Bundle = require("../models/Bundle");
     const BUNDLE_GRADIENTS = [

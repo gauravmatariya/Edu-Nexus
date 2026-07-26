@@ -33,12 +33,22 @@ const moduleSchema = new mongoose.Schema({
   hasTemplate:  { type: Boolean, default: false },
   templateVersion: { type: Number, default: 0 },
   bundleId:     { type: String, default: "", index: true },
+  // Phase 7: Versioning and Knowledge Base Integration
+  version:          { type: Number, default: 1 },
+  parentModuleId:   { type: String, default: null },
+  sourceDocumentId: { type: String, default: null },
+  aiConfidence:     { type: Number, default: 100 },
+  isKnowledgeBase:  { type: Boolean, default: true },
+  versionHistory: [{
+    version: Number,
+    editedAt: { type: Date, default: Date.now },
+    editedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    changes: String
+  }]
 }, { timestamps: true });
 
 const Module = mongoose.model("Module", moduleSchema);
 
-// ── Indexes for common query patterns ─────────────────────────────────────
-// moduleId already has `unique: true` in the schema (auto-indexed).
 moduleSchema.index({ isDefault: 1, createdAt: 1 });
 moduleSchema.index({ instituteName: 1 });
 

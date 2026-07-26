@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 // eslint-disable-next-line
 // eslint-disable-next-line
-import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment, changeModuleTemplate, duplicateModule, fetchBundles, createBundle as apiCreateBundle, updateBundle as apiUpdateBundle, deleteBundle as apiDeleteBundle } from "../../services/api";
+import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, submitRecord, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment, changeModuleTemplate, duplicateModule, fetchBundles, createBundle as apiCreateBundle, updateBundle as apiUpdateBundle, deleteBundle as apiDeleteBundle } from "../../services/api";
 import { autoSelectIcon } from "../../utils/iconService";
 import AIManager from "./AIManager";
 import AutoFillDialog    from "./AutoFillDialog";
@@ -249,17 +249,32 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
 
   // ── Form handling ──
-  const handleFormSave = async (moduleData, formValues) => {
+  const handleAutosave = async (moduleData, formValues, recordId) => {
     try {
       const userId = localStorage.getItem("auth_userId");
-      await saveUserData(userId, moduleData.name, formValues);
-      showToast?.(`✅ ${moduleData.name} saved successfully`);
+      const res = await saveUserData(userId, moduleData.name, formValues, recordId);
+      window.dispatchEvent(new Event("records_changed"));
+      return res.recordId;
+    } catch (e) {
+      console.error("Autosave error:", e);
+      return null;
+    }
+  };
+
+  const handleFormSave = async (moduleData, formValues, recordId) => {
+    try {
+      const userId = localStorage.getItem("auth_userId");
+      // First save it as draft
+      const saveRes = await saveUserData(userId, moduleData.name, formValues, recordId);
+      // Then submit for review
+      await submitRecord(saveRes.recordId);
+      showToast?.(`✅ ${moduleData.name} submitted for review`);
       // Tell ExcelManager (Data Manager) to reload its records
       window.dispatchEvent(new Event("records_changed"));
       onRefresh?.();
       return true;
     } catch (e) {
-      const msg = e.response?.data?.message || e.message || "Failed to save data";
+      const msg = e.response?.data?.message || e.message || "Failed to submit data";
       console.error("handleFormSave error:", msg, e);
       showToast?.(msg, "error");
       throw e;
@@ -396,7 +411,8 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
         </div>
         <DynamicForm module={activeModule}
             showToast={showToast}
-          onSave={(values, updatedFields) => handleFormSave(activeModule, values, updatedFields)}
+          onSave={(values, recordId) => handleFormSave(activeModule, values, recordId)}
+          onAutosave={(values, recordId) => handleAutosave(activeModule, values, recordId)}
           onCancel={() => setActiveModule(null)}
           onClear={() => { removeFilledModule(activeModule.moduleId); setActiveModule(null); }} />
       </div>
@@ -788,7 +804,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // Dynamic Form — renders fields based on module definition
 // ═══════════════════════════════════════════════════════════════════════════
-export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChanged, showToast }) {
+export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onTemplateChanged, showToast }) {
   const [fields, setFields] = useState(() => [...(module.fields || [])]);
   const [values, setValues] = useState(() => {
     const init = {};
@@ -799,6 +815,33 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
   });
 
   const userId = localStorage.getItem("auth_userId");
+  const [recordId, setRecordId] = useState(null);
+  const [isAutosaving, setIsAutosaving] = useState(false);
+  const lastSavedValues = useRef(values);
+
+  // ── Autosave Effect ──────────────────────────────────────────────────
+  useEffect(() => {
+    // Basic deep compare
+    const isDirty = JSON.stringify(values) !== JSON.stringify(lastSavedValues.current);
+    if (!isDirty) return;
+
+    const timer = setTimeout(async () => {
+      setIsAutosaving(true);
+      const trimmedValues = {};
+      Object.keys(values).forEach(k => {
+        trimmedValues[k] = values[k] !== null && values[k] !== undefined ? String(values[k]).trim() : values[k];
+      });
+      
+      const newRecordId = await onAutosave(trimmedValues, recordId);
+      if (newRecordId && !recordId) {
+        setRecordId(newRecordId);
+      }
+      lastSavedValues.current = values;
+      setIsAutosaving(false);
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, [values, recordId, onAutosave]);
 
   // ── Auto Fill State ──────────────────────────────────────────────────
   const [autoFillPhase, setAutoFillPhase] = useState("loading"); // "loading" | "dialog" | "progress" | "preview" | "form"
@@ -926,7 +969,7 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
         trimmedValues[k] = values[k] !== null && values[k] !== undefined ? String(values[k]).trim() : values[k];
       });
 
-      await onSave(trimmedValues, fields);
+      await onSave(trimmedValues, recordId);
 
       // Learn confirmed values back to Knowledge Base
       if (autoFillApplied) {
@@ -1277,8 +1320,27 @@ export function DynamicForm({ module, onSave, onCancel, onClear, onTemplateChang
           >
             📎 Change Template
           </button>
+          <button 
+            type="button" 
+            className="btn small-btn aim-trigger-btn" 
+            style={{ padding: "6px 14px", fontSize: "0.85rem", boxShadow: "none" }}
+            disabled={isAutosaving}
+            onClick={async () => {
+              const trimmedValues = {};
+              Object.keys(values).forEach(k => {
+                trimmedValues[k] = values[k] !== null && values[k] !== undefined ? String(values[k]).trim() : values[k];
+              });
+              const newRecordId = await onAutosave(trimmedValues, recordId);
+              if (newRecordId && !recordId) {
+                setRecordId(newRecordId);
+              }
+              showToast?.("✅ Draft saved successfully");
+            }}
+          >
+            {isAutosaving ? "Saving..." : "💾 Save Draft"}
+          </button>
           <button type="submit" className="btn primary-btn module-submit-btn">
-            💾 Save Module Data
+            🚀 Submit for Review
           </button>
         </div>
       </div>

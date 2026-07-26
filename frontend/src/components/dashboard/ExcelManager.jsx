@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
-import { fetchRecords, fetchModules, fetchRecordKnowledge, fetchFieldHistory } from "../../services/api";
+import { fetchRecords, fetchModules, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail } from "../../services/api";
 import * as XLSX from "xlsx";
 
 /**
@@ -94,6 +94,12 @@ function ExcelManager({ onRefresh, showToast }) {
   const [dbRecords,   setDbRecords]   = useState([]);
   const [allModules,  setAllModules]  = useState([]);
 
+  // Phase 4 Part 2: Enterprise Data Filtering and Organization states
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [rejectModal, setRejectModal] = useState(null); // { recordId, comments }
+  const [auditModal, setAuditModal] = useState(null);   // { logs, workflowHistory }
+
   // ── Data loading ─────────────────────────────────────────────────────────
   const loadDbRecords = React.useCallback(() => {
     fetchRecords()
@@ -139,14 +145,11 @@ function ExcelManager({ onRefresh, showToast }) {
         return v !== null && v !== undefined && String(v).trim() !== "";
       });
       if (!hasValue) return;
-      map[section].push({ ...dataFields, _id: r._id, _createdAt: r.createdAt });
+      map[section].push({ ...dataFields, _id: r._id, _createdAt: r.createdAt, _status: r.status });
     });
-    // Keep only the latest record per module
+    // Sort records by creation date
     Object.keys(map).forEach(section => {
-      if (map[section].length > 1) {
-        map[section].sort((a, b) => new Date(a._createdAt || 0) - new Date(b._createdAt || 0));
-        map[section] = [map[section][map[section].length - 1]];
-      }
+      map[section].sort((a, b) => new Date(a._createdAt || 0) - new Date(b._createdAt || 0));
     });
     return map;
   }, [dbRecords]);
@@ -531,14 +534,103 @@ function ExcelManager({ onRefresh, showToast }) {
           </div>
         )}
 
+        {/* Phase 4 Part 2: Enterprise Filters */}
+        <div style={{ display: "flex", gap: "12px", marginTop: "16px", padding: "12px", background: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px solid var(--surface-border)" }}>
+          <input 
+            type="text" 
+            placeholder="Search records..." 
+            className="input-field" 
+            value={searchQuery} 
+            onChange={(e) => setSearchQuery(e.target.value)} 
+            style={{ flex: 1, padding: "8px 12px" }}
+          />
+          <select 
+            className="input-field" 
+            value={statusFilter} 
+            onChange={(e) => setStatusFilter(e.target.value)}
+            style={{ width: "200px", padding: "8px 12px" }}
+          >
+            <option value="All">All Statuses</option>
+            <option value="Draft">Draft</option>
+            <option value="Under Review">Under Review</option>
+            <option value="Approved">Approved</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+        </div>
+
         {/* Read-only records */}
-        {records.map((record, ri) => (
+        {(() => {
+          const filteredRecords = records.filter(r => {
+            if (statusFilter !== "All" && (r._status || "Draft") !== statusFilter) return false;
+            if (searchQuery) {
+              const query = searchQuery.toLowerCase();
+              return headers.some(h => {
+                const val = r[h.key];
+                return val && String(val).toLowerCase().includes(query);
+              });
+            }
+            return true;
+          });
+
+          if (filteredRecords.length === 0) {
+            return <div style={{ padding: "2rem", textAlign: "center", color: "var(--text-muted)" }}>No records match your filters.</div>;
+          }
+
+          return filteredRecords.map((record, ri) => (
           <div key={ri} className="glass-form module-form animate-slide-up" style={{ marginTop: "16px" }}>
             <div className="module-form-header">
               <h3 className="section-title">
                 <span className="module-form-icon">{activity.icon}</span> {activity.title}
               </h3>
-              <span className="module-record-badge">{headers.length} fields</span>
+              <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                <span className={`module-record-badge status-badge ${record._status ? record._status.toLowerCase().replace(' ', '-') : 'draft'}`}>
+                  {record._status || "Draft"}
+                </span>
+                <span className="module-record-badge">{headers.length} fields</span>
+                <button
+                  type="button"
+                  className="btn small-btn outline"
+                  style={{ padding: "4px 10px", fontSize: "0.8rem", height: "auto" }}
+                  onClick={async () => {
+                    try {
+                      const res = await getAuditTrail(record._id);
+                      if (res.success) setAuditModal({ logs: res.logs, workflowHistory: res.workflowHistory });
+                    } catch (e) {
+                      showToast?.("Failed to fetch audit trail", "error");
+                    }
+                  }}
+                >
+                  📜 Audit Trail
+                </button>
+                {localStorage.getItem("auth_role") === "institute_admin" && record._status === "Under Review" && (
+                  <>
+                    <button 
+                      type="button" 
+                      className="btn primary-btn small-btn" 
+                      style={{ padding: "4px 10px", fontSize: "0.8rem", height: "auto" }}
+                      onClick={async () => {
+                        try {
+                          await approveRecord(record._id);
+                          showToast?.("✅ Record approved successfully.");
+                          loadDbRecords();
+                        } catch(e) {
+                          showToast?.(e.response?.data?.message || "Failed to approve record.", "error");
+                        }
+                      }}
+                    >
+                      ✓ Approve
+                    </button>
+                    <button 
+                      type="button" 
+                      className="btn outline small-btn" 
+                      style={{ padding: "4px 10px", fontSize: "0.8rem", height: "auto", borderColor: "#ef4444", color: "#ef4444" }}
+                      onClick={() => setRejectModal({ recordId: record._id, comments: "" })}
+                    >
+                      ✕ Reject
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
             <div className="input-grid">
               {headers.map((hdr, fi) => {
@@ -653,6 +745,91 @@ function ExcelManager({ onRefresh, showToast }) {
             )}
             <div className="modal-actions" style={{ marginTop: "16px" }}>
               <button className="btn small-btn cancel-btn" onClick={() => setHistoryModal(null)}>Close</button>
+            </div>
+          </Modal>
+        )}
+        {/* Reject Modal */}
+        {rejectModal && (
+          <Modal onClose={() => setRejectModal(null)}>
+            <h3>Reject Record</h3>
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "10px" }}>
+              <label>Rejection Comments (Required)</label>
+              <textarea 
+                className="input-field" 
+                rows="4" 
+                value={rejectModal.comments} 
+                onChange={(e) => setRejectModal({ ...rejectModal, comments: e.target.value })}
+                placeholder="Explain why this record is being rejected..."
+              />
+            </div>
+            <div className="modal-actions" style={{ marginTop: "16px" }}>
+              <button className="btn outline cancel-btn" onClick={() => setRejectModal(null)}>Cancel</button>
+              <button 
+                className="btn primary-btn" 
+                style={{ background: "#ef4444", borderColor: "#ef4444" }}
+                onClick={async () => {
+                  try {
+                    await rejectRecord(rejectModal.recordId, rejectModal.comments);
+                    showToast?.("Record rejected.", "success");
+                    setRejectModal(null);
+                    loadDbRecords();
+                  } catch (err) {
+                    showToast?.(err.response?.data?.message || "Failed to reject record.", "error");
+                  }
+                }}
+              >
+                Reject Record
+              </button>
+            </div>
+          </Modal>
+        )}
+
+        {/* Audit Trail Modal */}
+        {auditModal && (
+          <Modal onClose={() => setAuditModal(null)} maxWidth="700px" style={{ maxHeight: "80vh", overflowY: "auto" }}>
+            <h3>📜 Audit Trail & Lifecycle History</h3>
+            
+            <div style={{ marginTop: "20px" }}>
+              <h4>Workflow Transitions</h4>
+              {auditModal.workflowHistory && auditModal.workflowHistory.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "10px" }}>
+                  {auditModal.workflowHistory.map((h, i) => (
+                    <div key={i} style={{ padding: "10px", background: "var(--bg-secondary)", borderRadius: "var(--radius-sm)", border: "1px solid var(--surface-border)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                        <strong>{h.status}</strong>
+                        <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{new Date(h.timestamp).toLocaleString()}</span>
+                      </div>
+                      <div style={{ fontSize: "0.9rem" }}>{h.comments}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>No workflow transitions found.</p>
+              )}
+            </div>
+
+            <div style={{ marginTop: "24px" }}>
+              <h4>Detailed Audit Logs</h4>
+              {auditModal.logs && auditModal.logs.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "10px" }}>
+                  {auditModal.logs.map((log, i) => (
+                    <div key={i} style={{ padding: "10px", background: "rgba(99,102,241,0.05)", borderRadius: "var(--radius-sm)", border: "1px solid rgba(99,102,241,0.1)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                        <strong>{log.action}</strong>
+                        <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{new Date(log.createdAt).toLocaleString()}</span>
+                      </div>
+                      <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)" }}>{log.description}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "6px" }}>By User: {log.username || log.userId} ({log.role})</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>No deep audit logs found.</p>
+              )}
+            </div>
+
+            <div className="modal-actions" style={{ marginTop: "20px" }}>
+              <button className="btn outline cancel-btn" onClick={() => setAuditModal(null)}>Close</button>
             </div>
           </Modal>
         )}

@@ -35,9 +35,23 @@ const knowledgeRecordSchema = new mongoose.Schema(
 
     // ── Metadata ────────────────────────────────────────────────────
     confidence:    { type: Number, default: 1.0, min: 0, max: 1 },
+    confidenceDetails: {
+      deterministic: { type: Number, default: 0 },
+      statistical:   { type: Number, default: 0 },
+      semantic:      { type: Number, default: 0 },
+      historical:    { type: Number, default: 0 },
+    },
+    explainability: { type: String, default: "" }, // Human readable reasoning
     dataSource:    { type: String, enum: ["manual", "ai", "import", "auto_fill"], default: "manual" },
     createdBy:     { type: String, default: "" },
     updatedBy:     { type: String, default: "" },
+
+    // ── Semantic Graph ──────────────────────────────────────────────
+    edges: [{
+      targetId: { type: String }, // Can be another KnowledgeRecord, Module, User, etc.
+      relationshipType: { type: String }, // e.g., belongs_to_department, authored_by_faculty, extracted_from_document
+      weight: { type: Number, default: 1.0 }
+    }],
 
     // ── Original Context ────────────────────────────────────────────
     originalModule: { type: String, default: "" },

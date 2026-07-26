@@ -442,7 +442,8 @@ export default function AIManager({
 
   // ── Generate module
   const handleGenerate = async () => {
-    const includedModules = analysisResult.modules.filter((mod) => mod._include && mod.fields.length > 0);
+    // Phase 7: Deterministic Module Generation - DO NOT drop modules with 0 fields silently
+    const includedModules = analysisResult.modules.filter((mod) => mod._include);
     if (includedModules.length === 0) {
       showToast?.("No modules selected for generation", "error");
       return;

@@ -95,6 +95,25 @@ INSTITUTIONAL_ALIAS_SEED: Dict[str, str] = {
     "mou": "Memorandum of Understanding",
     "moa": "Memorandum of Agreement",
     "noc": "No Objection Certificate",
+    # Events and Programs (Phase 5 additions)
+    "fdp": "Faculty Development Programme",
+    "faculty development program": "Faculty Development Programme",
+    "sttp": "Short Term Training Programme",
+    "stc": "Short Term Course",
+    "qip": "Quality Improvement Programme",
+    "conference": "Conference Participation",
+    "seminar": "Seminar",
+    "workshop": "Workshop",
+    "symposium": "Symposium",
+    # Publications & Research (Phase 5 additions)
+    "research publication": "Journal Publication",
+    "scholarly publication": "Journal Publication",
+    "journal article": "Journal Publication",
+    "book chapter": "Book Chapter",
+    "patent": "Patent Details",
+    "project": "Research Project",
+    "consultancy": "Consultancy Project",
+    "seed money": "Seed Money Project"
 }
 
 # Reverse index: canonical → set of aliases

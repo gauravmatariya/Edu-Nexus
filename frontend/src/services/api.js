@@ -20,8 +20,20 @@ backendApi.interceptors.request.use((config) => {
 
 // ── User Data API (New Isolated Storage) ──────────────────────────────────
 // NOTE: userId is NOT sent in the body — the backend reads it from the JWT token.
-export const saveUserData = (userId, moduleName, data) =>
-  backendApi.post("/save-data", { userId, moduleId: moduleName, data }).then((r) => r.data);
+export const saveUserData = (userId, moduleName, data, recordId = null) =>
+  backendApi.post("/save-data", { userId, moduleId: moduleName, data, recordId }).then((r) => r.data);
+
+export const submitRecord = (recordId) =>
+  backendApi.post("/submit", { recordId }).then((r) => r.data);
+
+export const approveRecord = (recordId) =>
+  backendApi.post("/approve", { recordId }).then((r) => r.data);
+
+export const rejectRecord = (recordId, comments) =>
+  backendApi.post("/reject", { recordId, comments }).then((r) => r.data);
+
+export const getAuditTrail = (recordId) =>
+  backendApi.get(`/audit/${recordId}`).then((r) => r.data);
 
 export const fetchUserData = (userId) =>
   backendApi.get(`/data/${userId}`).then((r) => r.data);
