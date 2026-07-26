@@ -364,21 +364,6 @@ function AIScene({ isComplete }) {
 
   return (
     <>
-      {/* Camera */}
-      <perspectiveCamera
-        makeDefault
-        position={[0, 0, 4.2]}
-        fov={42}
-        ref={(cam) => {
-          if (cam) {
-            cam.position.set(0, 0, 4.2);
-            cam.lookAt(0, 0, 0);
-            cam.updateProjectionMatrix();
-          }
-        }}
-      />
-
-      {/* Minimal lighting — most color comes from emissive/basic materials */}
       <ambientLight intensity={0.15} />
 
       <group ref={groupRef}>
@@ -386,17 +371,17 @@ function AIScene({ isComplete }) {
         <EnergyCore />
 
         {/* ── Precision Rings — 6 rings, each unique axis/speed ── */}
-        <PrecisionRing radius={1.55} tube={0.004} color={VIOLET}   emissiveIntensity={1.0} opacity={0.30} rotSpeed={[0.6,  0.9,  0.0]} tiltAxis={[0, 0, 0]} />
-        <PrecisionRing radius={1.30} tube={0.005} color={INDIGO}   emissiveIntensity={1.2} opacity={0.38} rotSpeed={[-0.4, 0.0,  0.7]} tiltAxis={[0.5, 0, 0.3]} />
-        <PrecisionRing radius={1.08} tube={0.006} color={BLUE}     emissiveIntensity={1.4} opacity={0.42} rotSpeed={[0.0, -0.5,  0.4]} tiltAxis={[0.8, 0.2, 0]} />
-        <PrecisionRing radius={0.85} tube={0.005} color={LAVENDER} emissiveIntensity={1.3} opacity={0.35} rotSpeed={[0.35, 0.6, -0.2]} tiltAxis={[0.3, 0.7, 0.1]} />
-        <PrecisionRing radius={0.62} tube={0.004} color={CYAN}     emissiveIntensity={1.0} opacity={0.28} rotSpeed={[-0.7, 0.3,  0.5]} tiltAxis={[1.0, 0, 0.6]} />
-        <PrecisionRing radius={0.42} tube={0.006} color={GOLD_DIM} emissiveIntensity={1.6} opacity={0.40} rotSpeed={[0.5, -0.8,  0.0]} tiltAxis={[0.2, 0.4, 0.9]} />
+        <PrecisionRing radius={1.75} tube={0.005} color={VIOLET}   emissiveIntensity={1.0} opacity={0.32} rotSpeed={[0.6,  0.9,  0.0]} tiltAxis={[0, 0, 0]} />
+        <PrecisionRing radius={1.48} tube={0.006} color={INDIGO}   emissiveIntensity={1.2} opacity={0.40} rotSpeed={[-0.4, 0.0,  0.7]} tiltAxis={[0.5, 0, 0.3]} />
+        <PrecisionRing radius={1.22} tube={0.007} color={BLUE}     emissiveIntensity={1.4} opacity={0.45} rotSpeed={[0.0, -0.5,  0.4]} tiltAxis={[0.8, 0.2, 0]} />
+        <PrecisionRing radius={0.96} tube={0.006} color={LAVENDER} emissiveIntensity={1.3} opacity={0.38} rotSpeed={[0.35, 0.6, -0.2]} tiltAxis={[0.3, 0.7, 0.1]} />
+        <PrecisionRing radius={0.70} tube={0.005} color={CYAN}     emissiveIntensity={1.0} opacity={0.32} rotSpeed={[-0.7, 0.3,  0.5]} tiltAxis={[1.0, 0, 0.6]} />
+        <PrecisionRing radius={0.48} tube={0.007} color={GOLD_DIM} emissiveIntensity={1.6} opacity={0.45} rotSpeed={[0.5, -0.8,  0.0]} tiltAxis={[0.2, 0.4, 0.9]} />
 
         {/* ── Scanning Arcs ── */}
-        <ScanArc radius={1.50} color={VIOLET}   speed={0.6}  tilt={[0, 0, 0]} />
-        <ScanArc radius={1.20} color={INDIGO}   speed={-0.8} tilt={[0.9, 0, 0.4]} />
-        <ScanArc radius={0.90} color={CYAN}     speed={0.5}  arcLength={Math.PI * 0.7} tilt={[0.5, 0.3, 0]} />
+        <ScanArc radius={1.70} color={VIOLET}   speed={0.6}  tilt={[0, 0, 0]} />
+        <ScanArc radius={1.35} color={INDIGO}   speed={-0.8} tilt={[0.9, 0, 0.4]} />
+        <ScanArc radius={1.00} color={CYAN}     speed={0.5}  arcLength={Math.PI * 0.7} tilt={[0.5, 0.3, 0]} />
 
         {/* ── Neural Connection Lines ── */}
         <NeuralLines count={8} />
@@ -447,8 +432,9 @@ export default function AIAnalysisScanner({ isComplete = false, fileName = "" })
       }}
     >
       {/* 3D Canvas — transparent, no visible container */}
-      <div style={{ width: "210px", height: "200px" }}>
+      <div style={{ width: "260px", height: "230px" }}>
         <Canvas
+          camera={{ position: [0, 0, 3.4], fov: 45 }}
           dpr={[1, 1.5]}
           gl={{
             antialias: true,
