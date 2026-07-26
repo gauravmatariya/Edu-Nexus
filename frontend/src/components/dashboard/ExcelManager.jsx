@@ -687,7 +687,8 @@ function ExcelManager({ onRefresh, showToast }) {
               })}
             </div>
           </div>
-        ))}
+        ));
+        })()}
 
         {records.length === 0 && (
           <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-secondary)", background: "var(--bg-secondary)", borderRadius: "var(--radius-lg)", border: "1px dashed var(--surface-border)", marginTop: "16px" }}>
