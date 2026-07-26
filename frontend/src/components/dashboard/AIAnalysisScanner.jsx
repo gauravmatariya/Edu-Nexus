@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, useState, useEffect, useCallback } from "react";
+import React, { useRef, useMemo, useState, useEffect } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import * as THREE from "three";
@@ -16,10 +16,8 @@ const LAVENDER    = "#a78bfa";
 const GOLD_CORE   = "#F6C45E";
 const GOLD_DIM    = "#d4a843";
 
-/* pre-allocated THREE objects — reused every frame, zero GC pressure */
-const _v3    = new THREE.Vector3();
+/* pre-allocated THREE object — reused every frame, zero GC pressure */
 const _dummy = new THREE.Object3D();
-const _color = new THREE.Color();
 
 const SCANNING_MESSAGES = [
   "Reading PDF...",
