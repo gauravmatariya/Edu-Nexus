@@ -98,7 +98,9 @@ class PipelineContext:
 
     # Detected entities (populated in later stages)
     collections: List[Dict[str, Any]] = field(default_factory=list)
+    modules: List[Dict[str, Any]] = field(default_factory=list)
     forms: List[Dict[str, Any]] = field(default_factory=list)
+    sections: List[Dict[str, Any]] = field(default_factory=list)
     fields: List[Dict[str, Any]] = field(default_factory=list)
     relationships: List[Dict[str, Any]] = field(default_factory=list)
 
