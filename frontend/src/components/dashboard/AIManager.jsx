@@ -1,5 +1,7 @@
-import React, { useRef, useState, useEffect, useCallback } from "react";
+import React, { useRef, useState, useEffect, useCallback, Suspense, lazy } from "react";
 import { createModule, analyzeDocumentAI, checkAIStatus, testAIConnection, fetchKnowledgeStats, fetchModules } from "../../services/api";
+
+const AIAnalysisScanner = lazy(() => import("./AIAnalysisScanner"));
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ICONS
@@ -365,7 +367,7 @@ export default function AIManager({
         processingStats: aiResult.processingStats || null,
       });
 
-      setTimeout(() => setView("review"), 600);
+      setTimeout(() => setView("review"), 2500);
     } catch (err) {
       stopProcessingAnimation();
       const message = err.response?.data?.error || err.message || "Failed to analyze the document.";
@@ -690,15 +692,12 @@ export default function AIManager({
           {/* ═══ PROCESSING VIEW ═══ */}
           {view === "processing" && (
             <div className="aim-processing-view animate-fade-in">
-              <div className="aim-processing-hero">
-                <div className="aim-processing-ring">
-                  <div className="aim-ring-outer" />
-                  <div className="aim-ring-inner" />
-                  <span className="aim-ring-icon">AI</span>
-                </div>
-                <h3 className="aim-processing-title">{processingStepLabel || "Analyzing Document"}</h3>
-                <p className="aim-processing-file">{fileName}</p>
-              </div>
+              <Suspense fallback={<div style={{ height: "400px" }} />}>
+                <AIAnalysisScanner 
+                  isComplete={overallProgress >= 100} 
+                  fileName={fileName} 
+                />
+              </Suspense>
 
               <div className="aim-processing-progress">
                 <div className="aim-progress-bar-wrap">

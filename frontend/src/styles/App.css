@@ -11392,61 +11392,6 @@ body.light-theme .module-form-header {
   padding: 20px 0;
 }
 
-.aim-processing-hero {
-  text-align: center;
-  margin-bottom: 28px;
-}
-
-.aim-processing-ring {
-  position: relative;
-  width: 100px;
-  height: 100px;
-  margin: 0 auto 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.aim-ring-outer {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 3px solid transparent;
-  border-top-color: #8b5cf6;
-  border-right-color: #6366f1;
-  animation: aim-spin 1.5s linear infinite;
-}
-
-.aim-ring-inner {
-  position: absolute;
-  inset: 10px;
-  border-radius: 50%;
-  border: 3px solid transparent;
-  border-bottom-color: #06b6d4;
-  border-left-color: #22d3ee;
-  animation: aim-spin-reverse 2s linear infinite;
-}
-
-.aim-processing-ring.generating .aim-ring-outer {
-  border-top-color: #10b981;
-  border-right-color: #059669;
-}
-
-.aim-processing-ring.generating .aim-ring-inner {
-  border-bottom-color: #34d399;
-  border-left-color: #6ee7b7;
-}
-
-.aim-ring-icon {
-  font-size: 28px;
-  z-index: 2;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-@keyframes aim-spin { to { transform: rotate(360deg); } }
-@keyframes aim-spin-reverse { to { transform: rotate(-360deg); } }
-
 .aim-processing-title {
   font-size: 1.4rem;
   font-weight: 700;
