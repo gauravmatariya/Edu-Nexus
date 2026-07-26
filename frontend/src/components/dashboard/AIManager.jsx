@@ -689,7 +689,7 @@ export default function AIManager({
           {/* ═══ PROCESSING VIEW ═══ */}
           {view === "processing" && (
             <div className="aim-processing-view animate-fade-in">
-              <Suspense fallback={<div style={{ height: "260px" }} />}>
+              <Suspense fallback={<div style={{ height: "230px" }} />}>
                 <AIAnalysisScanner 
                   isComplete={overallProgress >= 100} 
                   fileName={fileName} 
