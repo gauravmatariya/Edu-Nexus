@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback, Suspense, lazy } from "react";
-import { createModule, analyzeDocumentAI, checkAIStatus, testAIConnection, fetchKnowledgeStats, fetchModules } from "../../services/api";
+import { uploadDocument, analyzeDocumentById, generateModulesBatch, checkAIStatus, testAIConnection, fetchKnowledgeStats, fetchModules } from "../../services/api";
 
 const AIAnalysisScanner = lazy(() => import("./AIAnalysisScanner"));
 
@@ -308,7 +308,15 @@ export default function AIManager({
     startProcessingAnimation();
 
     try {
-      const aiResult = await analyzeDocumentAI(file);
+      // Step 1: Upload Document
+      const uploadResult = await uploadDocument(file);
+      const documentId = uploadResult.documentId;
+      console.log(`[AI Manager] Uploaded successfully: ${documentId}`);
+      
+      // Step 2: Analyze Document
+      const aiResponse = await analyzeDocumentById(documentId);
+      const aiResult = aiResponse.aiResult;
+      
       stopProcessingAnimation();
 
       // Log the full API response for debugging
@@ -367,9 +375,9 @@ export default function AIManager({
       setEstimatedRemaining(0);
 
       setAnalysisResult({
+        documentId,
         bundleName: cleanName,
         modules,
-        templateId: aiResult.templateId,
         processingStats: aiResult.processingStats || null,
       });
 
@@ -446,43 +454,25 @@ export default function AIManager({
     startProcessingAnimation(GENERATION_STEPS);
 
     try {
-      const createdModuleIds = [];
-      const failedModules = [];
+      const moduleDefinitions = includedModules.map(mod => ({
+        moduleId: mod.moduleId,
+        name: mod.name,
+        icon: mod.icon || "📋",
+        fields: mod.fields.map((field) => ({
+          name: field.name,
+          label: field.label,
+          type: field.type,
+          required: field.required,
+          options: field.options || [],
+        })),
+      }));
 
-      for (let i = 0; i < includedModules.length; i += 1) {
-        const mod = includedModules[i];
-        const moduleData = {
-          moduleId: mod.moduleId,
-          name: mod.name,
-          icon: mod.icon || "📋",
-          sheetSection: mod.name,
-          fields: mod.fields.map((field) => ({
-            name: field.name,
-            label: field.label,
-            type: field.type,
-            required: field.required,
-            options: field.options || [],
-          })),
-          isDefault: false,
-          role_access: ["faculty", "student"],
-        };
+      // Generate modules transactionally
+      const result = await generateModulesBatch(analysisResult.documentId, moduleDefinitions);
+      const createdModuleIds = result.createdModuleIds || [];
+      console.log(`[AI Manager] Batch generated ${createdModuleIds.length} modules for Document: ${analysisResult.documentId}`);
 
-        if (analysisResult.templateId) moduleData.templateId = analysisResult.templateId;
-
-        try {
-          const createdModule = await createModule(moduleData);
-          // Use the moduleId returned by backend (it may have been renamed for uniqueness)
-          const savedId = createdModule.moduleId || createdModule.module?.moduleId || moduleData.moduleId;
-          createdModuleIds.push(savedId);
-          console.log(`[AI Manager] Module ${i + 1}/${includedModules.length} saved: ${savedId}`);
-        } catch (e) {
-          console.error(`[AI Manager] Module ${i + 1} failed:`, e?.response?.data || e?.message);
-          failedModules.push({ name: mod.name, error: e?.response?.data?.error || e?.message });
-          // Continue to next module instead of stopping
-        }
-      }
-
-      // Create the bundle if at least one module was saved
+      // Create the bundle
       if (createdModuleIds.length > 0) {
         const gradPick = BUNDLE_GRADIENTS[Math.floor(Math.random() * BUNDLE_GRADIENTS.length)];
         const newBundle = createBundle({
@@ -507,12 +497,7 @@ export default function AIManager({
       window.dispatchEvent(new Event("records_changed"));
       onModulesCreated?.();
 
-      if (failedModules.length > 0 && createdModuleIds.length > 0) {
-        showToast?.(
-          `${createdModuleIds.length} modules created, ${failedModules.length} failed.`,
-          "warning"
-        );
-      } else if (createdModuleIds.length === 0) {
+      if (createdModuleIds.length === 0) {
         throw new Error(`All ${includedModules.length} modules failed to save.`);
       }
 

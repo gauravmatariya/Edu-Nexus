@@ -194,17 +194,36 @@ export const exportFacultyReport = async () => {
   a.remove();
 };
 
-// ── AI Manager — Document Analysis ─────────────────────────────────────────
+// ── AI Manager & Document Lifecycle ─────────────────────────────────────────
 
-export const analyzeDocumentAI = (file) => {
+export const uploadDocument = (file) => {
   const fd = new FormData();
   fd.append("document", file);
   return backendApi
-    .post("/api/ai/analyze-document", fd, {
+    .post("/api/documents/upload", fd, {
       headers: { "Content-Type": "multipart/form-data" },
+      timeout: 60000,
+    })
+    .then((r) => r.data);
+};
+
+export const analyzeDocumentById = (documentId) => {
+  return backendApi
+    .post(`/api/documents/${documentId}/analyze`, {}, {
       timeout: 180000, // 3 min timeout for multi-pass AI analysis
     })
     .then((r) => r.data);
+};
+
+export const generateModulesBatch = (documentId, modules) => {
+  return backendApi
+    .post(`/api/documents/${documentId}/generate-modules`, { modules })
+    .then((r) => r.data);
+};
+
+// Legacy method for fallback if needed elsewhere
+export const analyzeDocumentAI = (file) => {
+  return uploadDocument(file).then(doc => analyzeDocumentById(doc.documentId));
 };
 
 export const checkAIStatus = () =>

@@ -1,0 +1,52 @@
+/**
+ * models/SourceDocument.js — Central document tracking schema.
+ *
+ * This serves as the single source of truth for the document lifecycle.
+ * Upload -> AI Analysis -> Module Generation -> Data Manager.
+ */
+const mongoose = require("mongoose");
+
+const sourceDocumentSchema = new mongoose.Schema({
+  documentId:       { type: String, required: true, unique: true, index: true },
+  originalName:     { type: String, required: true },
+  fileType:         { type: String, required: true },
+  fileSize:         { type: Number, default: 0 },
+  mimeType:         { type: String, default: "" },
+  
+  // Storage references
+  fileData:         { type: Buffer }, // Store in Mongo for now (max 16MB constraint)
+  
+  // Uploader info
+  uploadedBy:       { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+  uploadedByUserId: { type: String, index: true }, // User UUID string for compatibility
+  instituteName:    { type: String, default: "", index: true },
+  
+  // Data Manager (Raw tabular extraction if applicable)
+  rawData:          { type: mongoose.Schema.Types.Mixed }, 
+  columnHeaders:    [String],
+  totalRecords:     { type: Number, default: 0 },
+  totalColumns:     { type: Number, default: 0 },
+  fileName:         { type: String }, // Used by Data Manager
+  detectedModules:  [{ type: mongoose.Schema.Types.Mixed }], // Used by Data Manager
+
+
+  // AI Manager (Structured output from Python Engine)
+  aiAnalysisResult: { type: mongoose.Schema.Types.Mixed },
+  
+  // Linkages
+  linkedModules:    [{ type: String, index: true }], // Array of moduleIds
+
+  // Lifecycle
+  status:           { 
+    type: String, 
+    enum: ["UPLOADED", "ANALYZING", "ANALYZED", "GENERATING", "MODULES_GENERATED", "FAILED"], 
+    default: "UPLOADED" 
+  },
+  statusMessage:    { type: String, default: "" },
+
+}, {
+  timestamps: true,
+  collection: "source_documents",
+});
+
+module.exports = mongoose.model("SourceDocument", sourceDocumentSchema);

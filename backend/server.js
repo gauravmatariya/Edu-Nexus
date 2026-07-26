@@ -179,6 +179,10 @@ app.use("/api/assigned-modules", assignedModulesRoutes);
 const aiManagerRoutes = require("./routes/aiManager");
 app.use("/api/ai", aiManagerRoutes);
 
+// Document Lifecycle (Replaces disconnected uploads)
+const documentsRoutes = require("./routes/documents");
+app.use("/api/documents", documentsRoutes);
+
 // Template Export (export filled data in original document format)
 const templateExportRoutes = require("./routes/templateExport");
 app.use("/api/modules", templateExportRoutes);

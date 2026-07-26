@@ -19,6 +19,7 @@ const XLSX    = require("xlsx");
 const path    = require("path");
 
 const ImportedFile = require("../models/ImportedFile");
+const SourceDocument = require("../models/SourceDocument");
 const { authenticateToken, authenticateDownload } = require("../middleware/auth");
 const { cleanData, inferDataType } = require("../utils/dataCleaner");
 const axios = require("axios");
@@ -338,8 +339,10 @@ router.post("/upload", authenticateToken, (req, res, next) => {
     // 5. Store in database
     const uploadedBy = getUploadedBy(req);
     const uploadedByUserId = getUploadedByUserId(req);
+    const documentId = "DOC-" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 6).toUpperCase();
 
-    const doc = new ImportedFile({
+    const doc = new SourceDocument({
+      documentId:       documentId,
       fileName:         path.parse(fileName).name,
       originalName:     fileName,
       fileType:         getFileType(fileName),
@@ -418,12 +421,12 @@ router.get("/", authenticateToken, async (req, res) => {
     }
 
     const [files, total] = await Promise.all([
-      ImportedFile.find(query, { rawData: 0 })
+      SourceDocument.find(query, { rawData: 0, fileData: 0, aiAnalysisResult: 0 })
         .sort({ uploadedAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
-      ImportedFile.countDocuments(query),
+      SourceDocument.countDocuments(query),
     ]);
 
     res.json({
@@ -453,7 +456,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
     const dataStart = (dataPage - 1) * dataLimit;
 
     // First: fetch metadata + total record count (without loading rawData)
-    const metaDoc = await ImportedFile.findById(req.params.id, { rawData: 0 }).lean();
+    const metaDoc = await SourceDocument.findById(req.params.id, { rawData: 0 }).lean();
     if (!metaDoc) return res.status(404).json({ error: "File not found." });
 
     const { isOwner, isAdmin } = checkOwnership(metaDoc, req);
@@ -464,7 +467,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
     }
 
     // Second: fetch only the paginated slice of rawData from MongoDB
-    const sliceDoc = await ImportedFile.findById(req.params.id, {
+    const sliceDoc = await SourceDocument.findById(req.params.id, {
       rawData: { $slice: [dataStart, dataLimit] },
       _id: 0,
     }).lean();
@@ -492,7 +495,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
  */
 router.put("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
   try {
-    const doc = await ImportedFile.findById(req.params.id);
+    const doc = await SourceDocument.findById(req.params.id);
     if (!doc) return res.status(404).json({ error: "File not found." });
 
     const { isOwner, isAdmin } = checkOwnership(doc, req);
@@ -526,7 +529,7 @@ router.put("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
  */
 router.post("/:id/row", authenticateToken, async (req, res) => {
   try {
-    const doc = await ImportedFile.findById(req.params.id);
+    const doc = await SourceDocument.findById(req.params.id);
     if (!doc) return res.status(404).json({ error: "File not found." });
 
     const { isOwner, isAdmin } = checkOwnership(doc, req);
@@ -568,7 +571,7 @@ router.post("/:id/row", authenticateToken, async (req, res) => {
  */
 router.delete("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
   try {
-    const doc = await ImportedFile.findById(req.params.id);
+    const doc = await SourceDocument.findById(req.params.id);
     if (!doc) return res.status(404).json({ error: "File not found." });
 
     const { isOwner, isAdmin } = checkOwnership(doc, req);
@@ -598,7 +601,7 @@ router.delete("/:id/row/:rowIndex", authenticateToken, async (req, res) => {
  */
 router.put("/:id/schema", authenticateToken, async (req, res) => {
   try {
-    const doc = await ImportedFile.findById(req.params.id);
+    const doc = await SourceDocument.findById(req.params.id);
     if (!doc) return res.status(404).json({ error: "File not found." });
 
     const { isOwner, isAdmin } = checkOwnership(doc, req);
@@ -654,7 +657,7 @@ router.put("/:id/schema", authenticateToken, async (req, res) => {
  */
 router.delete("/:id", authenticateToken, async (req, res) => {
   try {
-    const doc = await ImportedFile.findById(req.params.id);
+    const doc = await SourceDocument.findById(req.params.id);
     if (!doc) return res.status(404).json({ error: "File not found." });
 
     const { isOwner, isAdmin } = checkOwnership(doc, req);
@@ -692,7 +695,7 @@ function exportAuthMiddleware(req, res, next) {
 
 router.get("/:id/export", exportAuthMiddleware, async (req, res) => {
   try {
-    const doc = await ImportedFile.findById(req.params.id).lean();
+    const doc = await SourceDocument.findById(req.params.id).lean();
     if (!doc) return res.status(404).json({ error: "File not found." });
 
     const { isOwner, isAdmin } = checkOwnership(doc, req);

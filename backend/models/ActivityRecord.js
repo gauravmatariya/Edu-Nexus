@@ -13,6 +13,7 @@ const activityRecordSchema = new mongoose.Schema(
     formFields: { type: Object, default: {} },
     instituteId: { type: String, default: "" },
     universityId: { type: String, default: "" },
+    sourceDocumentId: { type: String, default: "", index: true }, // Links directly to SourceDocument.documentId
   },
   { timestamps: true }
 );
