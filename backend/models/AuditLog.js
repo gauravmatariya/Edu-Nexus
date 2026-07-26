@@ -24,23 +24,22 @@ const auditLogSchema = new mongoose.Schema(
         "auto_fill",
         "manual_fill",
         "export",
-        "template_update",
-        "knowledge_update",
-        "ai_decision",
-        "module_generated",
-        "conflict_resolved",
-        "queue_processed",
-        "queue_failed",
-        "queue_retry",
-        "notification_sent",
-        "session_recovered",
-        "record_draft_saved",
+        "module_created",
+        "module_updated",
+        "module_deleted",
         "record_submitted",
         "record_approved",
         "record_rejected",
+        "record_draft_saved",
+        "document_exported", // Phase 6 export tracking
+        "document_archived", // Phase 6 archival tracking
+        "document_purged"
       ],
       index: true,
     },
+
+    // ── Tamper Detection ────────────────────────────────────────────
+    hash: { type: String, default: "" }, // SHA-256 of log contents + previous hash
 
     // What happened
     description: { type: String, default: "" },

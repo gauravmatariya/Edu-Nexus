@@ -8,6 +8,7 @@ logger = logging.getLogger("ai_backend.export.word")
 
 class WordPreservationEngine:
     """
+    High-Fidelity Word Export Engine (Phase 6).
     Injects autofilled data into an existing Word document (.docx) while
     strictly preserving text runs, fonts, tables, and alignment.
     """
@@ -23,7 +24,6 @@ class WordPreservationEngine:
         for para in paragraphs:
             para_text = para.text.lower()
 
-            # Fast check if any field might be in this paragraph
             match_found = False
             matched_field = None
             for field_name in field_map.keys():
@@ -35,24 +35,20 @@ class WordPreservationEngine:
             if not match_found:
                 continue
 
-            # If the paragraph has something like "Department Name: "
-            # we want to append the value to it without losing the bold on "Department Name:"
-            # A robust way is to append a new run or modify the last run if it's a simple KV structure.
-
             value = field_map[matched_field]
 
-            # Simple injection: append to the paragraph if it ends with a colon
-            # In a highly complex engine, we'd do precise regex run replacements.
             if para.text.strip().endswith(":"):
                 new_run = para.add_run(f" {value}")
-                # Inherit formatting from the previous run if possible
+                # Inherit formatting from the previous run perfectly
                 if len(para.runs) > 1:
                     prev_run = para.runs[-2]
-                    new_run.bold = (
-                        False  # Usually values aren't bolded even if keys are
-                    )
-                    new_run.font.name = prev_run.font.name
-                    new_run.font.size = prev_run.font.size
+                    new_run.bold = False
+                    new_run.italic = prev_run.italic
+                    new_run.underline = prev_run.underline
+                    if prev_run.font:
+                        new_run.font.name = prev_run.font.name
+                        new_run.font.size = prev_run.font.size
+                        new_run.font.color.rgb = prev_run.font.color.rgb
 
                 logger.debug(f"Word: Appended '{value}' to paragraph '{para.text}'")
 

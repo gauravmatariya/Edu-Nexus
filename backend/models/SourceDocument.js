@@ -44,6 +44,13 @@ const sourceDocumentSchema = new mongoose.Schema({
   },
   statusMessage:    { type: String, default: "" },
 
+  // Archival & Governance
+  archivalStatus:   { type: String, enum: ["ACTIVE", "ARCHIVED", "PURGED"], default: "ACTIVE" },
+  retentionDate:    { type: Date }, // If populated, the document can be purged/archived after this date
+  
+  // Versioning
+  currentVersion:   { type: Number, default: 1 },
+
 }, {
   timestamps: true,
   collection: "source_documents",
