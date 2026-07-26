@@ -84,13 +84,7 @@ const GENERATION_STEPS = [
   { label: "Finalizing", icon: "🎉", duration: 400 },
 ];
 
-const BUNDLE_GRADIENTS = [
-  { grad: "linear-gradient(135deg,#f59e0b,#ef4444)", color: "#f59e0b" },
-  { grad: "linear-gradient(135deg,#10b981,#06b6d4)", color: "#10b981" },
-  { grad: "linear-gradient(135deg,#8b5cf6,#ec4899)", color: "#8b5cf6" },
-  { grad: "linear-gradient(135deg,#3b82f6,#6366f1)", color: "#3b82f6" },
-  { grad: "linear-gradient(135deg,#14b8a6,#22d3ee)", color: "#14b8a6" },
-];
+
 
 /* ═══════════════════════════════════════════════════════════════════════════
    HELPERS
