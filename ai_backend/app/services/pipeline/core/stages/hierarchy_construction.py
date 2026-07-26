@@ -1,9 +1,41 @@
+import re
 from typing import List, Optional
 from app.core.logger import logging
 from app.services.pipeline.core.stage import PipelineStage
 from app.services.pipeline.core.models import PipelineContext, DocumentNode, StageResult
 
 logger = logging.getLogger("ai_backend.pipeline.stages.hierarchy")
+
+
+def _is_generic_name(name: str) -> bool:
+    """Check if a module name is generic and should be replaced."""
+    if not name:
+        return True
+    cleaned = name.strip()
+    # Pure number
+    try:
+        float(cleaned.replace(",", ""))
+        return True
+    except ValueError:
+        pass
+    # "Table N" pattern
+    if re.match(r"^Table\s+\d+$", cleaned, re.IGNORECASE):
+        return True
+    # Very short (1-2 chars)
+    if len(cleaned) <= 2:
+        return True
+    return False
+
+
+def _derive_name_from_headers(header_cells: list) -> str:
+    """Build a readable module name from header cell values."""
+    if not header_cells:
+        return "Untitled Section"
+    # Use first 3-4 meaningful headers
+    meaningful = [h for h in header_cells if h and len(h.strip()) > 1][:4]
+    if meaningful:
+        return " | ".join(meaningful)
+    return "Untitled Section"
 
 
 class HierarchyConstructionStage(PipelineStage):
@@ -37,7 +69,6 @@ class HierarchyConstructionStage(PipelineStage):
                 context.root_node, logical_root, result
             )
         else:
-            # Non-spreadsheet: single module (legacy behavior)
             module_node = DocumentNode(
                 node_type="MODULE", text="Primary Module", metadata={"confidence": 100.0}
             )
@@ -54,7 +85,9 @@ class HierarchyConstructionStage(PipelineStage):
         """
         Multi-section spreadsheet mapping:
         - Each detected TABLE section -> its own Module -> Form -> Section
-        - If no TABLE sections exist, falls back to legacy 1-module-per-sheet behavior
+        - Header row cells -> LABEL nodes (for field detection)
+        - Data rows stay as TABLE_ROW nodes
+        - Module naming: sectionTitle > header-derived name > fallback
         """
         module_counter = 0
 
@@ -62,68 +95,83 @@ class HierarchyConstructionStage(PipelineStage):
             if sheet.node_type != "PAGE":
                 continue
 
-            # Check if the parser detected structured TABLE sections
             table_sections = [
                 child for child in sheet.children if child.node_type == "TABLE"
             ]
 
             if table_sections:
-                # ── Multi-section mode: each TABLE → Module ──
                 for table_node in table_sections:
                     module_counter += 1
-                    section_title = table_node.metadata.get(
-                        "sectionTitle", f"Section {module_counter}"
-                    )
+
+                    # ── Determine module name ──
+                    section_title = table_node.metadata.get("sectionTitle")
+                    header_cells = table_node.metadata.get("headerCells", [])
+
+                    if _is_generic_name(section_title):
+                        # Try to derive from header cells
+                        derived = _derive_name_from_headers(header_cells)
+                        module_name = derived if not _is_generic_name(derived) else f"Section {module_counter}"
+                    else:
+                        module_name = section_title
 
                     module_node = DocumentNode(
                         node_type="MODULE",
-                        text=section_title,
+                        text=module_name,
                         metadata={
                             "confidence": 95.0,
                             "sourceSheet": sheet.text,
                             "sectionIndex": table_node.metadata.get("sectionIndex", 0),
+                            "originalTitle": section_title,
                         },
                     )
 
                     form_node = DocumentNode(
                         node_type="FORM",
-                        text=section_title,
+                        text=module_name,
                         metadata={"confidence": 95.0},
                     )
 
-                    # Build section from table rows
                     current_section = DocumentNode(
                         node_type="SECTION",
-                        text="Data",
+                        text="Fields",
                         metadata={"confidence": 90.0},
                     )
                     form_node.add_child(current_section)
 
+                    # ── Convert header row cells to LABEL nodes for field detection ──
+                    seen_labels: set = set()
                     for row in table_node.children:
-                        if row.node_type == "TABLE_ROW":
-                            # Convert header row cells to LABEL nodes for field detection
-                            if row.metadata.get("isHeader"):
-                                for cell in row.children:
-                                    if cell.node_type == "CELL" and cell.text.strip():
-                                        label_node = DocumentNode(
-                                            node_type="LABEL",
-                                            text=cell.text.strip() + ":",
-                                            layout=cell.layout,
-                                            metadata={
-                                                "confidence": 90.0,
-                                                "fromHeader": True,
-                                                "colIndex": cell.metadata.get("colIndex"),
-                                            },
-                                        )
-                                        current_section.add_child(label_node)
-                            else:
-                                current_section.add_child(row)
+                        if row.node_type == "TABLE_ROW" and row.metadata.get("isHeader"):
+                            for cell in row.children:
+                                if cell.node_type == "CELL" and cell.text.strip():
+                                    label_text = cell.text.strip()
+
+                                    # Deduplicate: skip if we've already emitted this label
+                                    if label_text.lower() in seen_labels:
+                                        continue
+                                    seen_labels.add(label_text.lower())
+
+                                    label_node = DocumentNode(
+                                        node_type="LABEL",
+                                        text=label_text + ":",
+                                        layout=cell.layout,
+                                        metadata={
+                                            "confidence": 90.0,
+                                            "fromHeader": True,
+                                            "colIndex": cell.metadata.get("colIndex"),
+                                        },
+                                    )
+                                    current_section.add_child(label_node)
+                        elif row.node_type == "TABLE_ROW":
+                            # Data rows: keep as-is for record context, but don't
+                            # add to the section (they aren't fields)
+                            pass
 
                     module_node.add_child(form_node)
                     collection_node.add_child(module_node)
 
             else:
-                # ── Legacy fallback: no TABLE sections detected, 1 module per sheet ──
+                # ── Legacy fallback: no TABLE sections, 1 module per sheet ──
                 module_counter += 1
                 module_node = DocumentNode(
                     node_type="MODULE",
@@ -151,8 +199,6 @@ class HierarchyConstructionStage(PipelineStage):
                         continue
 
                     row_idx = row.metadata.get("rowIndex", -1)
-
-                    # Gap of more than 1 empty row → new section
                     if last_row_idx != -1 and (row_idx - last_row_idx) > 2:
                         section_counter += 1
                         current_section = DocumentNode(
@@ -168,7 +214,6 @@ class HierarchyConstructionStage(PipelineStage):
                 module_node.add_child(form_node)
                 collection_node.add_child(module_node)
 
-        # If no modules were created at all, create a placeholder
         if not collection_node.children:
             module_node = DocumentNode(
                 node_type="MODULE",
@@ -177,8 +222,7 @@ class HierarchyConstructionStage(PipelineStage):
             )
             collection_node.add_child(module_node)
             result.warnings.append(
-                "No worksheets produced any modules. The document may be empty or "
-                "contain only decorative content."
+                "No worksheets produced any modules. The document may be empty."
             )
 
     def _construct_document_hierarchy(
@@ -201,7 +245,6 @@ class HierarchyConstructionStage(PipelineStage):
             nonlocal current_form, current_section, form_counter
 
             if node.node_type == "HEADING_1":
-                # Start new form
                 form_counter += 1
                 current_form = DocumentNode(
                     node_type="FORM", text=node.text, metadata={"confidence": 98.0}
@@ -211,11 +254,9 @@ class HierarchyConstructionStage(PipelineStage):
                 )
                 current_form.add_child(current_section)
                 module_node.add_child(current_form)
-                # Don't append the heading itself to the tree, it became the Form's name
                 return
 
             elif node.node_type == "HEADING_2":
-                # Start new section
                 current_section = DocumentNode(
                     node_type="SECTION", text=node.text, metadata={"confidence": 92.0}
                 )
@@ -229,12 +270,9 @@ class HierarchyConstructionStage(PipelineStage):
                 "INPUT_AREA",
                 "CHECKBOX",
             ]:
-                # Preserve geometric structure inside the current section
                 current_section.add_child(node)
-                # Note: We stop traversal here because tables/paragraphs should keep their child cells/words intact
                 return
 
-            # If it's a PAGE node or unknown wrapper, keep digging
             for child in list(node.children):
                 traverse_and_reparent(child)
 

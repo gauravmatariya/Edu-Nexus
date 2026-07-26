@@ -339,16 +339,24 @@ export default function AIManager({
       }
 
       const modules = aiResult.modules
-        .map((mod, moduleIndex) => ({
-          ...mod,
-          name: aiResult.modules.length === 1 ? cleanName : (mod.name || `${cleanName} ${moduleIndex + 1}`),
-          fields: (mod.fields || []).map(normalizeField),
-          _include: true,
-          recordCount: 0,
-        }))
-        .filter((mod) => mod.fields.length > 0);
+        .map((mod, moduleIndex) => {
+          const modName = aiResult.modules.length === 1
+            ? cleanName
+            : (mod.name || `${cleanName} ${moduleIndex + 1}`);
+          const modFields = (mod.fields || []).map(normalizeField);
+          return {
+            ...mod,
+            moduleId: mod.id || safeFieldName(modName) + "_" + Date.now().toString(36) + "_" + moduleIndex,
+            name: modName,
+            fields: modFields,
+            _include: modFields.length > 0,
+            _emptyWarning: modFields.length === 0,
+            recordCount: 0,
+          };
+        });
 
-      if (modules.length === 0) {
+      const hasAnyFields = modules.some((mod) => mod.fields.length > 0);
+      if (!hasAnyFields) {
         throw new Error("AI could not detect editable fields in this document.");
       }
 
@@ -439,14 +447,14 @@ export default function AIManager({
 
     try {
       const createdModuleIds = [];
-      let errOccurred = null;
+      const failedModules = [];
 
       for (let i = 0; i < includedModules.length; i += 1) {
         const mod = includedModules[i];
         const moduleData = {
           moduleId: mod.moduleId,
           name: mod.name,
-          icon: mod.icon,
+          icon: mod.icon || "📋",
           sheetSection: mod.name,
           fields: mod.fields.map((field) => ({
             name: field.name,
@@ -463,14 +471,18 @@ export default function AIManager({
 
         try {
           const createdModule = await createModule(moduleData);
-          createdModuleIds.push(createdModule.moduleId || moduleData.moduleId);
+          // Use the moduleId returned by backend (it may have been renamed for uniqueness)
+          const savedId = createdModule.moduleId || createdModule.module?.moduleId || moduleData.moduleId;
+          createdModuleIds.push(savedId);
+          console.log(`[AI Manager] Module ${i + 1}/${includedModules.length} saved: ${savedId}`);
         } catch (e) {
-          errOccurred = e;
-          break; // Stop processing further modules on error
+          console.error(`[AI Manager] Module ${i + 1} failed:`, e?.response?.data || e?.message);
+          failedModules.push({ name: mod.name, error: e?.response?.data?.error || e?.message });
+          // Continue to next module instead of stopping
         }
       }
 
-      // Only create the bundle if at least one module was successfully saved to the backend
+      // Create the bundle if at least one module was saved
       if (createdModuleIds.length > 0) {
         const gradPick = BUNDLE_GRADIENTS[Math.floor(Math.random() * BUNDLE_GRADIENTS.length)];
         const newBundle = createBundle({
@@ -487,15 +499,23 @@ export default function AIManager({
         }
       }
 
-      if (errOccurred) {
-        throw errOccurred;
-      }
-
       stopProcessingAnimation();
       setCompletedSteps(GENERATION_STEPS.map((_, i) => i));
       setOverallProgress(100);
+
+      // Force refresh module list so bundles display the correct count
       window.dispatchEvent(new Event("records_changed"));
       onModulesCreated?.();
+
+      if (failedModules.length > 0 && createdModuleIds.length > 0) {
+        showToast?.(
+          `${createdModuleIds.length} modules created, ${failedModules.length} failed.`,
+          "warning"
+        );
+      } else if (createdModuleIds.length === 0) {
+        throw new Error(`All ${includedModules.length} modules failed to save.`);
+      }
+
       setTimeout(() => setView("done"), 400);
     } catch (err) {
       stopProcessingAnimation();
@@ -828,12 +848,19 @@ export default function AIManager({
                       </label>
                       <span className="aim-module-icon">{mod.icon || "AI"}</span>
                       <div className="aim-module-info">
-                        <span className="aim-module-name">{mod.name}</span>
+                        <span className="aim-module-name">
+                          {mod.name}
+                          {mod._emptyWarning && (
+                            <span className="aim-badge aim-badge-warning" style={{marginLeft: "8px", fontSize: "10px", padding: "2px 6px", borderRadius: "4px", backgroundColor: "rgba(255, 179, 71, 0.2)", color: "#ffb347"}}>
+                              0 Fields Detected
+                            </span>
+                          )}
+                        </span>
                         <span className="aim-module-meta">{mod.fields.length} field{mod.fields.length !== 1 ? "s" : ""}</span>
                       </div>
                       <span className={`aim-module-chevron ${isCollapsed ? "collapsed" : ""}`}>▼</span>
                     </div>
-                    {mod._include && !isCollapsed && (
+                    {mod._include && !isCollapsed && mod.fields.length > 0 && (
                       <div className="aim-fields-list">
                         {mod.fields.map((field, fieldIdx) => {
                           const conf = field.confidence || 0;

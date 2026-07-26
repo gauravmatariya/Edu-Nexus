@@ -1,6 +1,7 @@
+import re
 import openpyxl
 import pandas as pd
-from typing import BinaryIO, List, Dict, Any, Optional, Tuple
+from typing import BinaryIO, List, Dict, Any, Optional, Tuple, Set
 from app.core.logger import logging
 from app.services.pipeline.core.parser import CoreParser
 from app.services.pipeline.core.models import (
@@ -23,11 +24,34 @@ ROW_DATA = "DATA"
 
 # Thresholds
 MIN_HEADER_COLS = 3
-MAX_HEADER_CELL_LEN = 50
+MAX_HEADER_CELL_LEN = 60
 DECORATIVE_MAX_POPULATED = 2
-DECORATIVE_MAX_TEXT_LEN = 80
+DECORATIVE_MAX_TEXT_LEN = 120
 SECTION_GAP_ROWS = 2  # consecutive empty rows = section boundary
-MAX_SCAN_ROWS = 500   # cap per sheet for classification phase
+
+
+def _is_numeric(text: str) -> bool:
+    """Check if a string looks like a number."""
+    cleaned = text.replace(",", "").replace("$", "").replace("%", "").replace("₹", "").strip()
+    try:
+        float(cleaned)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_generic_title(text: str) -> bool:
+    """Check if a title is generic/numeric and should not be used as a module name."""
+    if not text:
+        return True
+    cleaned = text.strip()
+    # Pure number like "4.0", "12", etc.
+    if _is_numeric(cleaned):
+        return True
+    # Very short single-word generic labels
+    if len(cleaned) <= 2:
+        return True
+    return False
 
 
 class AdvancedSpreadsheetParser(CoreParser):
@@ -40,6 +64,10 @@ class AdvancedSpreadsheetParser(CoreParser):
     3. Identifies the header row for each section by column pattern analysis
     4. Emits TABLE nodes per section (not flat TABLE_ROW nodes)
     5. Attaches diagnostic metadata when detection fails
+
+    Key fix: Merged cells that span multiple columns are resolved so that only
+    the origin cell is counted. This prevents a single merged title from being
+    misclassified as a multi-column header row.
     """
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -103,7 +131,7 @@ class AdvancedSpreadsheetParser(CoreParser):
 
             if not sections:
                 result.warnings.append(
-                    f"Sheet '{sheet_name}': {diagnostics['failureReason']}"
+                    f"Sheet '{sheet_name}': {diagnostics.get('failureReason', 'No sections detected')}"
                 )
 
             context.root_node.add_child(sheet_node)
@@ -150,6 +178,20 @@ class AdvancedSpreadsheetParser(CoreParser):
             return str(cell.value).strip()
         return None
 
+    def _is_merge_origin(self, cell, merged_map: Dict) -> bool:
+        """Check if a cell is the origin (top-left) of a merged range."""
+        coord = cell.coordinate
+        if coord in merged_map:
+            return merged_map[coord]["is_origin"]
+        return True  # Non-merged cells are always "origin"
+
+    def _get_merge_span(self, cell, merged_map: Dict) -> int:
+        """Get the column span of a cell's merged range (1 if not merged)."""
+        coord = cell.coordinate
+        if coord in merged_map:
+            return merged_map[coord]["span_cols"]
+        return 1
+
     # ─────────────────────────────────────────────────────────────────────────
     # Phase 1: Row classification
     # ─────────────────────────────────────────────────────────────────────────
@@ -159,60 +201,63 @@ class AdvancedSpreadsheetParser(CoreParser):
         merged_map: Dict,
         total_rows: int,
     ) -> List[Dict[str, Any]]:
-        """Classify each row into EMPTY / MERGED_TITLE / DECORATIVE / CANDIDATE_HEADER / DATA."""
+        """Classify each row. No scan limit — analyze all rows."""
         classifications = []
-        scan_limit = min(total_rows, MAX_SCAN_ROWS)
-
-        for row_idx in range(scan_limit):
+        for row_idx in range(total_rows):
             row = raw_rows[row_idx]
             cls_info = self._classify_single_row(row, row_idx, merged_map)
             classifications.append(cls_info)
-
-        # If the sheet has more rows beyond scan_limit, classify them all as DATA
-        for row_idx in range(scan_limit, total_rows):
-            classifications.append({
-                "row_idx": row_idx,
-                "type": ROW_DATA,
-                "populated_count": 0,
-                "texts": [],
-            })
-
         return classifications
 
     def _classify_single_row(
         self, row, row_idx: int, merged_map: Dict
     ) -> Dict[str, Any]:
-        """Classify a single row."""
-        populated = []
-        texts = []
+        """
+        Classify a single row.
+
+        KEY FIX: Only count cells that are either:
+        - Not part of any merged range, OR
+        - The origin (top-left) cell of a merged range.
+
+        This prevents a merged title spanning 10 columns from being counted
+        as 10 separate cells and misclassified as CANDIDATE_HEADER.
+        """
+        origin_cells = []   # Cells that are origins (or non-merged)
+        origin_texts = []   # Text values from origin cells only
+        all_texts = []      # All non-empty cell text (for debug/display)
         has_bold = False
         has_large_font = False
-        in_merged_wide = False
+        max_merge_span = 1
 
         for cell in row:
             coord = cell.coordinate
             val = self._get_cell_value(cell, merged_map)
+            is_origin = self._is_merge_origin(cell, merged_map)
+            merge_span = self._get_merge_span(cell, merged_map)
 
             if val:
-                populated.append(cell)
-                texts.append(val)
+                all_texts.append(val)
 
-                # Check if this cell is part of a wide merge (3+ cols)
-                if coord in merged_map and merged_map[coord]["span_cols"] >= 3:
-                    in_merged_wide = True
+                if is_origin:
+                    origin_cells.append(cell)
+                    origin_texts.append(val)
+                    max_merge_span = max(max_merge_span, merge_span)
 
-                # Font analysis
-                if cell.font:
-                    if cell.font.bold:
-                        has_bold = True
-                    if cell.font.size and cell.font.size > 14:
-                        has_large_font = True
+                    # Font analysis (only from origin cells)
+                    if cell.font:
+                        if cell.font.bold:
+                            has_bold = True
+                        if cell.font.size and cell.font.size > 14:
+                            has_large_font = True
 
-        pop_count = len(populated)
+        origin_count = len(origin_cells)
+        unique_values = set(origin_texts)
+
         info = {
             "row_idx": row_idx,
-            "populated_count": pop_count,
-            "texts": texts,
+            "populated_count": origin_count,
+            "texts": origin_texts,
+            "all_texts": all_texts,
             "has_bold": has_bold,
             "has_large_font": has_large_font,
         }
@@ -220,52 +265,50 @@ class AdvancedSpreadsheetParser(CoreParser):
         # ── Classification logic ──
 
         # 1. Empty
-        if pop_count == 0:
+        if origin_count == 0:
             info["type"] = ROW_EMPTY
             return info
 
-        # 2. Merged title (wide merge spanning most columns)
-        if in_merged_wide and pop_count <= 2:
-            combined_text = " ".join(texts)
-            if len(combined_text) < DECORATIVE_MAX_TEXT_LEN:
+        # 2. Merged title: a single value spanning 3+ columns
+        if max_merge_span >= 3 and origin_count <= 2:
+            info["type"] = ROW_MERGED_TITLE
+            return info
+
+        # 3. All cells have the same value (duplicate from merged resolution)
+        if len(unique_values) == 1 and origin_count <= 2:
+            combined = " ".join(origin_texts)
+            if len(combined) < DECORATIVE_MAX_TEXT_LEN:
                 info["type"] = ROW_MERGED_TITLE
                 return info
 
-        # 3. Decorative row (few cells, bold/large, short text — likely a section title)
-        if pop_count <= DECORATIVE_MAX_POPULATED and (has_bold or has_large_font):
-            combined_text = " ".join(texts)
-            if len(combined_text) < DECORATIVE_MAX_TEXT_LEN:
+        # 4. Decorative row (few origin cells, bold/large, short text)
+        if origin_count <= DECORATIVE_MAX_POPULATED and (has_bold or has_large_font):
+            combined = " ".join(origin_texts)
+            if len(combined) < DECORATIVE_MAX_TEXT_LEN:
                 info["type"] = ROW_DECORATIVE
                 return info
 
-        # 4. Candidate header (3+ cells, all short text, no dominant numerics)
-        if pop_count >= MIN_HEADER_COLS:
-            all_short = all(len(t) < MAX_HEADER_CELL_LEN for t in texts)
-            numeric_count = sum(1 for t in texts if self._is_numeric(t))
-            numeric_ratio = numeric_count / pop_count if pop_count > 0 else 0
+        # 5. Candidate header (3+ distinct cells, all short text, low numeric ratio)
+        if origin_count >= MIN_HEADER_COLS:
+            all_short = all(len(t) < MAX_HEADER_CELL_LEN for t in origin_texts)
+            numeric_count = sum(1 for t in origin_texts if _is_numeric(t))
+            numeric_ratio = numeric_count / origin_count if origin_count > 0 else 0
 
-            if all_short and numeric_ratio < 0.4:
+            # Additional check: headers should have mostly unique values
+            uniqueness_ratio = len(unique_values) / origin_count if origin_count > 0 else 0
+
+            if all_short and numeric_ratio < 0.4 and uniqueness_ratio > 0.5:
                 info["type"] = ROW_CANDIDATE_HEADER
                 return info
 
-        # 5. Data row
-        if pop_count >= 2:
+        # 6. Data row
+        if origin_count >= 2:
             info["type"] = ROW_DATA
             return info
 
-        # Fallback: single-cell rows that aren't bold/large → decorative
+        # Fallback: single-cell non-bold rows → decorative
         info["type"] = ROW_DECORATIVE
         return info
-
-    @staticmethod
-    def _is_numeric(text: str) -> bool:
-        """Check if a string looks like a number."""
-        cleaned = text.replace(",", "").replace("$", "").replace("%", "").replace("₹", "").strip()
-        try:
-            float(cleaned)
-            return True
-        except ValueError:
-            return False
 
     # ─────────────────────────────────────────────────────────────────────────
     # Phase 2: Section boundary detection
@@ -294,23 +337,28 @@ class AdvancedSpreadsheetParser(CoreParser):
                 i += 1
                 continue
 
-            # Skip decorative/merged titles — but remember them as potential section titles
+            # Skip decorative/merged titles — remember as potential section titles
             if cls["type"] in (ROW_DECORATIVE, ROW_MERGED_TITLE):
-                # Look ahead: is there a header or data section following?
                 title_text = " ".join(cls["texts"]).strip()
-                title_row_idx = i
                 i += 1
                 # Skip any additional consecutive decorative/empty rows
                 while i < n and classifications[i]["type"] in (ROW_EMPTY, ROW_DECORATIVE, ROW_MERGED_TITLE):
                     if classifications[i]["type"] in (ROW_DECORATIVE, ROW_MERGED_TITLE):
-                        title_text = " ".join(classifications[i]["texts"]).strip()
+                        candidate_title = " ".join(classifications[i]["texts"]).strip()
+                        # Prefer longer, non-numeric titles
+                        if not _is_generic_title(candidate_title):
+                            title_text = candidate_title
+                        elif _is_generic_title(title_text):
+                            title_text = candidate_title
                     i += 1
                 # Now check if next is a header or data
                 if i < n and classifications[i]["type"] in (ROW_CANDIDATE_HEADER, ROW_DATA):
-                    section = self._extract_section(classifications, i, n, title_text)
+                    # Filter out generic numeric titles
+                    clean_title = title_text if not _is_generic_title(title_text) else None
+                    section = self._extract_section(classifications, i, n, clean_title)
                     if section:
                         sections.append(section)
-                        i = section["data_end_idx"] + 1
+                        i = section["_next_idx"]
                         continue
                 continue
 
@@ -319,17 +367,17 @@ class AdvancedSpreadsheetParser(CoreParser):
                 section = self._extract_section(classifications, i, n, title=None)
                 if section:
                     sections.append(section)
-                    i = section["data_end_idx"] + 1
+                    i = section["_next_idx"]
                     continue
                 i += 1
                 continue
 
-            # Found a data row without a preceding header — treat first data row as header
+            # Found a data row without a preceding header
             if cls["type"] == ROW_DATA:
                 section = self._extract_section(classifications, i, n, title=None)
                 if section:
                     sections.append(section)
-                    i = section["data_end_idx"] + 1
+                    i = section["_next_idx"]
                     continue
                 i += 1
                 continue
@@ -347,55 +395,53 @@ class AdvancedSpreadsheetParser(CoreParser):
     ) -> Optional[Dict[str, Any]]:
         """
         Extract a single section starting at start_idx.
-        Returns section metadata or None if no valid data rows found.
+        Returns section metadata. Never returns None for valid starting rows.
         """
         i = start_idx
         header_row_idx = None
+        header_cells = []
         data_start_idx = None
         data_end_idx = None
 
         # Determine header
-        if classifications[i]["type"] == ROW_CANDIDATE_HEADER:
+        if classifications[i]["type"] in (ROW_CANDIDATE_HEADER, ROW_DATA):
             header_row_idx = classifications[i]["row_idx"]
-            header_cells = classifications[i]["texts"]
-            i += 1
-        elif classifications[i]["type"] == ROW_DATA:
-            # Use first data row as header (best guess)
-            header_row_idx = classifications[i]["row_idx"]
-            header_cells = classifications[i]["texts"]
+            header_cells = list(classifications[i]["texts"])
             i += 1
         else:
             return None
 
         # Collect data rows until gap or end
         consecutive_empty = 0
-        data_start_idx = classifications[i]["row_idx"] if i < n else None
 
         while i < n:
             cls = classifications[i]
             if cls["type"] == ROW_EMPTY:
                 consecutive_empty += 1
                 if consecutive_empty >= SECTION_GAP_ROWS:
+                    i += 1  # Move past the gap
                     break
                 i += 1
                 continue
 
             if cls["type"] in (ROW_DECORATIVE, ROW_MERGED_TITLE):
-                # A new decorative row after data means new section
+                # A new decorative row after data means new section boundary
                 break
 
             # DATA or another CANDIDATE_HEADER within the same section
             consecutive_empty = 0
+            if data_start_idx is None:
+                data_start_idx = cls["row_idx"]
             data_end_idx = cls["row_idx"]
             i += 1
 
+        # If no data rows after header, the section is header-only
         if data_start_idx is None:
-            # No data rows after header — still valid if header has content
             data_start_idx = header_row_idx
             data_end_idx = header_row_idx
 
         if data_end_idx is None:
-            data_end_idx = data_start_idx if data_start_idx else header_row_idx
+            data_end_idx = data_start_idx
 
         return {
             "title": title,
@@ -404,6 +450,7 @@ class AdvancedSpreadsheetParser(CoreParser):
             "data_start_idx": data_start_idx,
             "data_end_idx": data_end_idx,
             "column_count": len(header_cells),
+            "_next_idx": i,  # Where to resume scanning
         }
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -435,7 +482,7 @@ class AdvancedSpreadsheetParser(CoreParser):
         )
 
         if not sections:
-            # Fallback: emit all non-empty rows as flat TABLE_ROW nodes (legacy behavior)
+            # Fallback: emit all non-empty rows as flat TABLE_ROW nodes (legacy)
             self._emit_flat_rows(ws, sheet_node, sheet_index, raw_rows, merged_map)
             return sheet_node
 
@@ -452,6 +499,7 @@ class AdvancedSpreadsheetParser(CoreParser):
                     "dataStartIdx": section["data_start_idx"],
                     "dataEndIdx": section["data_end_idx"],
                     "columnCount": section["column_count"],
+                    "headerCells": section["header_cells"],
                 },
             )
 
@@ -466,11 +514,9 @@ class AdvancedSpreadsheetParser(CoreParser):
             # Emit data rows
             for row_idx in range(section["data_start_idx"], section["data_end_idx"] + 1):
                 if row_idx == section["header_row_idx"]:
-                    continue  # skip header, already emitted
+                    continue
                 if row_idx >= len(raw_rows):
                     break
-
-                # Skip empty rows within the section
                 if row_idx < len(classifications) and classifications[row_idx]["type"] == ROW_EMPTY:
                     continue
 
@@ -488,12 +534,16 @@ class AdvancedSpreadsheetParser(CoreParser):
     def _build_row_node(
         self, row, row_idx: int, sheet_index: int, merged_map: Dict
     ) -> DocumentNode:
-        """Build a TABLE_ROW node with CELL children."""
+        """Build a TABLE_ROW node with CELL children (origin cells only)."""
         row_node = DocumentNode(
             node_type="TABLE_ROW", metadata={"rowIndex": row_idx}
         )
 
         for col_idx, cell in enumerate(row):
+            # Only include origin cells to avoid duplicate values from merges
+            if not self._is_merge_origin(cell, merged_map):
+                continue
+
             val = self._get_cell_value(cell, merged_map)
             if val is None:
                 continue
@@ -509,15 +559,12 @@ class AdvancedSpreadsheetParser(CoreParser):
             cell_meta = {
                 "colIndex": col_idx,
                 "coordinate": cell.coordinate,
-                "numberFormat": cell.number_format,
             }
-            # Annotate merged cells
             if cell.coordinate in merged_map:
                 merge_info = merged_map[cell.coordinate]
                 cell_meta["isMerged"] = True
                 cell_meta["mergedSpanCols"] = merge_info["span_cols"]
                 cell_meta["mergedSpanRows"] = merge_info["span_rows"]
-                cell_meta["isMergeOrigin"] = merge_info["is_origin"]
 
             cell_node = DocumentNode(
                 node_type="CELL",
@@ -567,11 +614,12 @@ class AdvancedSpreadsheetParser(CoreParser):
                 "headerRow": sec["header_row_idx"],
                 "dataRows": data_rows,
                 "columnCount": sec["column_count"],
+                "headerCells": sec["header_cells"][:5],  # first 5 for brevity
             })
 
         diag = {
             "sheetName": sheet_name,
-            "totalRowsScanned": min(total_rows, MAX_SCAN_ROWS),
+            "totalRowsScanned": total_rows,
             "totalRowsInSheet": total_rows,
             "rowClassification": type_counts,
             "detectedSections": len(sections),
@@ -589,7 +637,7 @@ class AdvancedSpreadsheetParser(CoreParser):
                 reasons.append("Sheet is completely empty (0 rows).")
             elif empty_count == len(classifications):
                 reasons.append(
-                    f"All {empty_count} scanned rows are empty — no data found."
+                    f"All {empty_count} rows are empty — no data found."
                 )
             elif data_count == 0 and header_count == 0:
                 reasons.append(
@@ -632,7 +680,6 @@ class AdvancedSpreadsheetParser(CoreParser):
             )
             sheet_node = DocumentNode(node_type="PAGE", text="CSV_DATA")
 
-            # Wrap as a single TABLE section
             table_node = DocumentNode(
                 node_type="TABLE",
                 text="CSV Data",
@@ -640,6 +687,7 @@ class AdvancedSpreadsheetParser(CoreParser):
                     "sectionTitle": "CSV Data",
                     "sectionIndex": 0,
                     "columnCount": len(df.columns),
+                    "headerCells": [str(c) for c in df.columns],
                 },
             )
 

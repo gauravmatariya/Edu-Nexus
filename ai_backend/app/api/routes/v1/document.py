@@ -98,28 +98,70 @@ async def analyze_document(
         # 3. Map pipeline context to legacy frontend format
         modules_list = []
         
+        def _sanitize_field_name(text: str) -> str:
+            """Convert a label into a safe field name key."""
+            import re as _re
+            cleaned = text.lower().strip()
+            cleaned = _re.sub(r"[^a-z0-9]+", "_", cleaned)
+            cleaned = cleaned.strip("_")[:40]
+            return cleaned or "field"
+
         def extract_fields(node):
+            """Extract FIELD nodes, deduplicating by normalized name."""
             fields = []
-            if node.node_type == "FIELD":
-                fields.append({
-                    "id": node.node_id,
-                    "name": node.text.strip(),
-                    "type": node.metadata.get("fieldType", "text"),
-                    "required": node.metadata.get("required", False),
-                    "confidence": node.metadata.get("confidence", 0),
-                    "originalText": node.text
-                })
-            for child in node.children:
-                fields.extend(extract_fields(child))
+            seen_names: set = set()
+
+            def _walk(n):
+                if n.node_type == "FIELD":
+                    raw_name = n.text.strip().rstrip(":")
+                    if not raw_name:
+                        return
+                    
+                    # Deduplicate: skip fields with the same normalized name
+                    norm_key = raw_name.lower().strip()
+                    if norm_key in seen_names:
+                        return
+                    seen_names.add(norm_key)
+                    
+                    field_name = _sanitize_field_name(raw_name)
+                    
+                    fields.append({
+                        "id": n.node_id,
+                        "name": field_name,
+                        "label": raw_name,
+                        "type": n.metadata.get("fieldType", "text"),
+                        "required": n.metadata.get("required", False),
+                        "confidence": n.metadata.get("confidence", 0),
+                        "originalText": n.text,
+                    })
+                for child in n.children:
+                    _walk(child)
+            
+            _walk(node)
             return fields
 
         def find_modules(node):
             if node.node_type == "MODULE":
+                mod_fields = extract_fields(node)
+                mod_name = node.text.strip()
+                
                 modules_list.append({
                     "id": node.node_id,
-                    "name": node.text.strip(),
-                    "fields": extract_fields(node)
+                    "name": mod_name,
+                    "fields": mod_fields,
+                    "icon": "📋",
+                    "metadata": {
+                        "sourceSheet": node.metadata.get("sourceSheet"),
+                        "sectionIndex": node.metadata.get("sectionIndex"),
+                        "originalTitle": node.metadata.get("originalTitle"),
+                    }
                 })
+                
+                if not mod_fields:
+                    logger.warning(
+                        f"Module '{mod_name}' has 0 fields after deduplication. "
+                        f"It may contain only decorative rows."
+                    )
             else:
                 for child in node.children:
                     find_modules(child)
@@ -130,7 +172,8 @@ async def analyze_document(
                 modules_list.append({
                     "id": context.root_node.node_id,
                     "name": context.root_node.text.strip() or "Document Module",
-                    "fields": extract_fields(context.root_node)
+                    "fields": extract_fields(context.root_node),
+                    "icon": "📋",
                 })
 
         modules_count = len(modules_list)
