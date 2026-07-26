@@ -156,7 +156,6 @@ export default function AIManager({
   const [overallProgress, setOverallProgress] = useState(0);
   const [estimatedRemaining, setEstimatedRemaining] = useState(0);
   const [completedSteps, setCompletedSteps] = useState([]);
-  const [processingStepLabel, setProcessingStepLabel] = useState("");
 
   // ── Review UI
   const [collapsedModules, setCollapsedModules] = useState(new Set());
@@ -205,7 +204,6 @@ export default function AIManager({
     setCompletedSteps([]);
     setCurrentStepIdx(0);
     setOverallProgress(0);
-    setProcessingStepLabel("Uploading document...");
 
     // Step 0: Upload — show immediately
     // Steps 1-4 will be driven by time + API completion
@@ -536,7 +534,6 @@ export default function AIManager({
     setCurrentStepIdx(0);
     setCompletedSteps([]);
     setEstimatedRemaining(0);
-    setProcessingStepLabel("");
     setCollapsedModules(new Set());
     setAllExpanded(true);
     stopProcessingAnimation();

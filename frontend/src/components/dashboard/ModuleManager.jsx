@@ -187,7 +187,34 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [activeBundleId, setActiveBundleId] = useState(null); // null = bundle list view
   const { bundles, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle, setDefaultBundle } = useBundleRegistry(modules);
   const [selectedBundleId, setSelectedBundleId] = useState(null);
+  const [selectedModuleId, setSelectedModuleId] = useState(null);
   const [showCollectionManager, setShowCollectionManager] = useState(false);
+
+  // ── Card Selection Auto-clear Handler (click outside or Esc key) ──
+  useEffect(() => {
+    const handleGlobalClick = (e) => {
+      if (e.target.closest(".mm-collection-card") || e.target.closest(".mm-card")) {
+        return;
+      }
+      setSelectedBundleId(null);
+      setSelectedModuleId(null);
+    };
+
+    const handleGlobalKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setSelectedBundleId(null);
+        setSelectedModuleId(null);
+      }
+    };
+
+    window.addEventListener("click", handleGlobalClick);
+    window.addEventListener("keydown", handleGlobalKeyDown);
+
+    return () => {
+      window.removeEventListener("click", handleGlobalClick);
+      window.removeEventListener("keydown", handleGlobalKeyDown);
+    };
+  }, []);
 
   const role = localStorage.getItem("auth_role");
   const isStudent = role === "student";
@@ -522,7 +549,12 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                   style={{ animationDelay: `${idx * 0.07}s`, '--accent-grad': bundle.accentGrad || 'linear-gradient(135deg,#6366f1,#8b5cf6)', '--accent-color': bundle.accentColor || '#6366f1' }}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setSelectedBundleId(bundle.id);
+                    if (selectedBundleId === bundle.id) {
+                      setActiveBundleId(bundle.id);
+                    } else {
+                      setSelectedBundleId(bundle.id);
+                      setSelectedModuleId(null);
+                    }
                   }}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
@@ -645,11 +677,26 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
             ) : (
               getModulesForBundle(activeBundleId, modules).map((mod, idx) => {
                 const isFilled = !!filledModules[mod.moduleId];
+                const modId = mod.moduleId || mod._id;
+                const isSelected = selectedModuleId === modId;
                 return (
                   <div
                     key={mod._id}
-                    className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} mm-card-editable`}
-                    onClick={() => setActiveModule(mod)} style={{ cursor: "pointer", animationDelay: `${(idx % 10) * 0.04}s` }}
+                    className={`mm-card ${isFilled ? "mm-card-filled" : ""} ${isStudent ? "mm-card-student" : ""} mm-card-editable ${isSelected ? "selected" : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isSelected) {
+                        setActiveModule(mod);
+                      } else {
+                        setSelectedModuleId(modId);
+                        setSelectedBundleId(null);
+                      }
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setActiveModule(mod);
+                    }}
+                    style={{ cursor: "pointer", animationDelay: `${(idx % 10) * 0.04}s` }}
                   >
                     {isFilled && <div className="mm-card-check"><CheckIcon/></div>}
                     <div className="mm-card-controls">
@@ -676,7 +723,13 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                       <div className="mm-card-title">{mod.name}</div>
                       <div className="mm-card-meta">{mod.fields.length} fields {(!mod.isDefault) && <span className="mm-card-custom-tag">Custom</span>}</div>
                     </div>
-                    <div className="mm-card-arrow">→</div>
+                    <div 
+                      className="mm-card-arrow"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveModule(mod);
+                      }}
+                    >→</div>
                   </div>
                 );
               })

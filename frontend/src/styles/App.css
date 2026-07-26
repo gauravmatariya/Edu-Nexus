@@ -12809,6 +12809,19 @@ body.light-theme .module-form-header {
   opacity: 1;
 }
 
+.mm-card.selected {
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 0 2px #6366f1, 0 0 22px rgba(99, 102, 241, 0.35), 0 8px 30px rgba(0, 0, 0, 0.35) !important;
+  transform: translateY(-3px) scale(1.015);
+  z-index: 5;
+}
+.mm-card.selected .mm-card-title {
+  color: #6366f1;
+}
+.mm-card.selected .mm-card-icon {
+  transform: scale(1.1);
+}
+
 /* Floating Glass Popup */
 .mm-collection-floating-popup {
   position: absolute;

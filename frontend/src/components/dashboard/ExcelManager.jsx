@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
@@ -62,6 +62,34 @@ function ExcelManager({ onRefresh, showToast }) {
   const [openBundle,     setOpenBundle]     = useState(null);   // { bundle, modules }
   const [expandedModule, setExpandedModule] = useState(null);   // sectionName string
   const [showExportPicker, setShowExportPicker] = useState(false);
+
+  const [selectedBundleId, setSelectedBundleId] = useState(null);
+  const [selectedModuleId, setSelectedModuleId] = useState(null);
+
+  useEffect(() => {
+    const handleGlobalClick = (e) => {
+      if (e.target.closest(".mm-collection-card") || e.target.closest(".mm-card")) {
+        return;
+      }
+      setSelectedBundleId(null);
+      setSelectedModuleId(null);
+    };
+
+    const handleGlobalKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setSelectedBundleId(null);
+        setSelectedModuleId(null);
+      }
+    };
+
+    window.addEventListener("click", handleGlobalClick);
+    window.addEventListener("keydown", handleGlobalKeyDown);
+
+    return () => {
+      window.removeEventListener("click", handleGlobalClick);
+      window.removeEventListener("keydown", handleGlobalKeyDown);
+    };
+  }, []);
 
   const [dbRecords,   setDbRecords]   = useState([]);
   const [allModules,  setAllModules]  = useState([]);
@@ -683,8 +711,20 @@ function ExcelManager({ onRefresh, showToast }) {
             return (
               <div
                 key={activity.id}
-                className={`mm-card ${count > 0 ? "mm-card-filled" : ""}`}
-                onClick={() => openModuleView(sectionName)}
+                className={`mm-card ${count > 0 ? "mm-card-filled" : ""} ${selectedModuleId === activity.id ? "selected" : ""}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (selectedModuleId === activity.id) {
+                    openModuleView(sectionName);
+                  } else {
+                    setSelectedModuleId(activity.id);
+                    setSelectedBundleId(null);
+                  }
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  openModuleView(sectionName);
+                }}
                 style={{ cursor: "pointer", animationDelay: `${(idx % 10) * 0.04}s` }}
               >
                 {count > 0 && (
@@ -858,9 +898,21 @@ function ExcelManager({ onRefresh, showToast }) {
             return (
               <div
                 key={bundle.id}
-                className="mm-collection-card animate-fade-in"
+                className={`mm-collection-card animate-fade-in ${selectedBundleId === bundle.id ? "selected" : ""}`}
                 style={{ animationDelay: `${idx * 0.07}s`, '--accent-grad': bundle.accentGrad || 'linear-gradient(135deg,#6366f1,#8b5cf6)', '--accent-color': bundle.accentColor || '#6366f1' }}
-                onClick={() => openBundleView(group)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (selectedBundleId === bundle.id) {
+                    openBundleView(group);
+                  } else {
+                    setSelectedBundleId(bundle.id);
+                    setSelectedModuleId(null);
+                  }
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  openBundleView(group);
+                }}
               >
                 <div className="mm-collection-card-bg" />
                 <div className="mm-collection-card-inner">
