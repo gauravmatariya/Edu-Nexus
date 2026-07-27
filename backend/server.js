@@ -178,15 +178,17 @@ app.use("/api/assigned-modules", assignedModulesRoutes);
 
 // AI Manager (document analysis + module generation)
 const aiManagerRoutes = require("./routes/aiManager");
+const { analyticsProxy } = require("./routes/aiManager");
 app.use("/api/ai", aiManagerRoutes);
+app.use("/api/ai/analytics", analyticsProxy);
 
 // Document Lifecycle (Replaces disconnected uploads)
 const documentsRoutes = require("./routes/documents");
 app.use("/api/documents", documentsRoutes);
 
-// Bundles API (Phase 5)
-const bundlesRoutes = require("./routes/bundles");
+// Bundles API (Phase 5) — bundlesRoutes declared at top of file
 app.use("/api/bundles", bundlesRoutes);
+
 
 // Template Export (export filled data in original document format)
 const templateExportRoutes = require("./routes/templateExport");
@@ -207,6 +209,10 @@ app.use("/api/copilot", copilotRoutes);
 // AI Chat Interface
 const chatRoutes = require("./routes/chat");
 app.use("/api/chat", chatRoutes);
+
+// Institutional Intelligence Analytics
+const analyticsRoutes = require("./routes/analytics");
+app.use("/api/analytics", analyticsRoutes);
 
 // Processing Queue (Phase 5)
 const queueRoutes = require("./routes/queue");

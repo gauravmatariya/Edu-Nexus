@@ -1,0 +1,64 @@
+{
+  "framework": "NIRF",
+  "version": "2024",
+  "totalWeight": 100,
+  "parameters": [
+    {
+      "id": "TLR",
+      "name": "Teaching, Learning & Resources",
+      "weight": 30,
+      "color": "#6366f1",
+      "subParameters": [
+        { "id": "TLR.SS", "name": "Student Strength including PhD Students", "evidenceKeys": ["studentEnrolment", "phdStudent", "researchScholar"] },
+        { "id": "TLR.FSR", "name": "Faculty-Student Ratio with PhD Qualification", "evidenceKeys": ["qualification", "phd", "facultyProfile", "designation"] },
+        { "id": "TLR.FQE", "name": "Combined Metric for Faculty with PhD", "evidenceKeys": ["phd", "netSet", "experience"] },
+        { "id": "TLR.FRU", "name": "Financial Resources and their Utilisation", "evidenceKeys": ["budget", "capitalExpenditure", "operationalExpenditure"] }
+      ]
+    },
+    {
+      "id": "RPC",
+      "name": "Research and Professional Practice",
+      "weight": 30,
+      "color": "#ec4899",
+      "subParameters": [
+        { "id": "RPC.PU", "name": "Combined metric for Publications", "evidenceKeys": ["publication", "journalArticle", "scopus", "webOfScience"] },
+        { "id": "RPC.QP", "name": "Combined metric for Quality of Publications", "evidenceKeys": ["citation", "hIndex", "impactFactor"] },
+        { "id": "RPC.IPR", "name": "IPR and Patents: Published and Granted", "evidenceKeys": ["patent", "copyright", "intellectualProperty"] },
+        { "id": "RPC.FPPP", "name": "Footprint of Projects and Professional Practice", "evidenceKeys": ["researchGrant", "fundedProject", "consultancy", "grantAmount"] }
+      ]
+    },
+    {
+      "id": "GO",
+      "name": "Graduation Outcomes",
+      "weight": 20,
+      "color": "#10b981",
+      "subParameters": [
+        { "id": "GO.GPH", "name": "Combined Metric for Placement, Higher Studies and Entrepreneurship", "evidenceKeys": ["placement", "higherEducation", "entrepreneurship"] },
+        { "id": "GO.GUE", "name": "Metric for University Examinations", "evidenceKeys": ["passPercentage", "examResults"] },
+        { "id": "GO.MS", "name": "Median Salary", "evidenceKeys": ["salary", "placementPackage", "annualPackage"] },
+        { "id": "GO.GPHD", "name": "PhD Students Graduated", "evidenceKeys": ["phdAwarded", "doctoralDegree"] }
+      ]
+    },
+    {
+      "id": "OI",
+      "name": "Outreach and Inclusivity",
+      "weight": 10,
+      "color": "#f59e0b",
+      "subParameters": [
+        { "id": "OI.RD", "name": "Regional Diversity", "evidenceKeys": ["studentDiversity", "stateWiseEnrolment"] },
+        { "id": "OI.WD", "name": "Women Diversity", "evidenceKeys": ["womenEnrolment", "genderRatio", "womenFaculty"] },
+        { "id": "OI.ESCS", "name": "Economically and Socially Challenged Students", "evidenceKeys": ["scholarship", "freeshipScheme", "reservedCategory", "scStStudent"] },
+        { "id": "OI.PCS", "name": "Facilities for Physically Challenged Students", "evidenceKeys": ["disabilityFacility", "rampAccess", "accessibleInfrastructure"] }
+      ]
+    },
+    {
+      "id": "PR",
+      "name": "Perception",
+      "weight": 10,
+      "color": "#3b82f6",
+      "subParameters": [
+        { "id": "PR.PR", "name": "Peer Perception: Academic Peers and Employers", "evidenceKeys": ["peerPerception", "employerFeedback", "academicReputation", "rankingAchievement"] }
+      ]
+    }
+  ]
+}

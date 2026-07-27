@@ -360,3 +360,54 @@ router.get(
 );
 
 module.exports = router;
+
+// ── Analytics Intelligence Proxy (re-exported from aiManager for /api/ai prefix) ──
+const analyticsProxyRouter = express.Router();
+
+analyticsProxyRouter.post("/insights", authenticateToken, async (req, res) => {
+  try {
+    const response = await axios.post(`${PYTHON_AI_URL}/analytics/insights`, req.body, {
+      headers: { "Content-Type": "application/json", "X-API-Key": process.env.AI_BACKEND_API_KEY || "" },
+      timeout: 30000,
+    });
+    return res.json(response.data);
+  } catch (err) {
+    console.error("[Analytics Proxy] Insights error:", err.response?.data || err.message);
+    return res.status(err.response?.status || 500).json(
+      err.response?.data || { error: "AI insights generation failed." }
+    );
+  }
+});
+
+analyticsProxyRouter.post("/forecast", authenticateToken, async (req, res) => {
+  try {
+    const response = await axios.post(`${PYTHON_AI_URL}/analytics/forecast`, req.body, {
+      headers: { "Content-Type": "application/json", "X-API-Key": process.env.AI_BACKEND_API_KEY || "" },
+      timeout: 30000,
+    });
+    return res.json(response.data);
+  } catch (err) {
+    console.error("[Analytics Proxy] Forecast error:", err.response?.data || err.message);
+    return res.status(err.response?.status || 500).json(
+      err.response?.data || { error: "AI forecast generation failed." }
+    );
+  }
+});
+
+analyticsProxyRouter.post("/accreditation-narrative", authenticateToken, async (req, res) => {
+  try {
+    const response = await axios.post(`${PYTHON_AI_URL}/analytics/accreditation-narrative`, req.body, {
+      headers: { "Content-Type": "application/json", "X-API-Key": process.env.AI_BACKEND_API_KEY || "" },
+      timeout: 20000,
+    });
+    return res.json(response.data);
+  } catch (err) {
+    console.error("[Analytics Proxy] Narrative error:", err.response?.data || err.message);
+    return res.status(err.response?.status || 500).json(
+      err.response?.data || { error: "Narrative generation failed." }
+    );
+  }
+});
+
+module.exports.analyticsProxy = analyticsProxyRouter;
+

@@ -1,0 +1,387 @@
+{
+  "framework": "NAAC",
+  "version": "2022",
+  "totalWeight": 100,
+  "criteria": [
+    {
+      "id": "C1",
+      "name": "Curricular Aspects",
+      "weight": 100,
+      "color": "#6366f1",
+      "keyIndicators": [
+        {
+          "id": "1.1",
+          "name": "Curriculum Design and Development",
+          "metrics": [
+            "Number of courses offered",
+            "Programs aligned with national standards",
+            "Interdisciplinary programs"
+          ],
+          "evidenceKeys": ["coursesOffered", "programDetails", "curriculum", "courseDesign", "syllabi"]
+        },
+        {
+          "id": "1.2",
+          "name": "Academic Flexibility",
+          "metrics": [
+            "Elective offerings",
+            "Value added courses",
+            "Choice-based credit system"
+          ],
+          "evidenceKeys": ["electiveCourses", "valueAddedCourses", "cbcs", "additionalCourses"]
+        },
+        {
+          "id": "1.3",
+          "name": "Curriculum Enrichment",
+          "metrics": [
+            "Cross-cutting issues integration",
+            "Field projects and experiential learning",
+            "Community engagement"
+          ],
+          "evidenceKeys": ["fieldProjects", "communityEngagement", "internship", "practicum", "industryVisit"]
+        },
+        {
+          "id": "1.4",
+          "name": "Feedback System",
+          "metrics": [
+            "Stakeholder feedback mechanisms",
+            "Curriculum revision based on feedback"
+          ],
+          "evidenceKeys": ["feedback", "stakeholderFeedback", "curriculumRevision", "alumniSurvey"]
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "name": "Teaching-Learning and Evaluation",
+      "weight": 350,
+      "color": "#8b5cf6",
+      "keyIndicators": [
+        {
+          "id": "2.1",
+          "name": "Student Enrolment and Profile",
+          "metrics": [
+            "Total enrolment",
+            "Student diversity",
+            "Reserved category enrolment"
+          ],
+          "evidenceKeys": ["studentEnrolment", "studentDiversity", "admissions", "reservedCategory"]
+        },
+        {
+          "id": "2.2",
+          "name": "Catering to Student Diversity",
+          "metrics": [
+            "Student support mechanisms",
+            "Bridge courses",
+            "Advanced learner programs"
+          ],
+          "evidenceKeys": ["bridgeCourse", "remedialClasses", "studentSupport", "mentoringProgram"]
+        },
+        {
+          "id": "2.3",
+          "name": "Teaching-Learning Process",
+          "metrics": [
+            "ICT-enabled classrooms",
+            "Student-centric methods",
+            "Experiential learning"
+          ],
+          "evidenceKeys": ["ictClassroom", "studentCentricMethods", "teachingMethods", "smartClass"]
+        },
+        {
+          "id": "2.4",
+          "name": "Teacher Profile and Quality",
+          "metrics": [
+            "Faculty with PhD",
+            "Faculty with NET/SET",
+            "Average teaching experience"
+          ],
+          "evidenceKeys": ["qualification", "phd", "netSet", "experience", "designation", "facultyProfile"]
+        },
+        {
+          "id": "2.5",
+          "name": "Evaluation Process and Reforms",
+          "metrics": [
+            "Examination reforms",
+            "Continuous evaluation",
+            "Results transparency"
+          ],
+          "evidenceKeys": ["examinationSystem", "continuousEvaluation", "assessmentReform", "gradingSystem"]
+        },
+        {
+          "id": "2.6",
+          "name": "Student Performance and Learning Outcomes",
+          "metrics": [
+            "Pass percentage",
+            "Higher education progression",
+            "Program outcomes attainment"
+          ],
+          "evidenceKeys": ["passPercentage", "examResults", "courseOutcome", "programOutcome", "learningOutcome"]
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "name": "Research, Innovations and Extension",
+      "weight": 260,
+      "color": "#ec4899",
+      "keyIndicators": [
+        {
+          "id": "3.1",
+          "name": "Promotion of Research and Facilities",
+          "metrics": [
+            "Research budget allocation",
+            "Research laboratories",
+            "Research fellowship programs"
+          ],
+          "evidenceKeys": ["researchBudget", "researchLab", "researchFacility", "researchPolicy"]
+        },
+        {
+          "id": "3.2",
+          "name": "Resource Mobilization for Research",
+          "metrics": [
+            "Total research grants",
+            "Number of funded projects",
+            "Industry funding"
+          ],
+          "evidenceKeys": ["fundingAgency", "researchGrant", "grantAmount", "fundedProject", "sponsoredResearch"]
+        },
+        {
+          "id": "3.3",
+          "name": "Innovation Ecosystem",
+          "metrics": [
+            "Innovation center activities",
+            "Patents filed and granted",
+            "Technology transfer"
+          ],
+          "evidenceKeys": ["patent", "innovation", "startup", "incubation", "technologyTransfer"]
+        },
+        {
+          "id": "3.4",
+          "name": "Research Publications and Awards",
+          "metrics": [
+            "Publications in indexed journals",
+            "Books and book chapters",
+            "Citations"
+          ],
+          "evidenceKeys": ["publication", "journalArticle", "bookChapter", "citation", "indexedJournal", "scopus", "webOfScience"]
+        },
+        {
+          "id": "3.5",
+          "name": "Consultancy",
+          "metrics": [
+            "Consultancy revenue generated",
+            "Number of consultancy assignments"
+          ],
+          "evidenceKeys": ["consultancy", "consultancyRevenue", "consultancyProject"]
+        },
+        {
+          "id": "3.6",
+          "name": "Extension Activities",
+          "metrics": [
+            "NSS/NCC/Clubs activities",
+            "Community outreach programs",
+            "Social responsibility initiatives"
+          ],
+          "evidenceKeys": ["nss", "ncc", "communityOutreach", "extensionActivity", "socialResponsibility", "volunteerActivity"]
+        },
+        {
+          "id": "3.7",
+          "name": "Collaboration",
+          "metrics": [
+            "MoUs signed",
+            "Industry partnerships",
+            "International collaborations"
+          ],
+          "evidenceKeys": ["mou", "collaboration", "industryPartnership", "internationalCollaboration", "linkage"]
+        }
+      ]
+    },
+    {
+      "id": "C4",
+      "name": "Infrastructure and Learning Resources",
+      "weight": 100,
+      "color": "#f59e0b",
+      "keyIndicators": [
+        {
+          "id": "4.1",
+          "name": "Physical Facilities",
+          "metrics": [
+            "Classrooms and lab facilities",
+            "Sports facilities",
+            "Campus amenities"
+          ],
+          "evidenceKeys": ["infrastructure", "classroomFacility", "laboratory", "sportsGround", "campus"]
+        },
+        {
+          "id": "4.2",
+          "name": "Library as a Learning Resource",
+          "metrics": [
+            "Library volumes",
+            "E-resources subscriptions",
+            "Library utilization"
+          ],
+          "evidenceKeys": ["library", "libraryBooks", "eResources", "journalSubscription", "digitalLibrary"]
+        },
+        {
+          "id": "4.3",
+          "name": "IT Infrastructure",
+          "metrics": [
+            "Computer terminals",
+            "Internet bandwidth",
+            "LAN/Wi-Fi coverage"
+          ],
+          "evidenceKeys": ["itInfrastructure", "computers", "internetBandwidth", "wifi", "softwareLicenses"]
+        },
+        {
+          "id": "4.4",
+          "name": "Maintenance of Campus Infrastructure",
+          "metrics": [
+            "Infrastructure maintenance budget",
+            "Green campus initiatives"
+          ],
+          "evidenceKeys": ["maintenanceBudget", "greenCampus", "energyConservation", "wasteManagement"]
+        }
+      ]
+    },
+    {
+      "id": "C5",
+      "name": "Student Support and Progression",
+      "weight": 100,
+      "color": "#10b981",
+      "keyIndicators": [
+        {
+          "id": "5.1",
+          "name": "Student Support",
+          "metrics": [
+            "Scholarship and freeships",
+            "Capacity building programs",
+            "Career guidance and placement"
+          ],
+          "evidenceKeys": ["scholarship", "placement", "careerGuidance", "studentWelfare", "counseling"]
+        },
+        {
+          "id": "5.2",
+          "name": "Student Progression",
+          "metrics": [
+            "Higher education progression rate",
+            "Employment percentage",
+            "Entrepreneurship"
+          ],
+          "evidenceKeys": ["higherEducation", "employment", "entrepreneurship", "alumniFeedback", "placement"]
+        },
+        {
+          "id": "5.3",
+          "name": "Student Participation and Activities",
+          "metrics": [
+            "Student representation in governance",
+            "Sports achievements",
+            "Cultural activities"
+          ],
+          "evidenceKeys": ["studentCouncil", "sportsAchievement", "culturalActivity", "studentRepresentation"]
+        },
+        {
+          "id": "5.4",
+          "name": "Alumni Engagement",
+          "metrics": [
+            "Alumni association activities",
+            "Alumni contributions"
+          ],
+          "evidenceKeys": ["alumniAssociation", "alumniContribution", "alumniMeet", "alumniNetwork"]
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "name": "Governance, Leadership and Management",
+      "weight": 100,
+      "color": "#3b82f6",
+      "keyIndicators": [
+        {
+          "id": "6.1",
+          "name": "Institutional Vision and Leadership",
+          "metrics": [
+            "Vision and mission statements",
+            "Leadership style",
+            "Decentralization of governance"
+          ],
+          "evidenceKeys": ["visionMission", "governancePolicy", "leadershipPolicy", "strategicPlan"]
+        },
+        {
+          "id": "6.2",
+          "name": "Strategy Development and Deployment",
+          "metrics": [
+            "Perspective plan",
+            "Quality enhancement measures",
+            "IQAC functioning"
+          ],
+          "evidenceKeys": ["iqac", "qualityPolicy", "perspectivePlan", "strategicInitiative"]
+        },
+        {
+          "id": "6.3",
+          "name": "Faculty Empowerment Strategies",
+          "metrics": [
+            "Faculty development programs",
+            "Welfare schemes",
+            "Performance appraisal"
+          ],
+          "evidenceKeys": ["fdp", "facultyDevelopment", "trainingProgram", "workshop", "performanceAppraisal"]
+        },
+        {
+          "id": "6.4",
+          "name": "Financial Management and Resource Mobilization",
+          "metrics": [
+            "Annual budget utilization",
+            "Resource mobilization initiatives",
+            "Internal resource generation"
+          ],
+          "evidenceKeys": ["budget", "financialStatement", "resourceMobilization", "auditReport"]
+        },
+        {
+          "id": "6.5",
+          "name": "Internal Quality Assurance System",
+          "metrics": [
+            "IQAC activities",
+            "Quality initiatives",
+            "Academic audit"
+          ],
+          "evidenceKeys": ["iqacReport", "academicAudit", "qualityCircle", "internalAudit", "naacSubmission"]
+        }
+      ]
+    },
+    {
+      "id": "C7",
+      "name": "Institutional Values and Best Practices",
+      "weight": 100,
+      "color": "#ef4444",
+      "keyIndicators": [
+        {
+          "id": "7.1",
+          "name": "Institutional Values and Social Responsibilities",
+          "metrics": [
+            "Gender equity initiatives",
+            "Environmental sustainability",
+            "Inclusivity programs"
+          ],
+          "evidenceKeys": ["genderEquity", "environmentalSustainability", "inclusivity", "diverstiy", "greenInitiative"]
+        },
+        {
+          "id": "7.2",
+          "name": "Best Practices",
+          "metrics": [
+            "Institutionalized best practices",
+            "Impact documentation"
+          ],
+          "evidenceKeys": ["bestPractice", "innovativePractice", "institutionalInitiative"]
+        },
+        {
+          "id": "7.3",
+          "name": "Institutional Distinctiveness",
+          "metrics": [
+            "Unique institutional strengths",
+            "Niche areas of excellence"
+          ],
+          "evidenceKeys": ["distinctiveness", "excellence", "uniqueStrength", "rankingAchievement"]
+        }
+      ]
+    }
+  ]
+}

@@ -340,13 +340,13 @@ export const submitAssignedModule = (id, formData) =>
 
 // ── Chat, Anomalies, Predictions ──
 export const fetchAnomalies = async (instituteId) => {
-  const res = await api.get(`/anomaly/active/${instituteId}`);
+  const res = await backendApi.get(`/anomaly/active/${instituteId}`);
   return res.data;
 };
 
 export const fetchPredictions = async (instituteId) => {
   // Assuming predictive routes are added similar to anomaly
-  const res = await api.get(`/predictive/risks/${instituteId}`);
+  const res = await backendApi.get(`/predictive/risks/${instituteId}`);
   return res.data;
 };
 
@@ -500,4 +500,39 @@ export const listBackups = () =>
 export const restoreBackup = (filename) =>
   backendApi.post("/api/backup/restore", { filename }).then((r) => r.data);
 
+// ── Institutional Intelligence Analytics ─────────────────────────────────
+export const fetchInstitutionAnalytics = (refresh = false) =>
+  backendApi.get(`/api/analytics/institution${refresh ? "?refresh=true" : ""}`).then((r) => r.data);
+
+export const fetchAnalyticsTrends = (months = 12) =>
+  backendApi.get(`/api/analytics/trends?months=${months}`).then((r) => r.data);
+
+export const fetchDepartmentAnalytics = (dept) =>
+  backendApi.get(`/api/analytics/department/${encodeURIComponent(dept)}`).then((r) => r.data);
+
+export const fetchAllDepartments = () =>
+  backendApi.get("/api/analytics/departments").then((r) => r.data);
+
+export const fetchAccreditationReadiness = (framework) =>
+  framework
+    ? backendApi.get(`/api/analytics/accreditation/${framework}`).then((r) => r.data)
+    : backendApi.get("/api/analytics/accreditation").then((r) => r.data);
+
+export const fetchDataQuality = () =>
+  backendApi.get("/api/analytics/data-quality").then((r) => r.data);
+
+export const fetchFacultyAnalytics = (userId) =>
+  backendApi.get(`/api/analytics/faculty/${userId}`).then((r) => r.data);
+
+export const refreshAnalytics = () =>
+  backendApi.post("/api/analytics/refresh").then((r) => r.data);
+
+// AI-powered analytics (proxied through Node.js to AI backend)
+export const generateAIInsights = (payload) =>
+  backendApi.post("/api/ai/analytics/insights", payload).then((r) => r.data);
+
+export const generateAIForecast = (payload) =>
+  backendApi.post("/api/ai/analytics/forecast", payload).then((r) => r.data);
+
 export default backendApi;
+

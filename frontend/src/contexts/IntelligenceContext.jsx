@@ -1,5 +1,4 @@
-import React, { createContext, useState, useContext, useEffect, useMemo } from 'react';
-import api from '../../services/api';
+import React, { createContext, useState, useContext, useEffect, useMemo, useCallback } from 'react';
 
 const IntelligenceContext = createContext();
 
@@ -13,20 +12,17 @@ export function IntelligenceProvider({ children }) {
   });
 
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const [anomalies, setAnomalies] = useState([]);
-  const [predictions, setPredictions] = useState([]);
+  const [anomalies] = useState([]);
+  const [predictions] = useState([]);
 
-  // Mock fetching context-aware data
-  useEffect(() => {
-    // In a real app, you would fetch active anomalies and predictions periodically
-    // or use Server-Sent Events for real-time updates.
-  }, []);
+  // Real-time anomaly/prediction updates can be wired here via SSE or polling
+  useEffect(() => {}, []);
 
-  const toggleChat = () => setIsChatOpen(!isChatOpen);
+  const toggleChat = useCallback(() => setIsChatOpen(v => !v), []);
 
-  const updateWorkspace = (newState) => {
+  const updateWorkspace = useCallback((newState) => {
     setWorkspaceState(prev => ({ ...prev, ...newState }));
-  };
+  }, []);
 
   const contextValue = useMemo(() => ({
     workspaceState,
@@ -36,7 +32,7 @@ export function IntelligenceProvider({ children }) {
     anomalies,
     predictions,
     setIsChatOpen
-  }), [workspaceState, isChatOpen, anomalies, predictions]);
+  }), [workspaceState, isChatOpen, anomalies, predictions, toggleChat, updateWorkspace]);
 
   return (
     <IntelligenceContext.Provider value={contextValue}>

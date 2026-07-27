@@ -1,0 +1,70 @@
+{
+  "framework": "NBA",
+  "version": "2023",
+  "totalWeight": 1000,
+  "criteria": [
+    {
+      "id": "1",
+      "name": "Vision, Mission and Program Educational Objectives",
+      "weight": 75,
+      "color": "#6366f1",
+      "evidenceKeys": ["visionMission", "peo", "programObjective", "missionStatement"]
+    },
+    {
+      "id": "2",
+      "name": "Program Curriculum and Teaching-Learning Processes",
+      "weight": 125,
+      "color": "#8b5cf6",
+      "evidenceKeys": ["curriculum", "courseOutcome", "programOutcome", "teachingMethods", "syllabi"]
+    },
+    {
+      "id": "3",
+      "name": "Course Outcomes and Program Outcomes",
+      "weight": 175,
+      "color": "#ec4899",
+      "evidenceKeys": ["courseOutcome", "programOutcome", "learningOutcome", "poAttainment", "coAttainment"]
+    },
+    {
+      "id": "4",
+      "name": "Students' Performance",
+      "weight": 150,
+      "color": "#f59e0b",
+      "evidenceKeys": ["studentEnrolment", "passPercentage", "examResults", "successIndex", "academicPerformance"]
+    },
+    {
+      "id": "5",
+      "name": "Faculty Information and Contributions",
+      "weight": 200,
+      "color": "#10b981",
+      "evidenceKeys": ["qualification", "phd", "experience", "designation", "publication", "researchGrant", "facultyProfile"]
+    },
+    {
+      "id": "6",
+      "name": "Facilities and Technical Support",
+      "weight": 100,
+      "color": "#3b82f6",
+      "evidenceKeys": ["laboratory", "infrastructure", "itInfrastructure", "library", "computersPerStudent"]
+    },
+    {
+      "id": "7",
+      "name": "Continuous Improvement",
+      "weight": 75,
+      "color": "#ef4444",
+      "evidenceKeys": ["feedback", "curriculumRevision", "academicAudit", "improvementPlan", "bestPractice"]
+    },
+    {
+      "id": "8",
+      "name": "First Year Academics",
+      "weight": 50,
+      "color": "#f97316",
+      "evidenceKeys": ["firstYearEnrolment", "bridgeCourse", "firstYearPerformance", "lateralEntry"]
+    },
+    {
+      "id": "9",
+      "name": "Student Support Systems",
+      "weight": 50,
+      "color": "#14b8a6",
+      "evidenceKeys": ["scholarship", "studentWelfare", "counseling", "mentoring", "careerGuidance"]
+    }
+  ]
+}
