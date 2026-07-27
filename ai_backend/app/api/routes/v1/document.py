@@ -85,7 +85,12 @@ async def analyze_document(
         )
 
     mime_type = document.content_type
-    file_name = document.filename
+    file_name = document.filename or ""
+    allowed_exts = {"pdf", "docx", "doc", "csv", "xlsx", "xls", "png", "jpg", "jpeg", "webp", "tiff", "tif", "txt"}
+    ext = file_name.split(".")[-1].lower() if "." in file_name else ""
+    if ext and ext not in allowed_exts:
+        raise AIException(f"Unsupported file format: '.{ext}'", status_code=415)
+
     file_bytes = await document.read()
 
     try:

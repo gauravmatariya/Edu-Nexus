@@ -18,6 +18,9 @@ const router   = express.Router();
 
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 const cache = require("../config/cache");
+const { getBreaker } = require("../utils/circuitBreaker");
+
+const aiBreaker = getBreaker("ai-backend");
 
 const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1";
 

@@ -264,19 +264,19 @@ class CoreParserFactory:
 
     @staticmethod
     def get_parser(document_type: str):
-        from app.services.pipeline.core.parsers.spreadsheet import (
-            AdvancedSpreadsheetParser,
-        )
-        from app.services.pipeline.core.parsers.pdf import AdvancedPDFParser
-        from app.services.pipeline.core.parsers.ocr import OCRParser
-
         if document_type == "spreadsheet":
+            from app.services.pipeline.core.parsers.spreadsheet import (
+                AdvancedSpreadsheetParser,
+            )
             return AdvancedSpreadsheetParser()
         elif document_type == "pdf":
+            from app.services.pipeline.core.parsers.pdf import AdvancedPDFParser
             return AdvancedPDFParser()
         elif document_type == "image":
+            from app.services.pipeline.core.parsers.ocr import OCRParser
             return OCRParser()
         # Fallback to OCR for unknown/scanned
+        from app.services.pipeline.core.parsers.ocr import OCRParser
         return OCRParser()
 
     @staticmethod

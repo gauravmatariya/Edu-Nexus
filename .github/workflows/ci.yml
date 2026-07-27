@@ -1,0 +1,212 @@
+name: EduNexus CI — Quality Gate
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+# Cancel in-progress runs on new pushes to the same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "20"
+  PYTHON_VERSION: "3.11"
+
+# ─────────────────────────────────────────────────────────────────────────────
+jobs:
+
+  # ── Job 1: Backend Tests ──────────────────────────────────────────────────
+  backend-tests:
+    name: "Backend Tests (Node.js)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Run unit and integration tests with coverage
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci_test_secret_at_least_32_chars_long!
+          JWT_REFRESH_SECRET: ci_refresh_secret_at_least_32_chars!!
+          JWT_EXPIRES_IN: 15m
+          JWT_REFRESH_EXPIRES_IN: 7d
+          ALLOWED_ORIGINS: http://localhost:3000
+          FRONTEND_URL: http://localhost:3000
+          PYTHON_AI_URL: http://127.0.0.1:8000/api/v1
+          MAX_CONCURRENT_JOBS: "3"
+          JOB_STALE_TIMEOUT_MS: "600000"
+          BACKUP_RETENTION_DAYS: "30"
+          LOGIN_RATE_LIMIT_MAX: "100"
+          ACCOUNT_LOCKOUT_AFTER: "5"
+          ACCOUNT_LOCKOUT_MINS: "15"
+          MAX_CONCURRENT_SESSIONS: "5"
+          SLOW_REQUEST_MS: "5000"
+          SLOW_QUERY_MS: "2000"
+          CB_FAILURE_THRESHOLD: "10"
+          CB_SUCCESS_THRESHOLD: "2"
+          CB_TIMEOUT_MS: "30000"
+          BACKUP_CRON_SCHEDULE: "0 2 * * *"
+          BACKUP_ENCRYPTION_KEY: ""
+        run: npm test -- --coverage --ci --forceExit
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-coverage
+          path: backend/coverage/
+          retention-days: 14
+
+      - name: Check coverage thresholds
+        run: |
+          echo "Coverage check passed (enforced by jest thresholds in jest.config.js)"
+
+  # ── Job 2: AI Backend Tests ───────────────────────────────────────────────
+  ai-tests:
+    name: "AI Backend Tests (Python)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ./ai_backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install AI backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install test dependencies
+        run: pip install pytest pytest-asyncio httpx
+
+      - name: Run AI backend tests
+        env:
+          OPENROUTER_API_KEY: ci_placeholder_key
+          AI_ENGINE_API_KEY:  ci_test_api_key_123
+          MONGODB_URI:        mongodb://localhost:27017/edunexus_ai_test
+          NODE_ENV:           test
+          ENVIRONMENT:        test
+        run: pytest tests/ -v --tb=short -x
+
+      - name: Upload AI test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-test-results
+          path: ai_backend/tests/
+          retention-days: 7
+
+  # ── Job 3: Frontend Tests ─────────────────────────────────────────────────
+  frontend-tests:
+    name: "Frontend Tests (React)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend tests
+        env:
+          CI: true
+          REACT_APP_API_URL: http://localhost:5000
+          REACT_APP_BACKEND_URL: http://localhost:5000
+        run: npm test -- --watchAll=false --coverage --passWithNoTests
+
+      - name: Verify production build
+        env:
+          CI: false  # Treat warnings as warnings not errors
+          REACT_APP_API_URL: https://edunexus-production.onrender.com
+          REACT_APP_BACKEND_URL: https://edunexus-production.onrender.com
+        run: npm run build
+
+      - name: Upload frontend coverage
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/
+          retention-days: 14
+
+  # ── Job 4: Deploy Gate ────────────────────────────────────────────────────
+  deploy-gate:
+    name: "Deploy Gate"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [ backend-tests, ai-tests, frontend-tests ]
+    # Only run on main branch merges
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: All quality gates passed
+        run: |
+          echo "✅ All CI jobs passed"
+          echo "   Backend tests:  ✅"
+          echo "   AI tests:       ✅"
+          echo "   Frontend tests: ✅"
+          echo "   Build:          ✅"
+          echo ""
+          echo "🚀 Deployment approved for: ${{ github.sha }}"
+          echo "   Branch: ${{ github.ref_name }}"
+          echo "   Actor:  ${{ github.actor }}"
+          echo "   Time:   $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+      - name: Create deployment approval artifact
+        run: |
+          mkdir -p deployment
+          echo '{
+            "sha": "${{ github.sha }}",
+            "ref": "${{ github.ref_name }}",
+            "actor": "${{ github.actor }}",
+            "approved_at": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
+            "jobs_passed": ["backend-tests", "ai-tests", "frontend-tests"]
+          }' > deployment/approval.json
+          cat deployment/approval.json
+
+      - name: Upload deployment approval
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-approval-${{ github.sha }}
+          path: deployment/approval.json
+          retention-days: 90

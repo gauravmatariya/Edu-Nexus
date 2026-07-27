@@ -1,32 +1,29 @@
 /**
  * server.js — Application entry point.
  *
- * Responsibilities:
- *  1. Load environment variables
- *  2. Create and configure the Express app
- *  3. Connect to MongoDB
- *  4. Mount route modules
- *  5. Start the HTTP server
- *
- * All business logic lives in:
- *  config/       — db, activityStore
- *  models/       — User, Student
- *  middleware/   — auth, upload
- *  services/     — driveService
- *  routes/       — auth, users, students, activities
+ * Phase 10: Enterprise production hardening.
+ *  - Central env validation (config/env.js)
+ *  - Observability: trace IDs, structured logging, metrics
+ *  - Liveness (/health) + Readiness (/ready) endpoints
+ *  - Startup gate: /api/* returns 503 until DB ready
+ *  - Proper graceful shutdown with connection drain
+ *  - Backup scheduler
+ *  - Circuit breakers for AI/Drive
  */
 
-require("dotenv").config();
+// env.js must be the VERY FIRST require — validates all env vars
+const { env }       = require("./config/env");
 
 const express       = require("express");
 const cors          = require("cors");
 const path          = require("path");
 const compression   = require("compression");
 const helmet        = require("helmet");
-const morgan        = require("morgan");
 const rateLimit     = require("express-rate-limit");
 const mongoSanitize = require("express-mongo-sanitize");
 const logger        = require("./utils/logger");
+const { requestTracer, performanceTracer, metricsHandler } = require("./middleware/observability");
+const { sanitizeOutput, requireHttps, validateContentType } = require("./middleware/security");
 
 const connectDB        = require("./config/db");
 const { seedDefaultUsers } = require("./models/User");
@@ -93,15 +90,19 @@ app.use(helmet({
 }));
 app.use(compression({
   level: 6,
-  threshold: 1024,        // Don't compress responses < 1 KB
+  threshold: 1024,
   filter: (req, res) => {
     if (req.headers['x-no-compression']) return false;
     return compression.filter(req, res);
   },
 }));
-app.use(morgan(process.env.NODE_ENV === "production" ? "tiny" : "dev", {
-  stream: { write: (message) => logger.info(message.trim()) }
-}));
+
+// Phase 10: Structured request tracing (replaces morgan)
+app.use(requestTracer);
+app.use(performanceTracer);
+app.use(requireHttps);
+app.use(sanitizeOutput);
+app.use(validateContentType);
 
 // Workaround for Express 5 where req.query is read-only
 app.use((req, res, next) => {
@@ -134,12 +135,54 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
   lastModified: true,
 }));
 
-// ── Health check ───────────────────────────────────────────────────────────
+// ── Health & Readiness Endpoints ─────────────────────────────────────────
+// /health  — LIVENESS: always 200 if process is alive (used by load balancers)
+// /ready   — READINESS: 200 only if DB is connected and critical services ready
+// /ping    — Simple keep-alive
+// /api/metrics — Operational metrics (admin-only, mounted after auth routes)
+
+let _dbReady = env.NODE_ENV === "test"; // Set to true after successful DB connection (or immediately in test mode)
+
 app.get("/health", (req, res) => {
-  res.json({ status: "ok", uptime: process.uptime() });
+  res.json({
+    status:  "ok",
+    uptime:  process.uptime(),
+    version: process.env.npm_package_version || "1.0.0",
+    env:     env.NODE_ENV,
+  });
+});
+
+app.get("/ready", (req, res) => {
+  const mongoose = require("mongoose");
+  const dbOk = mongoose.connection.readyState === 1;
+
+  if (!dbOk) {
+    return res.status(503).set("Retry-After", "5").json({
+      status:  "not_ready",
+      reason:  "Database not connected",
+      db:      "disconnected",
+    });
+  }
+
+  res.json({
+    status:   "ready",
+    db:       "connected",
+    uptime:   process.uptime(),
+  });
 });
 
 app.get("/ping", (req, res) => res.status(200).send("pong"));
+
+// ── Startup Gate — block /api/* until DB is ready ──────────────────────────
+app.use("/api", (req, res, next) => {
+  if (!_dbReady && env.NODE_ENV !== "test") {
+    return res.status(503).set("Retry-After", "5").json({
+      error:   "Service starting up. Please retry in a few seconds.",
+      code:    "SERVICE_STARTING",
+    });
+  }
+  next();
+});
 
 
 // ── Route mounting ─────────────────────────────────────────────────────────
@@ -241,71 +284,115 @@ const insightsRoutes = require("./routes/insights");
 app.use("/api/insights", insightsRoutes);
 
 
+// ── Metrics endpoint (admin-only) ─────────────────────────────────────────
+const { authenticateToken, authorizeRoles } = require("./middleware/auth");
+app.get("/api/metrics", authenticateToken,
+  authorizeRoles("super_admin", "university_admin", "institute_admin"),
+  metricsHandler
+);
+
 // ── Global error handler ───────────────────────────────────────────────────
 const errorHandler = require("./middleware/errorHandler");
 app.use(errorHandler);
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────
 
-const { seedDefaultModules } = require("./models/Module");
-const { seedDefaultMappings } = require("./models/FieldMapping");
+const { seedDefaultModules }   = require("./models/Module");
+const { seedDefaultMappings }  = require("./models/FieldMapping");
 const { startWorker: startQueueWorker } = require("./services/queueService");
-const { startBackgroundService } = require("./services/backgroundService");
+const { startBackgroundService }        = require("./services/backgroundService");
+const { startScheduledBackups }         = require("./services/backupService");
 
-// Start listening FIRST so Render always sees a running server.
-// MongoDB connection happens after — routes that need the DB will fail
-// gracefully with a 503 if the DB isn't ready yet.
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  logger.info(`🚀 Server running on port ${PORT}`);
-  logger.info(`   Environment: ${process.env.NODE_ENV || "development"}`);
-  logger.info(`   Frontend:    ${process.env.FRONTEND_URL || "http://localhost:3000"}`);
-  
-  // ── Render Keep-Alive Ping ───────────────────────────────────────────────
-  const selfUrl = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
-  setInterval(() => {
-    try {
+if (env.NODE_ENV !== "test") {
+  // Start listening FIRST — Render/cloud sees a running process immediately.
+  // /api/* is blocked by the startup gate until DB is ready.
+  const PORT    = env.PORT;
+  const _server = app.listen(PORT, () => {
+    logger.info("🚀 Server running", {
+      port:        PORT,
+      environment: env.NODE_ENV,
+      frontend:    env.FRONTEND_URL,
+    });
+
+    // Render keep-alive ping (prevents spin-down on free tier)
+    const selfUrl = env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
+    setInterval(() => {
       fetch(`${selfUrl}/ping`).catch(() => {});
-    } catch (e) {
-      // Ignore if fetch is not globally available in older Node
+    }, 10 * 60 * 1000).unref();
+  });
+
+  // Track open connections for graceful drain
+  const _connections = new Set();
+  _server.on("connection", (conn) => {
+    _connections.add(conn);
+    conn.on("close", () => _connections.delete(conn));
+  });
+
+  // Connect DB and seed data
+  (async () => {
+    try {
+      await connectDB();
+      await Promise.all([
+        seedDefaultUsers(),
+        seedDefaultModules(),
+        seedDefaultMappings(),
+      ]);
+      logger.info("✅ Database ready and default data seeded.");
+
+      // Mark DB as ready — releases startup gate
+      _dbReady = true;
+
+      // Start background services
+      startQueueWorker();
+      startBackgroundService();
+      startScheduledBackups();
+
+      logger.info("✅ All background services started.");
+    } catch (err) {
+      logger.error("❌ DB init error (server still running — requests return 503)", { err: err.message });
     }
-  }, 10 * 60 * 1000); // 10 minutes
+  })();
+
+  // ── Graceful Shutdown with connection drain ───────────────────────────────
+  const shutdown = (signal) => {
+    logger.info(`Graceful shutdown initiated (${signal})...`);
+    _dbReady = false; // Stop accepting new API requests
+
+    // Stop accepting new connections
+    _server.close(async () => {
+      logger.info("HTTP server closed — draining existing connections...");
+
+      // Force-close remaining connections after 10s
+      const forceClose = setTimeout(() => {
+        logger.warn("Forcing close of remaining connections");
+        _connections.forEach((conn) => conn.destroy());
+      }, 10_000);
+
+      forceClose.unref();
+
+      try {
+        const mongoose = require("mongoose");
+        await mongoose.connection.close(false);
+        logger.info("MongoDB connection closed.");
+        process.exit(0);
+      } catch (err) {
+        logger.error("Error during MongoDB disconnection", { err: err.message });
+        process.exit(1);
+      }
+    });
+  };
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT",  () => shutdown("SIGINT"));
+}
+
+// Handle unhandled promise rejections — log but don't crash in production
+process.on("unhandledRejection", (reason) => {
+  logger.error("Unhandled Promise Rejection", { reason: String(reason) });
+  if (env.NODE_ENV !== "production") process.exit(1);
 });
 
-// Connect DB and seed data after server is already listening
-(async () => {
-  try {
-    await connectDB();
-    // Seed users, modules, and field mappings in parallel — independent operations
-    await Promise.all([
-      seedDefaultUsers(),
-      seedDefaultModules(),
-      seedDefaultMappings(),
-    ]);
-    logger.info("✅ Database ready and default data seeded.");
-    // Start background workers after DB is ready
-    startQueueWorker();
-    startBackgroundService();
-  } catch (err) {
-    logger.error("❌ DB init error (server still running): %s", err.message);
-  }
-})();
-
-// ── Graceful Shutdown ─────────────────────────────────────────────────────
-const shutdown = () => {
-  logger.info("Graceful shutdown initiated...");
-  // Assuming a global 'server' reference could be kept, but here we just exit process
-  // after attempting to disconnect from MongoDB.
-  const mongoose = require("mongoose");
-  mongoose.connection.close(false).then(() => {
-    logger.info("MongoDB connection closed.");
-    process.exit(0);
-  }).catch(err => {
-    logger.error("Error during MongoDB disconnection: %s", err.message);
-    process.exit(1);
-  });
-};
-
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
-
+// Export Express app for Supertest integration/security tests.
+// Supertest creates its own ephemeral server; this does not conflict with
+// the _server started above (which is .unref()'d in test mode via jest --forceExit).
+module.exports = app;

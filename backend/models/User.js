@@ -1,122 +1,186 @@
 /**
- * models/User.js
+ * models/User.js — Enterprise user identity model.
  *
- * Single "users" collection.
- * Roles: student | faculty | super_admin
+ * Roles: student | faculty | admin | institute_admin | university_admin | super_admin
  *
- * The super_admin user is seeded automatically on server start.
- * email and enrollment_no are optional so that the seeded admin
- * doesn't require them.
+ * Phase 10 additions:
+ *  - sessions[]           — concurrent session tracking (max 5)
+ *  - failedLoginAttempts  — bruteforce lockout counter
+ *  - lockedUntil          — account lockout timestamp
+ *  - passwordChangedAt    — invalidate tokens issued before password change
+ *  - passwordHistory[]    — prevent last-5-password reuse
+ *  - permissions[]        — per-user permission overrides (delegation)
+ *  - mfaEnabled, mfaSecret — TOTP MFA support (opt-in)
  */
 
 const mongoose = require("mongoose");
 const bcrypt   = require("bcryptjs");
 const crypto   = require("crypto");
 
+// ── Session sub-schema ────────────────────────────────────────────────────
+const sessionSchema = new mongoose.Schema(
+  {
+    sessionId:  { type: String, required: true },
+    ip:         { type: String, default: "" },
+    deviceInfo: { type: String, default: "" },  // User-Agent truncated
+    createdAt:  { type: Date, default: Date.now },
+    lastUsed:   { type: Date, default: Date.now },
+    expiresAt:  { type: Date, required: true },
+  },
+  { _id: false }
+);
+
+// ── Main schema ───────────────────────────────────────────────────────────
 const userSchema = new mongoose.Schema(
   {
-    // ── Identity ─────────────────────────────────────────────────────
-    name: {
-      type:    String,
-      trim:    true,
-      default: ""
-    },
+    // ── Identity ─────────────────────────────────────────────────────────
+    name: { type: String, trim: true, default: "" },
     username: {
-      type:      String,
-      required:  true,
-      unique:    true,
-      trim:      true,
-      lowercase: true
+      type: String, required: true, unique: true, trim: true, lowercase: true
     },
 
-    // ── Contact (optional for seeded admin) ──────────────────────────
-    email: {
-      type:      String,
-      unique:    true,
-      sparse:    true,   // allows multiple documents with no email
-      trim:      true,
-      lowercase: true
-    },
-    mobile: {
-      type: String,
-      trim: true
-    },
-    dob: {
-      type: Date
-    },
-    enrollment_no: {
-      type:   String,
-      unique: true,
-      sparse: true,
-      trim:   true
-    },
+    // ── Contact ──────────────────────────────────────────────────────────
+    email: { type: String, unique: true, sparse: true, trim: true, lowercase: true },
+    mobile: { type: String, trim: true },
+    dob:    { type: Date },
+    enrollment_no: { type: String, unique: true, sparse: true, trim: true },
 
-    // ── Auth ──────────────────────────────────────────────────────────
-    password: {
-      type:     String,
-      required: true
-    },
+    // ── Auth ──────────────────────────────────────────────────────────────
+    password: { type: String, required: true },
 
-    // ── Role ──────────────────────────────────────────────────────────
+    // ── Password History (prevent reuse of last 5) ────────────────────────
+    passwordHistory: { type: [String], default: [] },
+
+    // ── Password Change Tracking (for token invalidation) ────────────────
+    passwordChangedAt: { type: Date, default: null },
+
+    // ── Account Lockout ───────────────────────────────────────────────────
+    failedLoginAttempts: { type: Number, default: 0 },
+    lockedUntil:         { type: Date, default: null },
+
+    // ── MFA (opt-in TOTP) ─────────────────────────────────────────────────
+    mfaEnabled:     { type: Boolean, default: false },
+    mfaSecret:      { type: String, default: null },  // Encrypted TOTP secret
+    mfaBackupCodes: { type: [String], default: [] }, // Hashed backup codes
+
+    // ── Role ──────────────────────────────────────────────────────────────
     role: {
       type:    String,
       enum:    ["student", "faculty", "super_admin", "admin", "university_admin", "institute_admin"],
-      default: "student"
-    },
-    instituteName: {
-      type: String,
-      trim: true,
-      default: ""
+      default: "student",
     },
 
-    // ── Department (mandatory for faculty, ignored for other roles) ───────
-    department: {
-      type:    String,
-      trim:    true,
-      default: ""
-    },
+    // ── Per-user permission overrides (delegation) ────────────────────────
+    permissions: { type: [String], default: [] },
 
-    // ── Internal ─────────────────────────────────────────────────────
-    userId: {
-      type:    String,
-      default: () => crypto.randomUUID()
-    },
-    modules: {
-      type:    Map,
-      of:      mongoose.Schema.Types.Mixed,
-      default: {}
-    },
-    created_at: {
-      type:    Date,
-      default: Date.now
-    },
+    // ── Organization ─────────────────────────────────────────────────────
+    instituteName: { type: String, trim: true, default: "" },
+    department:    { type: String, trim: true, default: "" },
 
-    // ── Google Drive (per-user OAuth tokens) ─────────────────────────
+    // ── Concurrent Sessions (max 5) ───────────────────────────────────────
+    sessions: { type: [sessionSchema], default: [] },
+
+    // ── Internal ─────────────────────────────────────────────────────────
+    userId: { type: String, default: () => crypto.randomUUID() },
+    modules: { type: Map, of: mongoose.Schema.Types.Mixed, default: {} },
+    created_at: { type: Date, default: Date.now },
+
+    // ── Google Drive (per-user OAuth tokens) ─────────────────────────────
     google: {
       access_token:  { type: String, default: null },
       refresh_token: { type: String, default: null },
-      expiry_date:   { type: Number, default: null },  // ms timestamp
-      email:         { type: String, default: null }   // connected Google account
-    }
+      expiry_date:   { type: Number, default: null },
+      email:         { type: String, default: null },
+    },
   },
   { minimize: false }
 );
 
-const User = mongoose.model("User", userSchema);
-
-// ── Indexes for common query patterns ─────────────────────────────────────
-// username and email already have `unique: true` in the schema (auto-indexed).
-// These additional indexes accelerate the most frequent lookup patterns.
+// ── Indexes ───────────────────────────────────────────────────────────────
 userSchema.index({ userId: 1 });
 userSchema.index({ role: 1, instituteName: 1 });
 userSchema.index({ role: 1, instituteName: 1, department: 1 });
+userSchema.index({ "sessions.sessionId": 1 });
+userSchema.index({ lockedUntil: 1 }, { sparse: true });
+
+// ── Instance methods ──────────────────────────────────────────────────────
 
 /**
- * seedDefaultUsers — called on every server start.
- *
- * Creates the default super_admin (username: admin, password: 123456)
- * if it does not already exist. Safe to call repeatedly.
+ * Check if account is currently locked.
  */
+userSchema.methods.isLocked = function () {
+  return this.lockedUntil && this.lockedUntil > new Date();
+};
+
+/**
+ * Record a failed login attempt. Lock account after threshold.
+ */
+userSchema.methods.recordFailedLogin = async function (maxAttempts = 5, lockMins = 15) {
+  this.failedLoginAttempts += 1;
+  if (this.failedLoginAttempts >= maxAttempts) {
+    this.lockedUntil = new Date(Date.now() + lockMins * 60 * 1000);
+  }
+  await this.save();
+};
+
+/**
+ * Reset failed login counter after successful login.
+ */
+userSchema.methods.resetLoginAttempts = async function () {
+  if (this.failedLoginAttempts > 0 || this.lockedUntil) {
+    this.failedLoginAttempts = 0;
+    this.lockedUntil = null;
+    await this.save();
+  }
+};
+
+/**
+ * Check if a password was recently used (last 5).
+ */
+userSchema.methods.isPasswordReused = async function (plainPassword) {
+  for (const hash of (this.passwordHistory || [])) {
+    if (await bcrypt.compare(plainPassword, hash)) return true;
+  }
+  return false;
+};
+
+/**
+ * Add a session. Evicts oldest session if > maxSessions.
+ */
+userSchema.methods.addSession = function (sessionData, maxSessions = 5) {
+  // Remove expired sessions first
+  const now = new Date();
+  this.sessions = this.sessions.filter((s) => s.expiresAt > now);
+
+  // Evict oldest if at capacity
+  if (this.sessions.length >= maxSessions) {
+    this.sessions.sort((a, b) => a.lastUsed - b.lastUsed);
+    this.sessions.shift();
+  }
+
+  this.sessions.push(sessionData);
+};
+
+/**
+ * Remove a specific session.
+ */
+userSchema.methods.removeSession = function (sessionId) {
+  this.sessions = this.sessions.filter((s) => s.sessionId !== sessionId);
+};
+
+/**
+ * Check if a token was issued before the last password change.
+ * @param {number} iat — JWT iat claim (seconds since epoch)
+ */
+userSchema.methods.tokenIssuedBeforePasswordChange = function (iat) {
+  if (!this.passwordChangedAt) return false;
+  return Math.floor(this.passwordChangedAt.getTime() / 1000) > iat;
+};
+
+// ── Model ─────────────────────────────────────────────────────────────────
+const User = mongoose.model("User", userSchema);
+
+// ── Seed default super admin ──────────────────────────────────────────────
 async function seedDefaultUsers() {
   try {
     const exists = await User.findOne({ username: "9328780791" });
@@ -131,12 +195,11 @@ async function seedDefaultUsers() {
       username:   "9328780791",
       password:   hashedPassword,
       role:       "super_admin",
-      created_at: new Date()
+      created_at: new Date(),
     });
 
     console.log("🌱 Default Super Admin created  →  username: 9328780791  |  password: 12081575");
   } catch (err) {
-    // Ignore duplicate-key races (two processes starting simultaneously)
     if (err.code !== 11000) {
       console.error("❌ seedDefaultUsers error:", err.message);
     }
