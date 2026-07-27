@@ -22,7 +22,7 @@
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--color-text-secondary);
-  border-bottom: 1px solid var(--surface-border);
+  border-bottom: 1px solid var(--color-surface-border);
 }
 
 /* Table body */
@@ -30,7 +30,7 @@
   padding: 1.25rem 1.5rem;
   font-size: 0.95rem;
   color: var(--color-text-primary);
-  border-bottom: 1px solid var(--surface-border);
+  border-bottom: 1px solid var(--color-surface-border);
 }
 
 .table-tbody .table-tr:last-child .table-td {
@@ -39,7 +39,7 @@
 
 /* Hover state */
 .table-hover .table-tbody .table-tr:hover {
-  background: var(--surface-hover);
+  background: var(--color-surface-hover);
 }
 
 /* Striped rows */

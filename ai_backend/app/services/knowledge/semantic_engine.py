@@ -13,6 +13,8 @@ from typing import List, Dict, Any, Tuple, Optional
 
 logger = logging.getLogger("ai_backend.knowledge.semantic")
 
+from app.services.intelligence.vector_store import vector_store
+
 # Lazy-loaded to avoid startup overhead
 _tfidf = None
 _fitted_corpus: List[str] = []
@@ -123,3 +125,38 @@ class SemanticMatchingEngine:
             ),
             1,
         )
+
+    # ── Phase 5: VectorStore Integration ────────────────────────────────────
+
+    @classmethod
+    def embed_and_index(cls, records: List[Dict[str, Any]]):
+        """Batch indexes records into the VectorStore."""
+        if not vector_store.is_available() or not records:
+            return
+            
+        doc_ids = []
+        texts = []
+        metadatas = []
+        
+        for r in records:
+            doc_ids.append(str(r.get("_id", r.get("id", ""))))
+            texts.append(f"{r.get('fieldName', '')} {r.get('standardKey', '')} {r.get('value', '')}")
+            metadatas.append({
+                "userId": r.get("userId", ""),
+                "instituteId": r.get("instituteId", ""),
+                "standardKey": r.get("standardKey", "")
+            })
+            
+        vector_store.index_batch(doc_ids, texts, metadatas)
+        logger.info(f"Indexed {len(records)} records in VectorStore.")
+
+    @classmethod
+    def semantic_search(cls, query: str, institute_id: str, top_k: int = 5) -> List[Dict[str, Any]]:
+        """Searches the VectorStore for semantic matches."""
+        if not vector_store.is_available():
+            # Fallback to TF-IDF if VectorStore is not available
+            return cls.find_semantic_duplicates(query, "", threshold=0.5)[:top_k]
+            
+        filters = {"instituteId": institute_id}
+        return vector_store.search(query, top_k=top_k, filters=filters)
+

@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import axios from 'axios';
 import App from './App';
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { IntelligenceProvider } from "./contexts/IntelligenceContext";
 
 // Global error handler for all arbitrary axios calls in the project
 axios.interceptors.response.use(
@@ -24,7 +25,9 @@ const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
     <ThemeProvider>
-      <App />
+      <IntelligenceProvider>
+        <App />
+      </IntelligenceProvider>
     </ThemeProvider>
   </React.StrictMode>
 );

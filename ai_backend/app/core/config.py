@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     ENABLE_JSON_LOGS: bool = True
 
+    # Intelligence Engine & VectorStore
+    VECTOR_STORE_PATH: str = "./vector_db"
+    USE_IN_MEMORY_VECTOR_STORE: bool = True
+    ANOMALY_DETECTION_THRESHOLD: float = 2.0  # standard deviations
+    PREDICTION_CONFIDENCE_THRESHOLD: int = 70
+
     # Settings config
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -185,7 +185,7 @@ const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLog
           </div>
           {!collapsed && (
             <span className="brand-name">
-              Edu<span style={{ color: "#818cf8" }}>Nexus</span>
+              Edu<span style={{ color: "var(--color-primary-hover)" }}>Nexus</span>
             </span>
           )}
         </div>

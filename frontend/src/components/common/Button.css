@@ -8,6 +8,7 @@
   letter-spacing: 0.5px;
   transition: var(--transition);
   border: none;
+  border-radius: var(--radius-md);
   cursor: pointer;
   touch-action: manipulation;
   position: relative;
@@ -34,14 +35,14 @@
 /* Variants */
 .btn-primary {
   background: var(--color-primary);
-  color: var(--bg-primary);
-  box-shadow: 0 4px 14px var(--primary-glow);
+  color: var(--color-bg-primary);
+  box-shadow: 0 4px 14px var(--color-primary-glow);
 }
 
 .btn-primary:hover {
   transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 8px 20px var(--primary-glow);
-  background: var(--primary-hover);
+  box-shadow: 0 8px 20px var(--color-primary-glow);
+  background: var(--color-primary-hover);
 }
 
 .btn-primary:active {
@@ -49,12 +50,13 @@
 }
 
 .btn-secondary {
-  background: var(--color-secondary);
-  color: var(--bg-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-surface-border);
+  color: var(--color-text-primary);
 }
 
 .btn-secondary:hover {
-  background: var(--color-secondary-hover);
+  background: var(--color-surface-hover);
   transform: translateY(-2px) scale(1.02);
 }
 
@@ -144,7 +146,7 @@
 
 /* Dark/light mode adjustments */
 body.light-theme .btn-primary {
-  color: var(--bg-primary);
+  color: var(--color-bg-primary);
 }
 
 /* Hover lift for all buttons */

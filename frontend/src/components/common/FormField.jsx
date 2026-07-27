@@ -22,7 +22,7 @@ function FormField({ field, value, onChange, showLabel = true, className = "inpu
     switch (field.type) {
       case "select":
         return (
-          <select value={value} onChange={handleChange}>
+          <select className="form-select" value={value} onChange={handleChange}>
             <option value="" disabled>
               Select…
             </option>
@@ -37,23 +37,19 @@ function FormField({ field, value, onChange, showLabel = true, className = "inpu
       case "textarea":
         return (
           <textarea
+            className="form-textarea"
             value={value}
             onChange={handleChange}
             placeholder={`Enter ${field.label.toLowerCase()}`}
             rows={3}
-            style={{
-              padding: "0.7rem 1rem",
-              border: "1px solid var(--border-color)",
-              borderRadius: "8px",
-              fontFamily: "inherit",
-              resize: "vertical",
-            }}
+            style={{ resize: "vertical" }}
           />
         );
 
       default:
         return (
           <input
+            className="form-input"
             type={field.type}
             value={value}
             onChange={handleChange}
@@ -70,10 +66,10 @@ function FormField({ field, value, onChange, showLabel = true, className = "inpu
       style={isWide ? { gridColumn: "1 / -1" } : {}}
     >
       {showLabel && (
-        <label>
+        <label className="form-group-label">
           {field.label}
           {field.required && (
-            <span style={{ color: "#ef4444", marginLeft: "2px" }}>*</span>
+            <span style={{ color: "var(--color-error)", marginLeft: "4px" }}>*</span>
           )}
         </label>
       )}

@@ -23,6 +23,7 @@ import LoginPage from "./pages/auth/LoginPage";
 // Common
 import Toast from "./components/common/Toast";
 import Modal from "./components/common/Modal";
+import GlobalAIChat from "./components/common/GlobalAIChat";
 
 // Hooks
 import useAuth  from "./hooks/useAuth";
@@ -380,6 +381,9 @@ function App() {
 
       {/* ── Toast ────────────────────────────────────────────────── */}
       <Toast message={toast.message} type={toast.type} />
+
+      {/* ── Global AI Chat ───────────────────────────────────────── */}
+      {isLoggedIn && <GlobalAIChat />}
     </div>
   );
 }

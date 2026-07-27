@@ -280,6 +280,23 @@ class CopilotEngine:
         start_time = time.time()
         db = get_db()
 
+        # Build Institutional Context
+        from app.services.intelligence.context_engine import InstitutionalContextEngine
+        
+        # Attempt to get user role
+        user_doc = await db.users.find_one({"userId": context.user_id})
+        role = user_doc.get("role", "unknown") if user_doc else "unknown"
+
+        institutional_context = await InstitutionalContextEngine.build_context(
+            user_id=context.user_id,
+            institute_id=context.institute_id,
+            role=role,
+            department=context.department,
+            module_id=context.module_id,
+            form_id=context.form_id,
+            section_id=context.section_id,
+        )
+
         recommendations = []
         warnings = []
 
@@ -295,6 +312,15 @@ class CopilotEngine:
 
             consistency_recs = await ConsistencyAnalyzer.analyze(db, context)
             recommendations.extend(consistency_recs)
+            
+            from app.services.copilot.accreditation_analyzer import AccreditationGapAnalyzer
+            from app.services.copilot.workflow_analyzer import WorkflowHealthAnalyzer
+            
+            accreditation_recs = await AccreditationGapAnalyzer.analyze(db, institutional_context)
+            recommendations.extend(accreditation_recs)
+            
+            workflow_recs = await WorkflowHealthAnalyzer.analyze(db, institutional_context)
+            recommendations.extend(workflow_recs)
 
             # Batch priority classification using numpy
             recommendations = PriorityEngine.batch_classify(recommendations)

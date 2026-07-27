@@ -204,6 +204,10 @@ app.use("/api/autofill", autoFillRoutes);
 const copilotRoutes = require("./routes/copilot");
 app.use("/api/copilot", copilotRoutes);
 
+// AI Chat Interface
+const chatRoutes = require("./routes/chat");
+app.use("/api/chat", chatRoutes);
+
 // Processing Queue (Phase 5)
 const queueRoutes = require("./routes/queue");
 app.use("/api/queue", queueRoutes);

@@ -419,7 +419,7 @@ export default function AIManager({
       return { ...mod, fields };
     });
   };
-
+    
   const removeField = (modIdx, fieldIdx) => {
     updateModuleAt(modIdx, (mod) => ({
       ...mod,

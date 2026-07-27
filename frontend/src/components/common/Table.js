@@ -64,4 +64,4 @@ Table.Cell = ({ children, className, ...props }) => (
 );
 Table.Cell.displayName = "Table.Cell";
 
-export default Table;
+export default React.memo(Table);

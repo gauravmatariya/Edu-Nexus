@@ -64,12 +64,12 @@ const VIEW_TITLES = {
 };
 
 const ROLE_DISPLAY = {
-  super_admin:      { label: "Super Admin",      color: "#f87171" },
-  university_admin: { label: "University Admin", color: "#f472b6" },
-  institute_admin:  { label: "Institute Admin",  color: "#c084fc" },
-  admin:            { label: "Administrator",    color: "#a5b4fc" },
-  faculty:          { label: "Faculty",          color: "#6ee7b7" },
-  student:          { label: "Student",          color: "#fcd34d" },
+  super_admin:      { label: "Super Admin",      color: "var(--color-error)" },
+  university_admin: { label: "University Admin", color: "var(--color-accent-pink)" },
+  institute_admin:  { label: "Institute Admin",  color: "var(--color-accent-purple)" },
+  admin:            { label: "Administrator",    color: "var(--color-accent-blue)" },
+  faculty:          { label: "Faculty",          color: "var(--color-success)" },
+  student:          { label: "Student",          color: "var(--color-warning)" },
 };
 
 // ── Relative time helper ──

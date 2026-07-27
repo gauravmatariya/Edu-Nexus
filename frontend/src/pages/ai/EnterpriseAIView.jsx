@@ -16,6 +16,9 @@ import "./EnterpriseAIView.css";
 
 const TABS = {
   SEARCH: "Search",
+  CHAT: "Chat",
+  ANOMALIES: "Anomalies",
+  PREDICTIONS: "Predictions",
   SUGGESTIONS: "Suggestions",
   REPORTS: "Reports",
   INSIGHTS: "Insights",
@@ -61,6 +64,10 @@ export default function EnterpriseAIView({ user, showToast }) {
   // ── Backup ──
   const [backups, setBackups] = useState([]);
 
+  // ── Anomalies & Predictions ──
+  const [anomalies, setAnomalies] = useState([]);
+  const [predictions, setPredictions] = useState([]);
+
   useEffect(() => {
     if (activeTab === TABS.SUGGESTIONS) {
       loadSuggestions();
@@ -72,9 +79,37 @@ export default function EnterpriseAIView({ user, showToast }) {
       loadBackups();
     } else if (activeTab === TABS.SEARCH) {
       loadRecommendations();
+    } else if (activeTab === TABS.ANOMALIES) {
+      loadAnomalies();
+    } else if (activeTab === TABS.PREDICTIONS) {
+      loadPredictions();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, isAdmin]);
+
+  const loadAnomalies = async () => {
+    setLoading(true);
+    try {
+      const { fetchAnomalies } = require("../../services/api");
+      const res = await fetchAnomalies(user?.instituteName || "unknown");
+      setAnomalies(res.anomalies || []);
+    } catch (e) {
+      console.error(e);
+    }
+    setLoading(false);
+  };
+
+  const loadPredictions = async () => {
+    setLoading(true);
+    try {
+      const { fetchPredictions } = require("../../services/api");
+      const res = await fetchPredictions(user?.instituteName || "unknown");
+      setPredictions(res.predictions || []);
+    } catch (e) {
+      console.error(e);
+    }
+    setLoading(false);
+  };
 
   const loadSuggestions = async () => {
     setLoading(true);
@@ -235,6 +270,79 @@ export default function EnterpriseAIView({ user, showToast }) {
       {/* Content Panels */}
       <div style={{ minHeight: "400px" }}>
         <AnimatePresence mode="wait">
+          {activeTab === TABS.CHAT && (
+            <motion.div
+              key="chat-tab"
+              variants={containerVariants}
+              initial="hidden"
+              animate="visible"
+              exit="hidden"
+            >
+              <div className="ai-empty-state">
+                <span className="ai-empty-icon">💬</span>
+                <h3>AI Chat Assistant</h3>
+                <p>Use the floating Copilot button on the right to start a conversation.</p>
+              </div>
+            </motion.div>
+          )}
+          {activeTab === TABS.ANOMALIES && (
+            <motion.div
+              key="anomalies-tab"
+              variants={containerVariants}
+              initial="hidden"
+              animate="visible"
+              exit="hidden"
+            >
+              {loading ? (
+                <div className="ai-loading">Scanning for anomalies...</div>
+              ) : anomalies.length === 0 ? (
+                <div className="ai-empty-state">
+                  <span className="ai-empty-icon">🛡️</span>
+                  <h3>No Anomalies Detected</h3>
+                  <p>Your institutional data looks clean.</p>
+                </div>
+              ) : (
+                <div className="ai-results-grid">
+                  {anomalies.map((anom) => (
+                    <motion.div key={anom.anomaly_id} variants={itemVariants} className="ai-result-card">
+                      <h4>{anom.category}</h4>
+                      <p>{anom.description}</p>
+                      <p className="ai-meta">Severity: {anom.severity}</p>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          )}
+          {activeTab === TABS.PREDICTIONS && (
+            <motion.div
+              key="predictions-tab"
+              variants={containerVariants}
+              initial="hidden"
+              animate="visible"
+              exit="hidden"
+            >
+              {loading ? (
+                <div className="ai-loading">Generating predictions...</div>
+              ) : predictions.length === 0 ? (
+                <div className="ai-empty-state">
+                  <span className="ai-empty-icon">🔮</span>
+                  <h3>No Critical Predictions</h3>
+                  <p>Everything is on track.</p>
+                </div>
+              ) : (
+                <div className="ai-results-grid">
+                  {predictions.map((pred) => (
+                    <motion.div key={pred.prediction_id} variants={itemVariants} className="ai-result-card">
+                      <h4>{pred.target}</h4>
+                      <p>{pred.forecast}</p>
+                      <p className="ai-meta">Confidence: {pred.confidence}%</p>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          )}
           {activeTab === TABS.SEARCH && (
             <motion.div
               key="search-tab"

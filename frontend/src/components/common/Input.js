@@ -62,4 +62,4 @@ Input.defaultProps = {
   className: "",
 };
 
-export default Input;
+export default React.memo(Input);

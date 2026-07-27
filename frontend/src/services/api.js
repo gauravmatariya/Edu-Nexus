@@ -338,6 +338,19 @@ export const saveAssignedModuleProgress = (id, formData) =>
 export const submitAssignedModule = (id, formData) =>
   backendApi.put(`/api/assigned-modules/${id}/submit`, { formData }).then((r) => r.data);
 
+// ── Chat, Anomalies, Predictions ──
+export const fetchAnomalies = async (instituteId) => {
+  const res = await api.get(`/anomaly/active/${instituteId}`);
+  return res.data;
+};
+
+export const fetchPredictions = async (instituteId) => {
+  // Assuming predictive routes are added similar to anomaly
+  const res = await api.get(`/predictive/risks/${instituteId}`);
+  return res.data;
+};
+
+// ── Search & Suggestions ────────────────────────────────────────────────────
 // ── Admin Submissions ────────────────────────────────────────────────────
 export const fetchAdminSubmissions = (moduleId = "") =>
   backendApi.get("/api/assigned-modules/admin/submissions", { params: moduleId ? { moduleId } : {} }).then((r) => r.data);

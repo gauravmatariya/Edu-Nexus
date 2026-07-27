@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-
+import { motion, AnimatePresence } from "framer-motion";
 /**
  * Toast — Premium animated notification banner.
  *
@@ -44,12 +44,45 @@ function Toast({ message, type }) {
   const icon = icons[type] || icons.info;
 
   return (
-    <div className={`toast-container ${visible ? "visible" : ""} ${type || ""}`}>
-      <div className="toast-content">
-        <span className="toast-icon">{icon}</span>
-        <span className="toast-message">{message}</span>
-      </div>
-    </div>
+    <AnimatePresence>
+      {visible && (
+        <motion.div 
+          initial={{ opacity: 0, y: -20, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -20, scale: 0.9 }}
+          transition={{ type: "spring", stiffness: 300, damping: 20 }}
+          className={`toast-container ${type || ""}`}
+          style={{
+            position: 'fixed',
+            top: '20px',
+            right: '20px',
+            zIndex: 'var(--z-index-toast, 1070)',
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-surface-border)',
+            borderRadius: 'var(--radius-lg)',
+            boxShadow: 'var(--shadow-lg)',
+            padding: '12px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            color: 'var(--color-text-primary)'
+          }}
+        >
+          <div className="toast-content" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <span className="toast-icon" style={{ 
+              color: type === 'success' ? 'var(--color-success)' : 
+                     type === 'error' ? 'var(--color-error)' : 
+                     type === 'warning' ? 'var(--color-warning)' : 'var(--color-info)' 
+            }}>
+              {icon}
+            </span>
+            <span className="toast-message" style={{ fontSize: '0.9rem', fontWeight: 500 }}>
+              {message}
+            </span>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

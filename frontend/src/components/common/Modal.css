@@ -73,7 +73,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 1.5rem 1.5rem 1rem;
-  border-bottom: 1px solid var(--surface-border);
+  border-bottom: 1px solid var(--color-surface-border);
 }
 
 .modal-title {
@@ -101,8 +101,8 @@
 
 .modal-close-btn:hover {
   color: var(--color-text-primary);
-  background: var(--bg-hover);
-  border-radius: var(--radius-pill);
+  background: var(--color-bg-hover);
+  border-radius: var(--radius-full);
 }
 
 /* Modal body */
