@@ -107,15 +107,15 @@ class LLMFallbackEngine:
         if not uncertain_fields:
             return self.call_logs
 
-        # Check if OpenRouter is configured
+        # Check if AI Provider Manager is configured
         try:
-            from app.services.ai.openrouter import openrouter
+            from app.services.ai.manager import ai_manager
 
-            if not openrouter.is_configured():
-                logger.warning("LLM fallback: OpenRouter not configured. Skipping.")
+            if not ai_manager.is_configured():
+                logger.warning("LLM fallback: AI Provider Manager not configured. Skipping.")
                 return self.call_logs
         except Exception:
-            logger.warning("LLM fallback: Could not import OpenRouter. Skipping.")
+            logger.warning("LLM fallback: Could not import AI Provider Manager. Skipping.")
             return self.call_logs
 
         # Batch uncertain fields into a single LLM call
@@ -141,7 +141,7 @@ class LLMFallbackEngine:
         # Call LLM
         try:
             start = time.time()
-            from app.services.ai.openrouter import openrouter
+            from app.services.ai.manager import ai_manager
 
             system_prompt = (
                 "You are a field-type classifier for academic document forms. "
@@ -151,7 +151,7 @@ class LLMFallbackEngine:
                 'Respond with a JSON array of objects: [{"label": "...", "type": "...", "confidence": 0.0-1.0}]'
             )
 
-            response_text = await openrouter.chat_completion(
+            response_text = await ai_manager.chat_completion(
                 system_prompt,
                 prompt,
                 {"temperature": 0.1, "response_format": {"type": "json_object"}},
@@ -159,7 +159,7 @@ class LLMFallbackEngine:
 
             latency = (time.time() - start) * 1000
             call_log.latency_ms = latency
-            call_log.model_used = "openrouter"
+            call_log.model_used = "ai_manager"
             call_log.prompt_summary = f"Classify {len(uncertain_fields)} fields"
 
             # Parse and validate response

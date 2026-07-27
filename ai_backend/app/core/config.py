@@ -17,13 +17,18 @@ class Settings(BaseSettings):
     def effective_mongo_uri(self) -> str:
         return self.MONGO_URI
 
-    # OpenRouter
-    OPENROUTER_API_KEY: str = ""
+    # Groq (Primary)
+    GROQ_API_KEY: str = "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"
+    GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+    GROQ_DEFAULT_MODEL: str = "llama-3.3-70b-versatile"
+
+    # OpenRouter (Fallback)
+    OPENROUTER_API_KEY: str = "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"
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
     AI_MODEL: str = "google/gemma-4-31b-it:free"
     DEFAULT_MODEL: str = "google/gemma-4-31b-it:free"
     AI_MODEL_FALLBACK: str = "meta-llama/llama-3.3-70b-instruct:free"
-    AI_MODEL_FALLBACKS: str = ""
+    AI_MODEL_FALLBACKS: str = "google/gemma-4-31b-it:free"
     OPENAI_TIMEOUT_MS: int = 180000
     OPENAI_MAX_TOKENS: int = 16384
     AI_CHUNK_MAX_TOKENS: int = 8192

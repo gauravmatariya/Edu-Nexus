@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from app.db.connection import get_db
-from app.services.ai.openrouter import openrouter
+from app.services.ai.manager import ai_manager
 from app.services.ai.auto_model import auto_model_selector
 from app.core.config import settings
 from app.schemas.responses import StatusResponse, TestConnectionResponse
@@ -50,16 +50,13 @@ async def health_check() -> dict:
         health["components"]["mongodb"] = "error"
         health["status"] = "degraded"
 
-    # 2. OpenRouter Check — use singleton's is_configured()
+    # 2. AI Provider Check — use manager's is_configured()
     try:
-        if openrouter.is_configured():
-            health["components"]["openrouter"] = "configured"
-            health["configured"] = True
-        else:
-            health["components"]["openrouter"] = "missing_key"
-            health["status"] = "degraded"
+        manager_status = ai_manager.get_status()
+        health["configured"] = manager_status["configured"]
+        health["components"]["ai_manager"] = manager_status
     except Exception as e:
-        health["components"]["openrouter"] = "error"
+        health["components"]["ai_manager"] = "error"
         health["status"] = "degraded"
 
     # 3. Tesseract Check (optional — don't fail if not installed)
@@ -85,33 +82,45 @@ async def health_check() -> dict:
 @router.get("/test")
 async def test_ai_connection() -> dict:
     """
-    Test live connectivity to the upstream OpenRouter AI service.
+    Test live connectivity to the upstream AI service.
 
     Returns the success status and message from the connectivity test.
     """
-    if not openrouter.is_configured():
-        return {"success": False, "message": "OpenRouter API key is not configured."}
+    if not ai_manager.is_configured():
+        return {"success": False, "message": "AI Provider is not configured."}
 
-    client = openrouter.get_http_client()
+    manager_status = ai_manager.get_status()
+    primary = manager_status.get("primary")
+    
+    if primary == "groq":
+        client = ai_manager.groq.get_http_client()
+        url = f"{settings.GROQ_BASE_URL}/models"
+        key = settings.GROQ_API_KEY
+        name = "Groq"
+    else:
+        client = ai_manager.openrouter.get_http_client()
+        url = f"{settings.OPENROUTER_BASE_URL}/models"
+        key = settings.OPENROUTER_API_KEY
+        name = "OpenRouter"
+
     try:
         response = await client.get(
-            f"{settings.OPENROUTER_BASE_URL}/models",
-            headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
+            url,
+            headers={"Authorization": f"Bearer {key}"},
         )
         if response.status_code == 200:
             data = response.json()
             model_count = len(data.get("data", []))
             return {
                 "success": True,
-                "message": f"Successfully connected to OpenRouter AI. {model_count} models available.",
-                "model": settings.AI_MODEL,
+                "message": f"Successfully connected to {name} AI. {model_count} models available.",
             }
         return {
             "success": False,
-            "message": f"OpenRouter returned {response.status_code}",
+            "message": f"{name} returned {response.status_code}",
         }
     except Exception as e:
         return {
             "success": False,
-            "message": f"Failed to connect to OpenRouter: {str(e)}",
+            "message": f"Failed to connect to {name}: {str(e)}",
         }

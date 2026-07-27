@@ -5,7 +5,7 @@ from typing import Dict, Any, List, Optional
 from datetime import datetime
 
 from app.schemas.intelligence_schemas import InstitutionalContext, ChatMessage
-from app.services.ai.openrouter import OpenRouterProvider
+from app.services.ai.manager import ai_manager
 from app.services.intelligence.prompt_templates import (
     CONTEXT_AWARE_RECOMMENDATION_PROMPT,
     CONVERSATIONAL_QUERY_PROMPT,
@@ -19,7 +19,7 @@ class ReasoningEngine:
     """Central AI reasoning orchestrator."""
 
     def __init__(self):
-        self.provider = OpenRouterProvider()
+        self.provider = ai_manager
 
     async def generate_recommendations(self, context: InstitutionalContext) -> List[Dict[str, Any]]:
         """Generates proactive recommendations based on institutional context."""

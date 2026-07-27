@@ -15,7 +15,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime, timezone
 
 from app.db.connection import get_db
-from app.services.ai.openrouter import OpenRouterProvider
+from app.services.ai.manager import ai_manager
 from app.core.config import settings
 
 logger = logging.getLogger("ai_backend.intelligence.analytics")
@@ -100,7 +100,7 @@ class AnalyticsEngine:
     """AI-powered analytics engine for institutional intelligence."""
 
     def __init__(self):
-        self.provider = OpenRouterProvider()
+        self.provider = ai_manager
 
     async def generate_executive_insights(
         self,

@@ -1,7 +1,7 @@
 import json
 import time
 from typing import Dict, Any, List
-from app.services.ai.openrouter import openrouter
+from app.services.ai.manager import ai_manager
 from app.schemas.module_schemas import (
     ModuleSchema,
     ModuleDetectRequest,
@@ -102,8 +102,8 @@ Example format:
 
             user_message = f"Please analyze the following data and extract the modules structure:\n\n{json.dumps(input_data, indent=2)}"
 
-            logger.info("Calling OpenRouter for module detection")
-            response_text = await openrouter.chat_completion(
+            logger.info("Calling AI Manager for module detection")
+            response_text = await ai_manager.chat_completion(
                 cls.SYSTEM_PROMPT,
                 user_message,
                 {"response_format": {"type": "json_object"}},
