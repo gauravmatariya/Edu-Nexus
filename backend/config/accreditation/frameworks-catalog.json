@@ -1,0 +1,205 @@
+[
+  {
+    "id": "naac",
+    "name": "NAAC (National Assessment and Accreditation Council)",
+    "shortName": "NAAC",
+    "region": "India",
+    "country": "IN",
+    "authority": "University Grants Commission (UGC)",
+    "website": "https://naac.gov.in",
+    "active": true,
+    "requiresFields": [
+      "criterion_1_curricular_aspects",
+      "criterion_2_teaching_learning",
+      "criterion_3_research_innovations",
+      "criterion_4_infrastructure",
+      "criterion_5_student_support",
+      "criterion_6_governance",
+      "criterion_7_institutional_values"
+    ],
+    "reportingCycles": "5 years",
+    "gradeScale": ["A++", "A+", "A", "B++", "B+", "B", "C", "D"],
+    "description": "India's primary higher education accreditation body. Assesses universities and colleges on 7 criteria."
+  },
+  {
+    "id": "nba",
+    "name": "NBA (National Board of Accreditation)",
+    "shortName": "NBA",
+    "region": "India",
+    "country": "IN",
+    "authority": "All India Council for Technical Education (AICTE)",
+    "website": "https://nbaind.org",
+    "active": true,
+    "requiresFields": [
+      "program_outcomes",
+      "course_outcomes",
+      "student_performance",
+      "faculty_qualifications",
+      "facilities",
+      "continuous_improvement"
+    ],
+    "reportingCycles": "3 years",
+    "gradeScale": ["Tier 1", "Tier 2"],
+    "description": "Accredits technical education programs at diploma, UG and PG levels in India."
+  },
+  {
+    "id": "nirf",
+    "name": "NIRF (National Institutional Ranking Framework)",
+    "shortName": "NIRF",
+    "region": "India",
+    "country": "IN",
+    "authority": "Ministry of Education, Government of India",
+    "website": "https://nirfindia.org",
+    "active": true,
+    "requiresFields": [
+      "teaching_learning_resources",
+      "research_professional_practice",
+      "graduation_outcomes",
+      "outreach_inclusivity",
+      "perception"
+    ],
+    "reportingCycles": "annual",
+    "description": "Annual ranking framework issued by MoE for Indian universities across 13 categories."
+  },
+  {
+    "id": "abet",
+    "name": "ABET",
+    "shortName": "ABET",
+    "region": "United States",
+    "country": "US",
+    "authority": "Accreditation Board for Engineering and Technology",
+    "website": "https://abet.org",
+    "active": true,
+    "requiresFields": [
+      "student_outcomes",
+      "program_educational_objectives",
+      "continuous_improvement",
+      "curriculum",
+      "faculty",
+      "facilities",
+      "institutional_support"
+    ],
+    "reportingCycles": "6 years",
+    "description": "Accredits programs in applied and natural science, computing, engineering and engineering technology."
+  },
+  {
+    "id": "sacscoc",
+    "name": "SACSCOC",
+    "shortName": "SACSCOC",
+    "region": "United States",
+    "country": "US",
+    "authority": "Southern Association of Colleges and Schools Commission on Colleges",
+    "website": "https://sacscoc.org",
+    "active": true,
+    "requiresFields": [
+      "integrity",
+      "mission",
+      "governance",
+      "curriculum",
+      "faculty",
+      "student_affairs",
+      "financial_resources",
+      "physical_resources",
+      "institutional_effectiveness"
+    ],
+    "reportingCycles": "10 years",
+    "description": "Regional accreditor for degree-granting institutions in the Southern US."
+  },
+  {
+    "id": "hlc",
+    "name": "HLC (Higher Learning Commission)",
+    "shortName": "HLC",
+    "region": "United States",
+    "country": "US",
+    "authority": "Higher Learning Commission",
+    "website": "https://hlcommission.org",
+    "active": true,
+    "requiresFields": [
+      "mission",
+      "integrity",
+      "teaching_quality",
+      "evaluation_improvement",
+      "resources_planning"
+    ],
+    "reportingCycles": "10 years",
+    "description": "Accredits degree-granting post-secondary educational institutions in the North Central region."
+  },
+  {
+    "id": "qaa",
+    "name": "QAA (Quality Assurance Agency for Higher Education)",
+    "shortName": "QAA",
+    "region": "United Kingdom",
+    "country": "GB",
+    "authority": "Quality Assurance Agency",
+    "website": "https://qaa.ac.uk",
+    "active": true,
+    "requiresFields": [
+      "academic_standards",
+      "quality_of_learning",
+      "information_assurance",
+      "enhancement"
+    ],
+    "reportingCycles": "6 years",
+    "description": "UK's quality body for higher education standards and enhancement."
+  },
+  {
+    "id": "teqsa",
+    "name": "TEQSA (Tertiary Education Quality and Standards Agency)",
+    "shortName": "TEQSA",
+    "region": "Australia",
+    "country": "AU",
+    "authority": "Tertiary Education Quality and Standards Agency",
+    "website": "https://teqsa.gov.au",
+    "active": true,
+    "requiresFields": [
+      "student_participation",
+      "learning_environment",
+      "teaching_quality",
+      "institutional_quality_assurance",
+      "governance"
+    ],
+    "reportingCycles": "7 years",
+    "description": "Australia's national regulator and quality assurance agency for higher education."
+  },
+  {
+    "id": "mqa",
+    "name": "MQA (Malaysian Qualifications Agency)",
+    "shortName": "MQA",
+    "region": "Asia",
+    "country": "MY",
+    "authority": "Malaysian Qualifications Agency",
+    "website": "https://mqa.gov.my",
+    "active": true,
+    "requiresFields": [
+      "curriculum_design",
+      "teaching_learning",
+      "student_assessment",
+      "student_selection",
+      "academic_staff",
+      "educational_resources",
+      "programme_monitoring"
+    ],
+    "reportingCycles": "5 years",
+    "description": "Malaysia's national qualifications framework and programme accreditation body."
+  },
+  {
+    "id": "aicte",
+    "name": "AICTE (All India Council for Technical Education)",
+    "shortName": "AICTE",
+    "region": "India",
+    "country": "IN",
+    "authority": "AICTE",
+    "website": "https://aicte-india.org",
+    "active": true,
+    "requiresFields": [
+      "faculty_qualifications",
+      "infrastructure",
+      "curriculum",
+      "student_welfare",
+      "governance",
+      "financial_stability"
+    ],
+    "reportingCycles": "annual",
+    "description": "Regulatory body for technical education institutions in India. Mandatory approval for technical programs."
+  }
+]

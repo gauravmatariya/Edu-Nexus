@@ -1,0 +1,143 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# EduNexus — Production Docker Compose
+# Full stack: Backend + AI Backend + Nginx Proxy
+# Usage: docker-compose -f deploy/docker-compose.prod.yml up -d
+# ─────────────────────────────────────────────────────────────────────────────
+
+version: "3.9"
+
+networks:
+  edunexus-internal:
+    driver: bridge
+  edunexus-external:
+    driver: bridge
+
+volumes:
+  backend-uploads:
+    driver: local
+  backend-logs:
+    driver: local
+  backend-backups:
+    driver: local
+  ai-logs:
+    driver: local
+  ai-chroma:
+    driver: local
+  nginx-certs:
+    driver: local
+
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+
+  # ── Nginx Reverse Proxy ─────────────────────────────────────────────────────
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: edunexus-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/edunexus.conf:/etc/nginx/conf.d/default.conf:ro
+      - nginx-certs:/etc/nginx/certs:ro
+    networks:
+      - edunexus-external
+      - edunexus-internal
+    depends_on:
+      backend:
+        condition: service_healthy
+      ai-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Node.js Backend ─────────────────────────────────────────────────────────
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY}/backend:${DEPLOY_SHA:-production-latest}
+    container_name: edunexus-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      MONGODB_URI: ${MONGODB_URI}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      FRONTEND_URL: ${FRONTEND_URL}
+      PYTHON_AI_URL: http://ai-backend:8000/api/v1
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-5}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      SLOW_REQUEST_MS: ${SLOW_REQUEST_MS:-2000}
+      SLOW_QUERY_MS: ${SLOW_QUERY_MS:-1000}
+      ANOMALY_ERROR_RATE_THRESHOLD: ${ANOMALY_ERROR_RATE_THRESHOLD:-0.05}
+      ANOMALY_LATENCY_SIGMA_THRESHOLD: ${ANOMALY_LATENCY_SIGMA_THRESHOLD:-3}
+    volumes:
+      - backend-uploads:/app/uploads
+      - backend-logs:/app/logs
+      - backend-backups:/app/backups
+    networks:
+      - edunexus-internal
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:5000/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 40s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ── Python AI Backend ───────────────────────────────────────────────────────
+  ai-backend:
+    image: ghcr.io/${GITHUB_REPOSITORY}/ai-backend:${DEPLOY_SHA:-production-latest}
+    container_name: edunexus-ai-backend
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: production
+      PORT: 8000
+      MONGODB_URI: ${MONGODB_URI}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      AI_ENGINE_API_KEY: ${AI_ENGINE_API_KEY}
+    volumes:
+      - ai-logs:/app/logs
+      - ai-chroma:/app/chroma_data
+    networks:
+      - edunexus-internal
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 15s
+      start_period: 60s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"

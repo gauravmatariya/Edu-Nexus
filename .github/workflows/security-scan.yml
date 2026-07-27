@@ -1,0 +1,225 @@
+name: EduNexus — Security Scan
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"   # Every Monday at 03:00 UTC
+  push:
+    branches: [main]
+    paths:
+      - "**/package.json"
+      - "**/package-lock.json"
+      - "**/requirements.txt"
+      - "backend/**/*.js"
+      - "ai_backend/**/*.py"
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: "20"
+  PYTHON_VERSION: "3.11"
+
+# ─────────────────────────────────────────────────────────────────────────────
+jobs:
+
+  # ── Node.js Dependency Audit ───────────────────────────────────────────────
+  npm-audit:
+    name: "NPM Dependency Audit"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Audit backend dependencies
+        working-directory: ./backend
+        run: |
+          npm ci
+          npm audit --audit-level=high --json > audit-backend.json || true
+          CRITICAL=$(cat audit-backend.json | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin)
+          meta = data.get('metadata', {})
+          vulns = meta.get('vulnerabilities', {})
+          crit = vulns.get('critical', 0)
+          high = vulns.get('high', 0)
+          print(f'Critical: {crit}, High: {high}')
+          if crit > 0:
+              sys.exit(1)
+          ")
+          echo "Backend audit: $CRITICAL"
+
+      - name: Audit frontend dependencies
+        working-directory: ./frontend
+        run: |
+          npm ci
+          npm audit --audit-level=high --json > audit-frontend.json || true
+          cat audit-frontend.json | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin)
+          meta = data.get('metadata', {})
+          vulns = meta.get('vulnerabilities', {})
+          crit = vulns.get('critical', 0)
+          high = vulns.get('high', 0)
+          print(f'Frontend — Critical: {crit}, High: {high}')
+          " || echo "Frontend audit completed"
+
+      - name: Upload audit reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-audit-reports-${{ github.run_id }}
+          path: |
+            backend/audit-backend.json
+            frontend/audit-frontend.json
+          retention-days: 90
+
+  # ── Python Dependency Check ────────────────────────────────────────────────
+  python-safety:
+    name: "Python Safety Check"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies and safety
+        working-directory: ./ai_backend
+        run: |
+          pip install -r requirements.txt
+          pip install safety
+
+      - name: Run safety check
+        working-directory: ./ai_backend
+        run: |
+          safety check --json -o safety-report.json || {
+            echo "⚠️  Safety found vulnerabilities — reviewing..."
+            cat safety-report.json | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin)
+          vulns = data if isinstance(data, list) else data.get('vulnerabilities', [])
+          critical = [v for v in vulns if v.get('severity', '').lower() in ['critical', 'high']]
+          print(f'Total vulnerabilities: {len(vulns)}')
+          print(f'Critical/High: {len(critical)}')
+          for v in critical[:5]:
+              print(f'  - {v.get(\"package_name\", \"?\")} {v.get(\"analyzed_version\", \"?\")}')
+          " || true
+          }
+
+      - name: Upload safety report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-safety-report-${{ github.run_id }}
+          path: ai_backend/safety-report.json
+          retention-days: 90
+
+  # ── CodeQL Static Analysis ─────────────────────────────────────────────────
+  codeql:
+    name: "CodeQL Static Analysis (${{ matrix.language }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript, python]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-and-quality
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  # ── Container Image Vulnerability Scan ────────────────────────────────────
+  trivy-scan:
+    name: "Container Vulnerability Scan (Trivy)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      security-events: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build backend image for scanning
+        run: |
+          docker build -t edunexus-backend:scan ./backend || echo "⚠️  Dockerfile not yet available — skipping build scan"
+
+      - name: Run Trivy vulnerability scanner on filesystem
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          format: "sarif"
+          output: "trivy-results.sarif"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+
+      - name: Upload Trivy SARIF report
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: "trivy-results.sarif"
+
+  # ── Secret Scanning ────────────────────────────────────────────────────────
+  secret-scan:
+    name: "Secret Scanning (Gitleaks)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for secret scanning
+
+      - name: Run Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  # ── Security Summary ───────────────────────────────────────────────────────
+  security-summary:
+    name: "Security Scan Summary"
+    runs-on: ubuntu-latest
+    needs: [npm-audit, python-safety, codeql, trivy-scan, secret-scan]
+    if: always()
+
+    steps:
+      - name: Summarize security scan results
+        run: |
+          echo "🔒 SECURITY SCAN SUMMARY"
+          echo "========================"
+          echo "NPM Audit:      ${{ needs.npm-audit.result }}"
+          echo "Python Safety:  ${{ needs.python-safety.result }}"
+          echo "CodeQL:         ${{ needs.codeql.result }}"
+          echo "Trivy:          ${{ needs.trivy-scan.result }}"
+          echo "Secret Scan:    ${{ needs.secret-scan.result }}"
+          echo ""
+          echo "Scan completed: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "Repository:     ${{ github.repository }}"
+          echo "Ref:            ${{ github.ref_name }}"

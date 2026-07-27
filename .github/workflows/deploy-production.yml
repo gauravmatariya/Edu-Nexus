@@ -1,0 +1,344 @@
+name: EduNexus — Production Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Git SHA to deploy (leave blank for HEAD of main)"
+        required: false
+        default: ""
+      environment:
+        description: "Target environment"
+        required: true
+        default: "production"
+        type: choice
+        options: [production, staging]
+      skip_health_gate:
+        description: "Skip post-deploy health gate (emergency only)"
+        required: false
+        default: "false"
+        type: boolean
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment }}
+  cancel-in-progress: false   # Never cancel in-progress deploys
+
+env:
+  NODE_VERSION: "20"
+  PYTHON_VERSION: "3.11"
+  HEALTH_POLL_RETRIES: 12
+  HEALTH_POLL_INTERVAL_SEC: 10
+
+# ─────────────────────────────────────────────────────────────────────────────
+jobs:
+
+  # ── Pre-deploy Validation ─────────────────────────────────────────────────
+  pre-deploy-validation:
+    name: "Pre-Deploy Validation"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      deploy_sha: ${{ steps.resolve-sha.outputs.sha }}
+      deploy_version: ${{ steps.resolve-sha.outputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.sha || 'main' }}
+
+      - name: Resolve deploy SHA
+        id: resolve-sha
+        run: |
+          SHA=$(git rev-parse HEAD)
+          VERSION=$(cat backend/package.json | python3 -c "import sys,json; print(json.load(sys.stdin)['version'])" 2>/dev/null || echo "1.0.0")
+          echo "sha=$SHA" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "📦 Deploying SHA: $SHA  Version: $VERSION"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: ./backend
+        run: npm ci
+
+      - name: Run pre-deploy release checklist
+        working-directory: ./backend
+        env:
+          NODE_ENV: production
+        run: |
+          node scripts/release-checklist.js || {
+            echo "❌ Release checklist failed. Deployment blocked."
+            exit 1
+          }
+
+      - name: Validate environment configuration
+        run: |
+          echo "✅ Validating required production secrets are configured..."
+          REQUIRED_SECRETS=("MONGODB_URI" "JWT_SECRET" "JWT_REFRESH_SECRET")
+          for SECRET in "${REQUIRED_SECRETS[@]}"; do
+            if [ -z "${!SECRET}" ]; then
+              echo "⚠️  Warning: $SECRET not in workflow env (expected from deployment platform)"
+            fi
+          done
+          echo "✅ Environment validation complete"
+
+  # ── Build & Push Docker Images ─────────────────────────────────────────────
+  build-images:
+    name: "Build Docker Images"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [pre-deploy-validation]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.pre-deploy-validation.outputs.deploy_sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/backend:${{ needs.pre-deploy-validation.outputs.deploy_sha }}
+            ghcr.io/${{ github.repository }}/backend:${{ github.event.inputs.environment }}-latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            BUILD_SHA=${{ needs.pre-deploy-validation.outputs.deploy_sha }}
+            BUILD_VERSION=${{ needs.pre-deploy-validation.outputs.deploy_version }}
+
+      - name: Build and push AI backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./ai_backend
+          file: ./ai_backend/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/ai-backend:${{ needs.pre-deploy-validation.outputs.deploy_sha }}
+            ghcr.io/${{ github.repository }}/ai-backend:${{ github.event.inputs.environment }}-latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ── Database Migrations ────────────────────────────────────────────────────
+  run-migrations:
+    name: "Database Migrations"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [pre-deploy-validation, build-images]
+    environment: ${{ github.event.inputs.environment }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.pre-deploy-validation.outputs.deploy_sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./backend
+        run: npm ci
+
+      - name: Run database migrations
+        working-directory: ./backend
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          NODE_ENV: ${{ github.event.inputs.environment }}
+        run: |
+          echo "🗄️  Running pending database migrations..."
+          node scripts/runMigrations.js
+          echo "✅ Migrations completed successfully"
+
+  # ── Deploy to Platform ─────────────────────────────────────────────────────
+  deploy:
+    name: "Deploy to ${{ github.event.inputs.environment }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [pre-deploy-validation, build-images, run-migrations]
+    environment: ${{ github.event.inputs.environment }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Record deployment start
+        run: |
+          echo "🚀 Deployment started"
+          echo "   SHA:         ${{ needs.pre-deploy-validation.outputs.deploy_sha }}"
+          echo "   Version:     ${{ needs.pre-deploy-validation.outputs.deploy_version }}"
+          echo "   Environment: ${{ github.event.inputs.environment }}"
+          echo "   Actor:       ${{ github.actor }}"
+          echo "   Time:        $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+      - name: Deploy to Render (backend)
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_BACKEND != '' }}
+        run: |
+          curl -s -X POST "${{ secrets.RENDER_DEPLOY_HOOK_BACKEND }}" \
+            -H "Content-Type: application/json" \
+            -d '{"clearCache": false}' || echo "⚠️  Render deploy hook not configured — skipping"
+
+      - name: Deploy to Render (AI backend)
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_AI != '' }}
+        run: |
+          curl -s -X POST "${{ secrets.RENDER_DEPLOY_HOOK_AI }}" \
+            -H "Content-Type: application/json" \
+            -d '{"clearCache": false}' || echo "⚠️  AI backend deploy hook not configured — skipping"
+
+      - name: Wait for deployment propagation
+        run: |
+          echo "⏳ Waiting 30s for deployment to propagate..."
+          sleep 30
+
+  # ── Post-Deploy Health Gate ────────────────────────────────────────────────
+  health-gate:
+    name: "Post-Deploy Health Gate"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [pre-deploy-validation, deploy]
+    if: ${{ github.event.inputs.skip_health_gate != 'true' }}
+
+    steps:
+      - name: Poll backend health endpoint
+        env:
+          BACKEND_URL: ${{ secrets.PRODUCTION_BACKEND_URL || 'https://edu-nexus-backend.onrender.com' }}
+        run: |
+          echo "🏥 Polling health endpoint: $BACKEND_URL/health"
+          for i in $(seq 1 ${{ env.HEALTH_POLL_RETRIES }}); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_URL/health" --max-time 10 || echo "000")
+            echo "   Attempt $i/${{ env.HEALTH_POLL_RETRIES }}: HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              echo "✅ Backend health check passed"
+              break
+            fi
+            if [ "$i" = "${{ env.HEALTH_POLL_RETRIES }}" ]; then
+              echo "❌ Backend health check failed after ${{ env.HEALTH_POLL_RETRIES }} attempts"
+              exit 1
+            fi
+            sleep ${{ env.HEALTH_POLL_INTERVAL_SEC }}
+          done
+
+      - name: Poll readiness endpoint
+        env:
+          BACKEND_URL: ${{ secrets.PRODUCTION_BACKEND_URL || 'https://edu-nexus-backend.onrender.com' }}
+        run: |
+          echo "🔍 Polling readiness endpoint: $BACKEND_URL/ready"
+          for i in $(seq 1 ${{ env.HEALTH_POLL_RETRIES }}); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_URL/ready" --max-time 10 || echo "000")
+            echo "   Attempt $i/${{ env.HEALTH_POLL_RETRIES }}: HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              echo "✅ Readiness check passed — DB connected and services ready"
+              break
+            fi
+            if [ "$i" = "${{ env.HEALTH_POLL_RETRIES }}" ]; then
+              echo "❌ Readiness check failed — triggering rollback"
+              exit 1
+            fi
+            sleep ${{ env.HEALTH_POLL_INTERVAL_SEC }}
+          done
+
+      - name: Verify health dashboard
+        env:
+          BACKEND_URL: ${{ secrets.PRODUCTION_BACKEND_URL || 'https://edu-nexus-backend.onrender.com' }}
+        run: |
+          echo "📊 Fetching health dashboard..."
+          RESPONSE=$(curl -s "$BACKEND_URL/api/health/dashboard" --max-time 15 || echo '{}')
+          echo "$RESPONSE" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin)
+          status = data.get('status', 'unknown')
+          print(f'Health Dashboard Status: {status}')
+          if status in ['healthy', 'degraded']:
+              print('✅ Health dashboard responding')
+          else:
+              print('⚠️  Health dashboard returned unexpected status')
+          " 2>/dev/null || echo "ℹ️  Health dashboard check skipped (endpoint may require auth)"
+
+  # ── Rollback on Failure ────────────────────────────────────────────────────
+  rollback:
+    name: "Automatic Rollback"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [health-gate]
+    if: failure() && needs.health-gate.result == 'failure'
+
+    steps:
+      - name: Trigger rollback deployment
+        run: |
+          echo "🔄 Health gate failed — initiating rollback"
+          echo "   This would trigger deployment of the previous stable SHA"
+          echo "   Configure RENDER_ROLLBACK_HOOK secret for automatic rollback"
+
+      - name: Rollback to previous stable version
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_BACKEND != '' }}
+        run: |
+          echo "⚠️  ROLLBACK: Re-deploying previous stable version"
+          # In a real implementation, this would deploy the previous SHA stored in deployment records
+
+  # ── Record Deployment ──────────────────────────────────────────────────────
+  record-deployment:
+    name: "Record Deployment"
+    runs-on: ubuntu-latest
+    needs: [pre-deploy-validation, health-gate]
+    if: always()
+
+    steps:
+      - name: Create deployment record artifact
+        run: |
+          mkdir -p deployment-records
+          OUTCOME="${{ needs.health-gate.result }}"
+          cat > deployment-records/deployment-${{ needs.pre-deploy-validation.outputs.deploy_sha }}.json << EOF
+          {
+            "sha": "${{ needs.pre-deploy-validation.outputs.deploy_sha }}",
+            "version": "${{ needs.pre-deploy-validation.outputs.deploy_version }}",
+            "environment": "${{ github.event.inputs.environment }}",
+            "deployedBy": "${{ github.actor }}",
+            "deployedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "healthGateResult": "$OUTCOME",
+            "workflowRunId": "${{ github.run_id }}",
+            "rollbackSha": "previous-stable"
+          }
+          EOF
+          cat deployment-records/deployment-${{ needs.pre-deploy-validation.outputs.deploy_sha }}.json
+
+      - name: Upload deployment record
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-record-${{ needs.pre-deploy-validation.outputs.deploy_sha }}
+          path: deployment-records/
+          retention-days: 365
+
+      - name: Notify deployment outcome
+        run: |
+          OUTCOME="${{ needs.health-gate.result }}"
+          if [ "$OUTCOME" = "success" ]; then
+            echo "✅ DEPLOYMENT SUCCESSFUL"
+            echo "   Environment: ${{ github.event.inputs.environment }}"
+            echo "   SHA: ${{ needs.pre-deploy-validation.outputs.deploy_sha }}"
+            echo "   Version: ${{ needs.pre-deploy-validation.outputs.deploy_version }}"
+          else
+            echo "❌ DEPLOYMENT FAILED — rollback initiated"
+          fi

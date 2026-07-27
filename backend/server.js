@@ -283,6 +283,28 @@ app.use("/api/backup", backupRoutes);
 const insightsRoutes = require("./routes/insights");
 app.use("/api/insights", insightsRoutes);
 
+// ── Phase 11: Enterprise Production Maturity ───────────────────────────────
+
+// Governance & Change Management
+const governanceRoutes = require("./routes/governance");
+app.use("/api/governance", governanceRoutes);
+
+// Comprehensive Health Dashboard
+const healthDashboardRoutes = require("./routes/healthDashboard");
+app.use("/api/health", healthDashboardRoutes);
+
+// Proactive Maintenance Engine
+const maintenanceRoutes = require("./routes/maintenance");
+app.use("/api/maintenance", maintenanceRoutes);
+
+// Feature Flag System
+const featureFlagsRoutes = require("./routes/featureFlags");
+app.use("/api/features", featureFlagsRoutes);
+
+// Institutional Onboarding
+const onboardingRoutes = require("./routes/onboarding");
+app.use("/api/onboarding", onboardingRoutes);
+
 
 // ── Metrics endpoint (admin-only) ─────────────────────────────────────────
 const { authenticateToken, authorizeRoles } = require("./middleware/auth");
@@ -299,9 +321,11 @@ app.use(errorHandler);
 
 const { seedDefaultModules }   = require("./models/Module");
 const { seedDefaultMappings }  = require("./models/FieldMapping");
-const { startWorker: startQueueWorker } = require("./services/queueService");
-const { startBackgroundService }        = require("./services/backgroundService");
-const { startScheduledBackups }         = require("./services/backupService");
+const { startWorker: startQueueWorker }     = require("./services/queueService");
+const { startBackgroundService }            = require("./services/backgroundService");
+const { startScheduledBackups }             = require("./services/backupService");
+const { startDetector: startAnomalyDetector } = require("./services/anomalyDetector");
+const { runAnalysis: runMaintenanceAnalysis } = require("./services/maintenanceAnalyzer");
 
 if (env.NODE_ENV !== "test") {
   // Start listening FIRST — Render/cloud sees a running process immediately.
@@ -347,7 +371,17 @@ if (env.NODE_ENV !== "test") {
       startBackgroundService();
       startScheduledBackups();
 
-      logger.info("✅ All background services started.");
+      // Phase 11: Start anomaly detection
+      startAnomalyDetector();
+
+      // Phase 11: Run initial maintenance analysis after 2 min warm-up
+      setTimeout(() => {
+        runMaintenanceAnalysis().catch(err =>
+          logger.warn("Initial maintenance analysis error", { err: err.message })
+        );
+      }, 2 * 60 * 1000).unref();
+
+      logger.info("✅ All background services started (incl. Phase 11 anomaly detector + maintenance analyzer).");
     } catch (err) {
       logger.error("❌ DB init error (server still running — requests return 503)", { err: err.message });
     }
