@@ -31,7 +31,7 @@ const LOG_LEVEL = {
 
 // ── JSON formatter with consistent fields ─────────────────────────────────
 const jsonFormat = winston.format.combine(
-  winston.format.timestamp({ format: "YYYY-MM-DD'T'HH:mm:ss.SSS'Z'" }),
+  winston.format.timestamp(),
   winston.format.errors({ stack: true }),
   winston.format.splat(),
   winston.format.json()

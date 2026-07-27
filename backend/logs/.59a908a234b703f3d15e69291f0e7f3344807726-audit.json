@@ -1,0 +1,15 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 14
+    },
+    "auditLog": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\.59a908a234b703f3d15e69291f0e7f3344807726-audit.json",
+    "files": [
+        {
+            "date": 1785169984601,
+            "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\exceptions-2026-07-27.log",
+            "hash": "5b47159693e3d8c9a987942ca0cd30cc74722f24f49aaffa53067875f917459e"
+        }
+    ],
+    "hashType": "sha256"
+}

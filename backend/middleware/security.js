@@ -24,7 +24,6 @@ const strictRateLimiter = rateLimit({
   max:             env.LOGIN_RATE_LIMIT_MAX,
   standardHeaders: true,
   legacyHeaders:   false,
-  keyGenerator:    (req) => req.ip || "unknown",
   handler: (req, res) => {
     metrics.inc("auth_failures");
     logger.warn("Rate limit exceeded on auth endpoint", {
