@@ -227,9 +227,14 @@ export const analyzeDocumentById = (documentId) => {
     .then((r) => r.data);
 };
 
-export const generateModulesBatch = (documentId, modules, bundleName) => {
+export const generateModulesBatch = (documentId, modules, bundleName, crossModuleRelationships = [], duplicateActions = {}) => {
   return backendApi
-    .post(`/api/documents/${documentId}/generate-modules`, { modules, bundleName })
+    .post(`/api/documents/${documentId}/generate-modules`, {
+      modules,
+      bundleName,
+      crossModuleRelationships,
+      duplicateActions,
+    })
     .then((r) => r.data);
 };
 

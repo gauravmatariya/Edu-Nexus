@@ -21,11 +21,7 @@ async def process_document_enterprise(
     institute_id: str = Form(...),
     department: str = Form(None),
 ) -> dict:
-    """
-    Phase 8: Enterprise AI Orchestrator endpoint.
-    Runs the complete 8-phase lifecycle:
-    Upload → Intelligence Pipeline → Knowledge Brain → AutoFill → Export
-    """
+    """Phase 8: Enterprise AI Orchestrator endpoint."""
     if document.size and document.size > (settings.MAX_FILE_SIZE_MB * 1024 * 1024):
         raise AIException(
             f"File exceeds max size ({settings.MAX_FILE_SIZE_MB}MB).", status_code=413
@@ -36,10 +32,8 @@ async def process_document_enterprise(
     file_bytes = await document.read()
 
     logger.info(f"Orchestrating enterprise document: {file_name} ({mime_type})")
-
     try:
         file_stream = io.BytesIO(file_bytes)
-
         result = await EnterpriseAIOrchestrator.process_document(
             file_stream=file_stream,
             filename=file_name,
@@ -50,7 +44,6 @@ async def process_document_enterprise(
             department=department,
         )
         return result
-
     except Exception as e:
         logger.error(f"Enterprise Orchestration failed: {str(e)}")
         raise AIException(f"Orchestration Failed: {str(e)}", status_code=500)
@@ -78,19 +71,35 @@ async def analyze_document(
     response: Response, document: UploadFile = File(...)
 ) -> dict:
     """
-    Phase 2 Intelligence Engine endpoint.
+    Phase 3 Intelligence Engine endpoint.
 
-    Pipeline:
-    1. QA Engine (code parsing + self-healing)
-    2. FieldFilter (semantic noise removal)
-    3. ConfidenceValidator (per-level scoring + review flags)
-    4. Targeted LLM escalation (low-confidence sections only)
-    5. Module generation (flat field output with full traceability)
+    Pipeline (9 stages):
+      1. Parse (spreadsheet / PDF / DOCX / OCR)
+      2. LayoutClassification
+      3. HierarchyConstruction (1:1 section → MODULE node)
+      4. HierarchyValidation
+      5. FieldDetection
+      6. FieldFilter (semantic noise removal)
+      7. ConfidenceValidator (per-level scoring + review flags)
+      8. RelationshipMapping
+      9. ModuleGeneration (Phase 3 — authoritative 1:1 mapper)
+     10. CrossReference (shared-field relationship detection)
+     11. QAValidator (per-module quality gate)
+     12. [Optional] LLM escalation (low-confidence sections only)
 
     Response includes:
-    - modules[].fields[].sourceRef: exact sheet/row/col origin
-    - reviewFlags: structured warnings for ambiguous sections
-    - processingStats: tier, confidence, LLM usage
+    - modules[]: exactly one entry per validated section
+    - modules[].fields[].sourceRef: exact cell origin
+    - modules[].fields[].standardKey: AliasEngine-resolved key
+    - modules[].fields[].semanticRole: field semantic role
+    - modules[].category: academic category
+    - modules[].roleAccess: inferred role access
+    - modules[].qualityScore: 0-100 quality score
+    - modules[].qualityIssues[]: per-module validation issues
+    - crossModuleRelationships[]: shared institutional fields
+    - reviewFlags[]: low-confidence section warnings
+    - failedModules[]: modules excluded by QA
+    - qualityReport: overall QA summary
     """
     if document.size and document.size > (settings.MAX_FILE_SIZE_MB * 1024 * 1024):
         raise AIException(
@@ -116,15 +125,19 @@ async def analyze_document(
         from app.services.orchestrator.qa_engine import QAEngine
         from app.services.module_detection.engine import ModuleDetectionEngine
 
-        # ── Stage 1–5c: Full code pipeline (parse + filter + validate) ──
+        # ── Stage 1–11: Full code pipeline ────────────────────────────────────
         context = await QAEngine.process_with_healing(
             file_stream, file_name, mime_type, len(file_bytes)
         )
 
-        # ── Collect code-parser module output ──
-        code_modules = _build_flat_modules_from_context(context)
+        # ── Phase 3: Read authoritative modules from generated_modules ─────────
+        # This is the clean 1:1 section→module output. No re-partitioning.
+        code_modules = context.global_metadata.get("generated_modules", [])
+        failed_modules = context.global_metadata.get("failedModules", [])
+        quality_report = context.global_metadata.get("qualityReport", {})
+        cross_refs = context.global_metadata.get("crossModuleRelationships", [])
 
-        # ── Stage LLM: Targeted escalation for low-confidence sections ──
+        # ── Targeted LLM escalation (low-confidence sections only) ────────────
         llm_escalation_queue = context.global_metadata.get("llm_escalation_queue", [])
         llm_corrected_modules = []
 
@@ -137,8 +150,7 @@ async def analyze_document(
                 llm_escalation_queue, file_name
             )
 
-        # ── Merge: code modules + LLM corrections ──
-        # LLM-corrected sections replace or augment code-parser results
+        # ── Merge: code modules + LLM corrections ────────────────────────────
         modules_list = _merge_modules(code_modules, llm_corrected_modules)
 
         modules_count = len(modules_list)
@@ -147,42 +159,56 @@ async def analyze_document(
         if modules_count == 0:
             logger.error(
                 f"[Analyze] '{file_name}': Pipeline produced 0 modules. "
-                f"Document may be empty or unreadable."
+                f"Document may be empty, image-only, or in an unsupported layout."
             )
 
-        # ── Confidence and stats ──
+        # ── Confidence and stats ───────────────────────────────────────────────
         avg_confidence = (
             sum(m.get("confidence", 0) for m in modules_list) / modules_count
             if modules_count > 0 else 0.0
         )
-        tier_used = "enterprise_p2"
-        model_used = "intelligence-pipeline-v2"
         human_review = context.global_metadata.get("human_review_required", False)
-        pipeline_confidence = 50.0 if human_review else avg_confidence
+        pipeline_confidence = round(
+            50.0 if human_review else (avg_confidence * 100), 2
+        )
 
-        # ── Set response headers ──
+        tier_used = "enterprise_p3"
+        model_used = "intelligence-pipeline-v3"
+
+        # ── Set response headers ───────────────────────────────────────────────
         response.headers["X-Processing-Tier"] = tier_used
         response.headers["X-Model-Used"] = model_used
         response.headers["X-Confidence-Score"] = f"{pipeline_confidence:.1f}"
+        response.headers["X-Modules-Count"] = str(modules_count)
         response.headers["X-LLM-Escalations"] = str(len(llm_escalation_queue))
         response.headers["X-Review-Flags"] = str(len(context.review_flags))
+        response.headers["X-Failed-Modules"] = str(len(failed_modules))
 
         return {
             "success": True,
             "bundleName": file_name.rsplit(".", 1)[0] if "." in file_name else "Document",
+            # Phase 3: Authoritative 1:1 section→module list
             "modules": modules_list,
+            # Phase 3: Modules excluded by QA (reported separately, not silently dropped)
+            "failedModules": failed_modules,
             # Phase 2: Review flags from ConfidenceValidatorStage
             "reviewFlags": context.review_flags,
+            # Phase 3: Cross-module shared field relationships
+            "crossModuleRelationships": cross_refs,
+            # Phase 3: Overall QA report
+            "qualityReport": quality_report,
             "metadata": context.global_metadata,
             "extractedStructure": context.root_node.to_dict() if context.root_node else {},
             "processingStats": {
                 "tier": tier_used,
                 "model": model_used,
-                "confidence": round(pipeline_confidence, 2),
+                "confidence": pipeline_confidence,
                 "totalModules": modules_count,
+                "failedModules": len(failed_modules),
                 "totalFields": total_fields,
                 "llmEscalations": len(llm_escalation_queue),
                 "reviewFlags": len(context.review_flags),
+                "crossModuleRelationships": len(cross_refs),
                 "humanReviewRequired": human_review,
                 "latencyMs": 0,
             },
@@ -198,137 +224,14 @@ async def analyze_document(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Helper functions
+# Merge helpers
 # ─────────────────────────────────────────────────────────────────────────────
-
-def _sanitize_field_name(text: str) -> str:
-    """Convert a label to a snake_case field name."""
-    cleaned = text.lower().strip()
-    cleaned = re.sub(r"[^a-z0-9]+", "_", cleaned)
-    cleaned = cleaned.strip("_")[:40]
-    return cleaned or "field"
-
-
-def _build_flat_modules_from_context(context) -> list:
-    """
-    Convert the PipelineContext's flat field arrays into the module list
-    format expected by the frontend.
-
-    Phase 2: Includes sourceRef and confidence on every field.
-    """
-    # Group fields by their module
-    module_map = {}
-
-    # Build module index from context.modules
-    for mod in getattr(context, "modules", []):
-        module_map[mod["id"]] = {
-            "id": mod["id"],
-            "name": mod.get("name", "Unnamed Module"),
-            "icon": _pick_icon(mod.get("name", "")),
-            "confidence": mod.get("confidence", 0.8) * 100,
-            "fields": [],
-            "metadata": mod.get("metadata", {}),
-        }
-
-    # Map fields to their parent module
-    # Fields are linked to modules via the hierarchy: COLLECTION → MODULE → FORM → SECTION → FIELD
-    # We use the module ordering to assign fields in document order
-    if module_map:
-        module_ids = list(module_map.keys())
-        fields = getattr(context, "fields", [])
-
-        # Simple partition: distribute fields across modules proportionally
-        fields_per_module = _partition_fields_to_modules(
-            fields, getattr(context, "sections", []), module_ids
-        )
-
-        for mod_id, field_list in fields_per_module.items():
-            if mod_id in module_map:
-                seen = set()
-                for field in field_list:
-                    field_name = field.get("name", "")
-                    if not field_name or field_name in seen:
-                        continue
-                    seen.add(field_name)
-
-                    module_map[mod_id]["fields"].append({
-                        "id": field.get("id", f"field_{len(seen)}"),
-                        "name": _sanitize_field_name(field_name),
-                        "label": field_name,
-                        "type": field.get("type", "text"),
-                        "required": field.get("required", False),
-                        "confidence": round(field.get("confidence", 0.7) * 100, 1),
-                        # Phase 2: Source traceability
-                        "sourceRef": field.get("sourceRef", {}),
-                    })
-
-    result = list(module_map.values())
-
-    # If context has no modules (empty doc), return empty list
-    if not result and not getattr(context, "fields", []):
-        return []
-
-    # If context has fields but no named modules, create a single default module
-    if not result and getattr(context, "fields", []):
-        fields = context.fields
-        seen = set()
-        flat_fields = []
-        for f in fields:
-            fname = f.get("name", "")
-            if fname and fname not in seen:
-                seen.add(fname)
-                flat_fields.append({
-                    "id": f.get("id", ""),
-                    "name": _sanitize_field_name(fname),
-                    "label": fname,
-                    "type": f.get("type", "text"),
-                    "required": f.get("required", False),
-                    "confidence": round(f.get("confidence", 0.7) * 100, 1),
-                    "sourceRef": f.get("sourceRef", {}),
-                })
-        file_name = getattr(context, "file_name", "Document")
-        result = [{
-            "id": "mod_0",
-            "name": file_name.rsplit(".", 1)[0] if "." in file_name else file_name,
-            "icon": "📋",
-            "confidence": 80.0,
-            "fields": flat_fields,
-            "metadata": {},
-        }]
-
-    return result
-
-
-def _partition_fields_to_modules(
-    fields: list, sections: list, module_ids: list
-) -> dict:
-    """
-    Distribute fields across modules by document order.
-    Since modules and sections are both in document order, we divide fields evenly.
-    """
-    if not module_ids or not fields:
-        return {}
-
-    result = {mid: [] for mid in module_ids}
-
-    if len(module_ids) == 1:
-        result[module_ids[0]] = fields
-        return result
-
-    # Divide fields proportionally across modules
-    chunk = max(1, len(fields) // len(module_ids))
-    for i, mid in enumerate(module_ids):
-        start = i * chunk
-        end = start + chunk if i < len(module_ids) - 1 else len(fields)
-        result[mid] = fields[start:end]
-
-    return result
-
 
 def _merge_modules(code_modules: list, llm_modules: list) -> list:
     """
-    Merge code-parsed modules with LLM-corrected modules.
-    LLM modules augment the list (they represent resolved uncertain sections).
+    Merge code-parsed (authoritative) modules with LLM-corrected modules.
+    LLM modules augment: they add fields to low-confidence sections or
+    create new modules for sections the code parser couldn't structure.
     Deduplication by name prevents the same section appearing twice.
     """
     if not llm_modules:
@@ -343,34 +246,14 @@ def _merge_modules(code_modules: list, llm_modules: list) -> list:
             merged.append(llm_mod)
             seen_names.add(norm_name)
         else:
-            # Find the code module with this name and supplement its fields
+            # Supplement the code module's fields with LLM-detected ones
             for cm in merged:
                 if cm["name"].lower().strip() == norm_name:
                     seen_fields = {f["name"] for f in cm["fields"]}
                     for lf in llm_mod.get("fields", []):
                         if lf["name"] not in seen_fields:
-                            cm["fields"].append(lf)
+                            cm["fields"].append({**lf, "resolvedByLLM": True})
                             seen_fields.add(lf["name"])
                     break
 
     return merged
-
-
-# Icon mapping for common module types
-_ICON_MAP = {
-    "research": "🔬", "grant": "💰", "faculty": "👤", "student": "🎓",
-    "publication": "📄", "patent": "💡", "conference": "🎤", "project": "📋",
-    "placement": "💼", "department": "🏢", "course": "📚", "lab": "🧪",
-    "library": "📖", "hostel": "🏠", "finance": "💳", "scholarship": "🏆",
-    "alumni": "🤝", "event": "📅", "exam": "📝", "attendance": "✅",
-    "infrastructure": "🏗️", "accreditation": "🎖️",
-}
-
-
-def _pick_icon(module_name: str) -> str:
-    """Pick an appropriate emoji icon for a module based on its name."""
-    name_lower = module_name.lower()
-    for key, icon in _ICON_MAP.items():
-        if key in name_lower:
-            return icon
-    return "📋"

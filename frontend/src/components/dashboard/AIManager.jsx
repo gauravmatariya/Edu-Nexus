@@ -105,7 +105,15 @@ function normalizeField(field, index) {
     label,
     type,
     required: Boolean(field.required),
-    options: Array.isArray(field.options) ? field.options : [],
+    options: Array.isArray(field.options) ? field.options
+             : Array.isArray(field.inferredOptions) ? field.inferredOptions
+             : [],
+    // Phase 3: Preserve semantic enrichment from AI pipeline
+    standardKey:     field.standardKey     || "",
+    semanticRole:    field.semanticRole     || "descriptive",
+    sourceRef:       field.sourceRef        || {},
+    confidence:      typeof field.confidence === "number" ? field.confidence : 80,
+    inferredOptions: Array.isArray(field.inferredOptions) ? field.inferredOptions : [],
   };
 }
 
@@ -155,6 +163,12 @@ export default function AIManager({
 
   // ── Document History (persisted from backend — Phase 1)
   const [documentHistory, setDocumentHistory] = useState([]);
+
+  // ── Phase 3: Quality and Cross-Reference metadata
+  const [reviewFlags, setReviewFlags] = useState([]);           // Low-confidence section warnings
+  const [crossModuleRels, setCrossModuleRels] = useState([]);   // Shared field relationships
+  const [qualityReport, setQualityReport] = useState(null);     // Overall QA summary
+  const [failedModules, setFailedModules] = useState([]);       // Modules excluded by QA
 
   const fileInputRef = useRef(null);
   const processingTimerRef = useRef(null);
@@ -395,7 +409,18 @@ export default function AIManager({
         bundleName: cleanName,
         modules,
         processingStats: aiResult.processingStats || null,
+        // Phase 3: carry through Quality and Cross-Reference metadata
+        reviewFlags:             aiResult.reviewFlags             || [],
+        crossModuleRelationships: aiResult.crossModuleRelationships || [],
+        qualityReport:           aiResult.qualityReport           || null,
+        failedModules:           aiResult.failedModules           || [],
       });
+
+      // Phase 3: store in separate state for banner rendering
+      setReviewFlags(aiResult.reviewFlags || []);
+      setCrossModuleRels(aiResult.crossModuleRelationships || []);
+      setQualityReport(aiResult.qualityReport || null);
+      setFailedModules(aiResult.failedModules || []);
 
       setTimeout(() => setView("review"), 2500);
     } catch (err) {
@@ -464,9 +489,8 @@ export default function AIManager({
     }));
   };
 
-  // ── Generate module
   const handleGenerate = async () => {
-    // Phase 7: Deterministic Module Generation - DO NOT drop modules with 0 fields silently
+    // Phase 3: Deterministic Module Generation — DO NOT drop modules with 0 fields silently
     const includedModules = analysisResult.modules.filter((mod) => mod._include);
     if (includedModules.length === 0) {
       showToast?.("No modules selected for generation", "error");
@@ -481,19 +505,48 @@ export default function AIManager({
         moduleId: mod.moduleId,
         name: mod.name,
         icon: mod.icon || "📋",
+        // Phase 3: Semantic classification
+        category: mod.category || "unknown",
+        roleAccess: mod.roleAccess || ["faculty", "student"],
+        semanticTags: mod.semanticTags || [],
+        sourceRef: mod.sourceRef || {},
+        confidence: mod.confidence,
+        qualityScore: mod.qualityScore,
+        metadata: mod.metadata || {},
         fields: mod.fields.map((field) => ({
           name: field.name,
           label: field.label,
           type: field.type,
           required: field.required,
           options: field.options || [],
+          // Phase 3: Preserve semantic enrichment
+          standardKey:     field.standardKey     || "",
+          semanticRole:    field.semanticRole     || "descriptive",
+          sourceRef:       field.sourceRef        || {},
+          confidence:      field.confidence       || 80,
+          inferredOptions: field.inferredOptions  || [],
         })),
       }));
 
-      // Generate modules transactionally (this also creates the Bundle)
-      const result = await generateModulesBatch(analysisResult.documentId, moduleDefinitions, bundleName || "AI Generated Bundle");
+      // Phase 3: Pass cross-module relationships for embedding
+      const result = await generateModulesBatch(
+        analysisResult.documentId,
+        moduleDefinitions,
+        bundleName || "AI Generated Bundle",
+        analysisResult.crossModuleRelationships || [],
+      );
+
       const createdModuleIds = result.createdModuleIds || [];
       console.log(`[AI Manager] Batch generated ${createdModuleIds.length} modules for Document: ${analysisResult.documentId}`);
+
+      // Phase 3: Deterministic count verification
+      if (createdModuleIds.length !== includedModules.length) {
+        throw new Error(
+          `Count mismatch: requested ${includedModules.length} module(s), ` +
+          `server confirmed ${createdModuleIds.length}. ` +
+          `Check backend logs for details.`
+        );
+      }
 
       // Global event triggers Bundle reload in ModuleManager
       window.dispatchEvent(new Event("modules_created"));
@@ -506,15 +559,11 @@ export default function AIManager({
       window.dispatchEvent(new Event("records_changed"));
       onModulesCreated?.();
 
-      if (createdModuleIds.length === 0) {
-        throw new Error(`All ${includedModules.length} modules failed to save.`);
-      }
-
       setTimeout(() => setView("done"), 400);
     } catch (err) {
       stopProcessingAnimation();
       const message = err?.response?.data?.error || err?.message || "Failed to generate module.";
-      showToast?.(`Failed to generate module: ${message}`, "error");
+      showToast?.(`Failed to generate modules: ${message}`, "error");
       setView("review");
     }
   };
@@ -551,6 +600,11 @@ export default function AIManager({
     setCollapsedModules(new Set());
     setAllExpanded(true);
     stopProcessingAnimation();
+    // Phase 3: clear quality/cross-ref state
+    setReviewFlags([]);
+    setCrossModuleRels([]);
+    setQualityReport(null);
+    setFailedModules([]);
   };
 
   const includedCount = analysisResult ? analysisResult.modules.filter((mod) => mod._include).length : 0;
@@ -829,6 +883,39 @@ export default function AIManager({
                   {analysisResult.modules.length} form{analysisResult.modules.length !== 1 ? "s" : ""} detected
                 </span>
               </div>
+
+              {/* Phase 3: Review Flags Banner */}
+              {reviewFlags && reviewFlags.length > 0 && (
+                <div className="aim-p3-banner aim-p3-banner--warn">
+                  <span className="aim-p3-banner-icon">⚠️</span>
+                  <div className="aim-p3-banner-body">
+                    <strong>{reviewFlags.length} low-confidence section{reviewFlags.length !== 1 ? "s" : ""} detected</strong>
+                    <span className="aim-p3-banner-sub"> — Review highlighted fields before publishing.</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Phase 3: Failed Modules Alert */}
+              {failedModules && failedModules.length > 0 && (
+                <div className="aim-p3-banner aim-p3-banner--error">
+                  <span className="aim-p3-banner-icon">❌</span>
+                  <div className="aim-p3-banner-body">
+                    <strong>{failedModules.length} module{failedModules.length !== 1 ? "s" : ""} excluded by Quality Gate:</strong>
+                    <span className="aim-p3-banner-sub"> {failedModules.map(m => m.name).join(", ")}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Phase 3: Cross-Module Relationships Info */}
+              {crossModuleRels && crossModuleRels.filter(r => r.type === "shared_entity").length > 0 && (
+                <div className="aim-p3-banner aim-p3-banner--info">
+                  <span className="aim-p3-banner-icon">🔗</span>
+                  <div className="aim-p3-banner-body">
+                    <strong>{crossModuleRels.filter(r => r.type === "shared_entity").length} shared institutional fields</strong>
+                    <span className="aim-p3-banner-sub"> — These fields will be linked across modules for autofill.</span>
+                  </div>
+                </div>
+              )}
 
               <div className="aim-modules-list">
                 {analysisResult.modules.map((mod, modIdx) => {

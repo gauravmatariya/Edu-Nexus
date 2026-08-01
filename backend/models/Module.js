@@ -12,6 +12,13 @@ const fieldSchema = new mongoose.Schema({
   type:     { type: String, enum: ["text","number","date","time","month","url","textarea","select","email","file","checklist","year","phone","checkbox","radio","signature","table","section","richtext"], default: "text" },
   required: { type: Boolean, default: false },
   options:  [String],
+
+  // Phase 3: Semantic intelligence fields
+  standardKey:     { type: String, default: "" },          // AliasEngine-resolved canonical key
+  semanticRole:    { type: String, default: "descriptive" }, // identifier/person_name/temporal/currency/etc.
+  sourceRef:       { type: mongoose.Schema.Types.Mixed, default: {} }, // {sheet, colIndex, rowIndex, coordinate}
+  confidence:      { type: Number, default: 80 },            // 0-100 AI confidence score
+  inferredOptions: { type: [String], default: [] },          // AI-detected select candidates
 }, { _id: false });
 
 const moduleSchema = new mongoose.Schema({
@@ -44,7 +51,20 @@ const moduleSchema = new mongoose.Schema({
     editedAt: { type: Date, default: Date.now },
     editedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     changes: String
-  }]
+  }],
+
+  // Phase 3: Semantic classification + quality + traceability
+  category:          { type: String, default: "unknown" },     // research_grant / publication / conference / etc.
+  sourceRef:         { type: mongoose.Schema.Types.Mixed, default: {} }, // {sheet, sectionIndex, headerRow}
+  qualityScore:      { type: Number, default: 100 },            // 0-100 from QAValidatorStage
+  semanticTags:      { type: [String], default: [] },           // ["has_dates", "has_funding", etc.]
+  generatedByPipeline: { type: String, default: "" },          // e.g. "enterprise_p3"
+  crossReferences: [{
+    _id:              false,
+    fieldName:        { type: String },                         // local field name
+    relatedModuleIds: { type: [String], default: [] },          // moduleIds sharing this field
+    relationshipType: { type: String, default: "shared_field" }, // shared_entity / shared_field
+  }],
 }, { timestamps: true });
 
 const Module = mongoose.model("Module", moduleSchema);

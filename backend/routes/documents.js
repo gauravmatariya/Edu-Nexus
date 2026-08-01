@@ -2,6 +2,8 @@
  * routes/documents.js — Document Lifecycle endpoints.
  *
  * Phase 1 Stabilization: Single source of truth for document processing.
+ * Phase 3 Enhancement: Deterministic module generation with Knowledge Base learning,
+ *   full semantic field schema, cross-reference storage, and RevisionHistory.
  *
  * GET  /api/documents                          -> List documents for current institution
  * POST /api/documents/upload                   -> Creates SourceDocument (step 1)
@@ -22,7 +24,10 @@ const router = express.Router();
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
 const SourceDocument = require("../models/SourceDocument");
 const { Module } = require("../models/Module");
+const RevisionHistory = require("../models/RevisionHistory");
+const moduleIntelligence = require("../services/moduleIntelligence");
 const logger = require("../utils/logger");
+const crypto = require("crypto");
 
 const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1";
 
@@ -49,6 +54,26 @@ async function generateUniqueModuleId(session, baseValue) {
     counter += 1;
   }
   return moduleId;
+}
+
+/**
+ * Phase 3: Map an AI-enriched field dict to the Mongoose fieldSchema format.
+ * Safely handles both Phase 3 (fully enriched) and legacy (name+label+type) shapes.
+ */
+function _mapField(field) {
+  return {
+    name:            field.name || slugify(field.label || "field"),
+    label:           field.label || field.name || "",
+    type:            field.type || "text",
+    required:        Boolean(field.required),
+    options:         Array.isArray(field.options) ? field.options : [],
+    // Phase 3 enrichment fields (stored but optional — schema has defaults)
+    standardKey:     field.standardKey || "",
+    semanticRole:    field.semanticRole || "descriptive",
+    sourceRef:       field.sourceRef   || {},
+    confidence:      typeof field.confidence === "number" ? field.confidence : 80,
+    inferredOptions: Array.isArray(field.inferredOptions) ? field.inferredOptions : [],
+  };
 }
 
 // ── GET / — Document history list for the current institution ───────────────
@@ -231,6 +256,28 @@ router.post("/:documentId/analyze", authenticateToken, async (req, res) => {
       });
 
       const aiResult = response.data;
+
+      // Phase 3: Pre-compute duplicate matches for the review UI
+      const instituteId = req.user.instituteId || req.user.organizationId || "unknown";
+      if (Array.isArray(aiResult.modules)) {
+        for (const mod of aiResult.modules) {
+          const fieldNames = Array.isArray(mod.fields) 
+            ? mod.fields.map(f => f.name || f.label).filter(Boolean)
+            : [];
+          
+          try {
+            const matchResult = await moduleIntelligence.findSimilarModules(instituteId, mod.name, fieldNames);
+            mod.duplicateMatches = matchResult.match ? [matchResult.match] : [];
+          } catch (matchErr) {
+            logger.warn("Document Lifecycle: Failed to compute duplicates for module", {
+              moduleName: mod.name,
+              error: matchErr.message
+            });
+            mod.duplicateMatches = [];
+          }
+        }
+      }
+
       doc.aiAnalysisResult = aiResult;
       doc.status = "ANALYZED";
       await doc.save();
@@ -292,10 +339,10 @@ router.post(
     const session = await mongoose.startSession();
     session.startTransaction();
 
-    let documentId; // referenced in catch block
+    let documentId;
     try {
       documentId = req.params.documentId;
-      const { modules } = req.body;
+      const { modules, crossModuleRelationships = [], duplicateActions = {} } = req.body;
 
       if (!Array.isArray(modules) || modules.length === 0) {
         throw new Error("No modules provided for generation.");
@@ -307,7 +354,7 @@ router.post(
       doc.status = "GENERATING";
       await doc.save({ session });
 
-      // ── Step 1: Create Bundle FIRST (fail-fast before any module writes) ──
+      // ── Step 1: Create Bundle FIRST ────────────────────────────────────────
       const Bundle = require("../models/Bundle");
       const BUNDLE_GRADIENTS = [
         { grad: "linear-gradient(135deg,#f59e0b,#ef4444)", color: "#f59e0b" },
@@ -341,63 +388,121 @@ router.post(
         documentId,
         bundleId: newBundle._id.toString(),
         bundleName,
+        targetModuleCount: modules.length,
       });
 
-      // ── Step 2: Create Modules (dedup + version merge) ────────────────────
+      // ── Build cross-reference lookup for embedding ─────────────────────────
+      // crossModuleRelationships[{fieldKey, modules:[{id, name, fieldName}]}]
+      // We convert this into a per-field map: fieldName → {relatedModuleIds, type}
+      const crossRefByField = {};
+      for (const rel of crossModuleRelationships) {
+        for (const m of rel.modules || []) {
+          if (!crossRefByField[m.fieldName]) {
+            crossRefByField[m.fieldName] = { relatedModuleIds: [], relationshipType: rel.type };
+          }
+          // Add all other module IDs in this relationship (excluding self — resolved post-create)
+          crossRefByField[m.fieldName].__relModules = rel.modules;
+        }
+      }
+
+      // ── Step 2: Create Modules — strict 1:1 (one entry in modules[] → one DB doc) ──
       const createdIds = [];
       const createdObjectIds = [];
       const createdModules = [];
 
       for (const modDef of modules) {
-        // Intelligent Deduplication & Knowledge Base Integration
-        let existingMod = await Module.findOne({
-          name: modDef.name,
-          instituteName: req.user.instituteName,
-        }).session(session);
+        const modName = modDef.name;
+        const fieldNames = (modDef.fields || []).map((f) => f.standardKey || f.label || f.name);
+        const duplicateAction = duplicateActions[modName] || null;
+
+        // ── Duplicate detection ───────────────────────────────────────────────
+        let existingMod = null;
+        if (duplicateAction === "VERSION_BUMP") {
+          // Explicitly instructed to version-bump the existing module
+          existingMod = await Module.findOne({
+            name: modName,
+            instituteName: req.user.instituteName,
+          }).session(session);
+        } else if (duplicateAction === "SKIP") {
+          // Instructed to skip this module entirely
+          logger.info("Document Lifecycle: module skipped by duplicate action", {
+            documentId,
+            moduleName: modName,
+          });
+          continue;
+        } else if (!duplicateAction) {
+          // Auto-detect: check for near-identical match (≥0.85)
+          const { match } = await moduleIntelligence.findSimilarModules(
+            req.user.instituteName,
+            modName,
+            fieldNames
+          );
+          if (match && match.action === "VERSION_BUMP" && match.similarity >= 0.85) {
+            existingMod = await Module.findOne({
+              name: match.existingModuleName,
+              instituteName: req.user.instituteName,
+            }).session(session);
+          }
+        }
 
         let finalMod;
         if (existingMod) {
-          // Version bump — retain existing fields, add genuinely new ones
+          // ── Version bump: preserve existing fields, add genuinely new ones ──
           const currentVersion = existingMod.version || 1;
           existingMod.versionHistory.push({
             version: currentVersion,
             editedAt: new Date(),
             editedBy: req.user._id,
-            changes: "AI re-analysis & knowledge base merge",
+            changes: "AI re-analysis merge — Phase 3 knowledge update",
           });
           existingMod.version = currentVersion + 1;
 
           const existingFieldNames = existingMod.fields.map((f) => f.name);
-          for (const newField of modDef.fields) {
+          for (const newField of modDef.fields || []) {
             if (!existingFieldNames.includes(newField.name)) {
-              existingMod.fields.push(newField);
+              existingMod.fields.push(_mapField(newField));
             }
           }
+
           existingMod.sourceDocumentId = documentId;
-          existingMod.bundleId = newBundle._id.toString(); // Link to new bundle
-          existingMod.aiConfidence = modDef.metadata?.confidence || 100;
+          existingMod.bundleId = newBundle._id.toString();
+          existingMod.aiConfidence = modDef.metadata?.confidence ?? modDef.confidence ?? 100;
+          existingMod.qualityScore = modDef.qualityScore ?? 100;
+          existingMod.category = modDef.category || existingMod.category;
+          existingMod.semanticTags = modDef.semanticTags || existingMod.semanticTags;
+          existingMod.sourceRef = modDef.sourceRef || existingMod.sourceRef;
+          existingMod.generatedByPipeline = modDef.metadata?.generatedByPipeline || "enterprise_p3";
           await existingMod.save({ session });
           finalMod = existingMod;
         } else {
+          // ── New module creation ───────────────────────────────────────────────
           const safeId = await generateUniqueModuleId(session, modDef.name || "module");
           const [newMod] = await Module.create(
             [
               {
                 moduleId: safeId,
-                name: modDef.name,
+                name: modName,
                 icon: modDef.icon || "📋",
-                sheetSection: modDef.name,
-                fields: modDef.fields,
+                sheetSection: modName,
+                // Phase 3: Full semantic field schema
+                fields: (modDef.fields || []).map(_mapField),
                 isDefault: false,
                 createdBy: req.user._id || null,
                 instituteName: req.user.instituteName || "",
-                role_access: ["faculty", "student"],
+                role_access: modDef.roleAccess || ["faculty", "student"],
                 hasTemplate: true,
                 version: 1,
                 sourceDocumentId: documentId,
                 bundleId: newBundle._id.toString(),
-                aiConfidence: modDef.metadata?.confidence || 100,
+                aiConfidence: modDef.metadata?.confidence ?? modDef.confidence ?? 100,
                 isKnowledgeBase: true,
+                // Phase 3: Semantic classification
+                category: modDef.category || "unknown",
+                semanticTags: modDef.semanticTags || [],
+                sourceRef: modDef.sourceRef || {},
+                qualityScore: modDef.qualityScore ?? 100,
+                generatedByPipeline: modDef.metadata?.generatedByPipeline || "enterprise_p3",
+                crossReferences: [],  // Populated below after all IDs are known
               },
             ],
             { session }
@@ -410,14 +515,65 @@ router.post(
         createdModules.push(finalMod);
       }
 
-      // ── Step 3: Update SourceDocument ─────────────────────────────────────
+      // ── Step 2b: Embed cross-references now that all module IDs are known ────
+      if (crossModuleRelationships.length > 0 && createdModules.length > 0) {
+        // Build name→moduleId map
+        const nameToModuleId = {};
+        for (const m of createdModules) {
+          nameToModuleId[m.name] = m.moduleId;
+        }
+
+        for (const rel of crossModuleRelationships) {
+          const relatedModuleIds = (rel.modules || [])
+            .map((m) => nameToModuleId[m.name] || m.id)
+            .filter(Boolean);
+
+          for (const m of rel.modules || []) {
+            const targetMod = createdModules.find((cm) => cm.name === m.name);
+            if (!targetMod) continue;
+
+            // Find if this crossRef already exists
+            const alreadyHas = targetMod.crossReferences?.some(
+              (cr) => cr.fieldName === m.fieldName
+            );
+            if (!alreadyHas) {
+              targetMod.crossReferences = targetMod.crossReferences || [];
+              targetMod.crossReferences.push({
+                fieldName: m.fieldName,
+                relatedModuleIds: relatedModuleIds.filter((id) => id !== targetMod.moduleId),
+                relationshipType: rel.type || "shared_field",
+              });
+              await Module.updateOne(
+                { _id: targetMod._id },
+                { $set: { crossReferences: targetMod.crossReferences } },
+                { session }
+              );
+            }
+          }
+        }
+      }
+
+      // ── Step 3: Update SourceDocument ──────────────────────────────────────
       doc.linkedModules = [...new Set([...(doc.linkedModules || []), ...createdIds])];
       doc.linkedBundleId = newBundle._id.toString();
       doc.status = "MODULES_GENERATED";
       doc.statusMessage = `${createdIds.length} module(s) generated successfully.`;
       await doc.save({ session });
 
-      // ── Commit ────────────────────────────────────────────────────────────
+      // ── Phase 3: Deterministic count verification ──────────────────────────
+      // Count how many we actually needed to create (excluding SKIPped ones)
+      const requestedCount = modules.filter(
+        (m) => (duplicateActions[m.name] || "") !== "SKIP"
+      ).length;
+
+      if (createdIds.length !== requestedCount) {
+        throw new Error(
+          `Deterministic count mismatch: expected ${requestedCount} module(s), ` +
+          `got ${createdIds.length}. Transaction aborted to prevent partial state.`
+        );
+      }
+
+      // ── Commit ─────────────────────────────────────────────────────────────
       await session.commitTransaction();
 
       logger.info("Document Lifecycle: modules generated successfully", {
@@ -426,22 +582,82 @@ router.post(
         modulesCreated: createdIds.length,
         moduleIds: createdIds,
         instituteName: req.user.instituteName,
+        crossReferences: crossModuleRelationships.length,
       });
 
-      // ── Post-commit: free binary storage (non-fatal) ──────────────────────
-      try {
-        await SourceDocument.updateOne(
-          { documentId },
-          { $set: { fileData: null, fileDataCleared: true } }
-        );
-        logger.info("Document Lifecycle: fileData cleared post-generation", { documentId });
-      } catch (clearErr) {
-        // Non-fatal: log but do not fail the request
-        logger.warn("Document Lifecycle: could not clear fileData", {
-          documentId,
-          error: clearErr.message,
-        });
-      }
+      // ── Post-commit: Knowledge Base learning (non-fatal, non-blocking) ─────
+      setImmediate(async () => {
+        for (let i = 0; i < createdModules.length; i++) {
+          const cm = createdModules[i];
+          const originalDef = modules.find((m) => m.name === cm.name);
+          await moduleIntelligence.learnModule(
+            req.user.instituteName,
+            {
+              name: cm.name,
+              category: cm.category || "unknown",
+              fields: cm.fields,
+              sourceDocumentId: documentId,
+              sourceRef: cm.sourceRef || {},
+              linkedModuleId: cm.moduleId,
+              confidence: cm.aiConfidence || 80,
+              qualityScore: cm.qualityScore || 100,
+            },
+            { changedBy: req.user.userId, reason: "Module created from document upload" }
+          );
+        }
+      });
+
+      // ── Post-commit: RevisionHistory (non-fatal) ───────────────────────────
+      setImmediate(async () => {
+        try {
+          const RevisionHistory = require("../models/RevisionHistory");
+          const revBatch = createdModules.map((cm) => {
+            const snapshot = {
+              moduleId: cm.moduleId,
+              name: cm.name,
+              fields: cm.fields,
+              version: cm.version,
+              sourceDocumentId: documentId,
+            };
+            return {
+              entityId: cm.moduleId,
+              entityType: "Module",
+              snapshot,
+              version: cm.version || 1,
+              modifiedBy: req.user.userId || "system",
+              reason: `Generated from document ${documentId}`,
+              hash: crypto
+                .createHash("sha256")
+                .update(JSON.stringify(snapshot))
+                .digest("hex")
+                .substring(0, 32),
+              instituteId: req.user.instituteName || "",
+            };
+          });
+          await RevisionHistory.insertMany(revBatch, { ordered: false });
+        } catch (revErr) {
+          logger.warn("Document Lifecycle: RevisionHistory write failed (non-fatal)", {
+            documentId,
+            error: revErr.message,
+          });
+        }
+      });
+
+      // ── Post-commit: free binary storage ──────────────────────────────────
+      setImmediate(async () => {
+        try {
+          await SourceDocument.updateOne(
+            { documentId },
+            { $set: { fileData: null, fileDataCleared: true } }
+          );
+          logger.info("Document Lifecycle: fileData cleared post-generation", { documentId });
+        } catch (clearErr) {
+          logger.warn("Document Lifecycle: could not clear fileData", {
+            documentId,
+            error: clearErr.message,
+          });
+        }
+      });
 
       // ── Post-commit: invalidate module caches ─────────────────────────────
       try {
@@ -459,6 +675,8 @@ router.post(
         bundleId: newBundle._id.toString(),
         bundleName,
         documentId,
+        modulesCreated: createdIds.length,
+        crossReferencesStored: crossModuleRelationships.length,
       });
     } catch (err) {
       await session.abortTransaction();

@@ -512,7 +512,7 @@ class CoreParserFactory:
         relationship_stage = RelationshipMappingStage()
         context = await asyncio.to_thread(relationship_stage.execute, context)
 
-        # 7. Module Generation (Phase 4)
+        # 7. Module Generation (Phase 3 — authoritative 1:1 mapper)
         from app.services.pipeline.core.stages.module_generation import (
             ModuleGenerationStage,
         )
@@ -520,6 +520,22 @@ class CoreParserFactory:
         module_stage = ModuleGenerationStage()
         context = await asyncio.to_thread(module_stage.execute, context)
 
+        # 8. Cross-Reference Detection (Phase 3 — shared field relationships)
+        from app.services.pipeline.core.stages.cross_reference import CrossReferenceStage
+
+        cross_ref_stage = CrossReferenceStage()
+        context = await asyncio.to_thread(cross_ref_stage.execute, context)
+
+        # 9. Quality Assurance Validation (Phase 3 — per-module QA)
+        from app.services.pipeline.core.stages.qa_validator import QAValidatorStage
+
+        qa_stage = QAValidatorStage()
+        context = await asyncio.to_thread(qa_stage.execute, context)
+
         total_time = time.time() - start_time
-        logger.info(f"[V2] Pipeline completed for '{file_name}' in {total_time:.2f}s")
+        logger.info(
+            f"[V2] Pipeline completed for '{file_name}' in {total_time:.2f}s. "
+            f"Modules: {len(context.global_metadata.get('generated_modules', []))}, "
+            f"Failed: {len(context.global_metadata.get('failedModules', []))}."
+        )
         return context
