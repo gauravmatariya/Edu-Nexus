@@ -233,9 +233,33 @@ export const generateModulesBatch = (documentId, modules, bundleName) => {
     .then((r) => r.data);
 };
 
-// Legacy method for fallback if needed elsewhere
+/**
+ * Fetch document history for the current institution.
+ * Used by AI Manager idle view to show previously analyzed documents.
+ * @param {number} [limit=20] - Maximum number of documents to return.
+ * @param {string} [status] - Optional status filter (e.g. "MODULES_GENERATED").
+ */
+export const fetchDocuments = (limit = 20, status) => {
+  const params = { limit };
+  if (status) params.status = status;
+  return backendApi.get("/api/documents", { params }).then((r) => r.data);
+};
+
+/**
+ * Poll the lifecycle status of a specific document.
+ * Useful for showing processing state without reloading the whole list.
+ * @param {string} documentId - The document's unique ID (e.g. "DOC-ABC123").
+ */
+export const fetchDocumentStatus = (documentId) =>
+  backendApi.get(`/api/documents/${documentId}/status`).then((r) => r.data);
+
+/**
+ * @deprecated Use uploadDocument() + analyzeDocumentById() instead.
+ * This chained helper bypasses the 3-step lifecycle and should not be used
+ * for new code. It is kept only for backward compatibility.
+ */
 export const analyzeDocumentAI = (file) => {
-  return uploadDocument(file).then(doc => analyzeDocumentById(doc.documentId));
+  return uploadDocument(file).then((doc) => analyzeDocumentById(doc.documentId));
 };
 
 // ── Bundles API ─────────────────────────────────────────────────────────────

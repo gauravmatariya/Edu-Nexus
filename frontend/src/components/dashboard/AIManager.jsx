@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback, Suspense, lazy } from "react";
-import { uploadDocument, analyzeDocumentById, generateModulesBatch, checkAIStatus, testAIConnection, fetchKnowledgeStats, fetchModules } from "../../services/api";
+import { uploadDocument, analyzeDocumentById, generateModulesBatch, checkAIStatus, testAIConnection, fetchKnowledgeStats, fetchModules, fetchDocuments } from "../../services/api";
 
 const AIAnalysisScanner = lazy(() => import("./AIAnalysisScanner"));
 
@@ -153,6 +153,9 @@ export default function AIManager({
   const [collapsedModules, setCollapsedModules] = useState(new Set());
   const [allExpanded, setAllExpanded] = useState(true);
 
+  // ── Document History (persisted from backend — Phase 1)
+  const [documentHistory, setDocumentHistory] = useState([]);
+
   const fileInputRef = useRef(null);
   const processingTimerRef = useRef(null);
   const processingStartRef = useRef(null);
@@ -160,6 +163,7 @@ export default function AIManager({
   // ── Pre-flight: Check AI status on mount
   useEffect(() => {
     let cancelled = false;
+
     async function checkStatus() {
       setAiStatusLoading(true);
       try {
@@ -187,7 +191,27 @@ export default function AIManager({
       })
       .catch(() => {});
 
+    // Phase 1: Load document history from backend (persistent across sessions)
+    fetchDocuments(10)
+      .then((data) => {
+        if (!cancelled) {
+          setDocumentHistory(data.documents || []);
+        }
+      })
+      .catch(() => {});
+
     return () => { cancelled = true; };
+  }, []);
+
+  // Phase 1: Keep document history in sync after module generation
+  useEffect(() => {
+    const handleModulesCreated = () => {
+      fetchDocuments(10)
+        .then((data) => setDocumentHistory(data.documents || []))
+        .catch(() => {});
+    };
+    window.addEventListener("modules_created", handleModulesCreated);
+    return () => window.removeEventListener("modules_created", handleModulesCreated);
   }, []);
 
   // ── Processing animation driver
@@ -376,16 +400,22 @@ export default function AIManager({
       setTimeout(() => setView("review"), 2500);
     } catch (err) {
       stopProcessingAnimation();
-      const message = err.response?.data?.error || err.message || "Failed to analyze the document.";
+      // Phase 1: Read structured error shape { code, stage, message, details } from backend
+      const errData = err.response?.data?.error;
+      const message = (typeof errData === "object" ? errData.message : null)
+        || err.response?.data?.message
+        || err.message
+        || "Failed to analyze the document.";
 
       let type = "unknown";
       if (message.includes("OPENROUTER_API_KEY") || message.includes("not configured")) type = "config";
-      else if (message.includes("authentication") || message.includes("API key")) type = "auth";
-      else if (message.includes("timeout") || message.includes("timed out")) type = "timeout";
-      else if (message.includes("rate limit") || message.includes("Rate limit")) type = "rate_limit";
-      else if (message.includes("network") || message.includes("ECONNREFUSED")) type = "network";
+      else if (message.includes("authentication") || message.includes("API key") || errData?.code === "AI_AUTH_FAILED") type = "auth";
+      else if (message.includes("timeout") || message.includes("timed out") || errData?.code === "AI_TIMEOUT") type = "timeout";
+      else if (message.includes("rate limit") || message.includes("Rate limit") || errData?.code === "AI_RATE_LIMIT") type = "rate_limit";
+      else if (message.includes("network") || message.includes("ECONNREFUSED") || errData?.code === "AI_UNAVAILABLE") type = "network";
 
-      setError({ type, message, details: null });
+      const details = typeof errData === "object" ? (errData.details ? String(errData.details) : null) : null;
+      setError({ type, message, details });
       setView("error");
     }
   };

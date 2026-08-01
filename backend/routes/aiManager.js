@@ -80,15 +80,30 @@ router.post(
     });
   },
   async (req, res) => {
+    // Phase 1: Deprecation notice — callers should migrate to the 3-step
+    // lifecycle: POST /api/documents/upload → /:id/analyze → /:id/generate-modules
+    res.set("Deprecation", "true");
+    res.set("Sunset", "Sat, 01 Jan 2028 00:00:00 GMT");
+    res.set("Link", '</api/documents>; rel="successor-version"');
+
     try {
       if (!req.file) {
-        return res.status(400).json({ error: "No document uploaded." });
+        return res.status(400).json({
+          error: {
+            code: "NO_FILE",
+            stage: "UPLOAD",
+            message: "No document uploaded.",
+            details: "Include a 'document' field in the multipart form.",
+          },
+        });
       }
 
       const { buffer, originalname, mimetype } = req.file;
 
-      console.log("[AI Route] Document analysis requested by user %s: %s (%s, %d bytes)",
-        req.user.userId, originalname, mimetype, buffer.length);
+      console.log(
+        "[AI Route] Document analysis requested by user %s: %s (%s, %d bytes)",
+        req.user.userId, originalname, mimetype, buffer.length
+      );
 
       const form = new FormData();
       form.append("document", buffer, {
@@ -109,22 +124,8 @@ router.post(
       console.log(`[AI Route] Document analysis complete for user ${req.user.userId}`);
       const result = response.data;
 
-      // Save Template Memory (Phase 3)
-      const ModuleTemplate = require("../models/ModuleTemplate");
-      let templateId = null;
-      try {
-        const template = await ModuleTemplate.create({
-          moduleId: "temp_" + Date.now().toString(36), // Will be updated when module is created
-          originalFileName: originalname,
-          originalMimeType: mimetype,
-          originalFileData: buffer,
-          fileSize: buffer.length,
-          extractedStructure: result.extractedStructure || null,
-        });
-        templateId = template._id;
-      } catch (tmplErr) {
-        console.error("[AI Route] Failed to save template memory:", tmplErr.message);
-      }
+      // Phase 1: Template memory is now ONLY created when a real module is generated
+      // via POST /api/documents/:id/generate-modules — no more orphaned temp_ records.
 
       return res.json({
         success: true,
@@ -133,16 +134,30 @@ router.post(
         metadata: result.metadata,
         extractedStructure: result.extractedStructure || null,
         processingStats: result.processingStats || null,
-        templateId: templateId,
+        templateId: null, // Kept for backward compat; always null from this route now
       });
 
     } catch (err) {
       if (err.code === "ECONNABORTED") {
         console.error("[AI Route] AI Engine timed out analyzing document.");
-        return res.status(504).json({ error: "The document analysis timed out. The AI Engine took too long to respond." });
+        return res.status(504).json({
+          error: {
+            code: "AI_TIMEOUT",
+            stage: "ANALYZE",
+            message: "The document analysis timed out. The AI Engine took too long to respond.",
+            details: err.message,
+          },
+        });
       } else if (err.code === "ECONNREFUSED") {
         console.error("[AI Route] AI Engine is unavailable or down.");
-        return res.status(503).json({ error: "The AI Engine is currently unavailable. Please try again later." });
+        return res.status(503).json({
+          error: {
+            code: "AI_UNAVAILABLE",
+            stage: "ANALYZE",
+            message: "The AI Engine is currently unavailable. Please try again later.",
+            details: err.message,
+          },
+        });
       }
 
       console.error("[AI Route] Analysis failed:", err.response?.data || err.message);
@@ -150,31 +165,32 @@ router.post(
       if (err.response) {
         const status = err.response.status;
         const data = err.response.data;
-        
-        switch(status) {
-          case 401:
-            return res.status(502).json({ error: "AI Engine authentication failed. Verify Internal API Key.", ...data });
-          case 403:
-            return res.status(403).json({ error: "AI Engine access forbidden.", ...data });
-          case 404:
-            return res.status(404).json({ error: "AI Engine endpoint or model not found.", ...data });
-          case 408:
-            return res.status(408).json({ error: "AI Engine request timeout.", ...data });
-          case 413:
-            return res.status(413).json({ error: "Document payload too large for AI Engine.", ...data });
-          case 422:
-            return res.status(422).json({ error: "AI Engine could not process document format.", ...data });
-          case 429:
-            return res.status(429).json({ error: "AI Engine rate limit exceeded. Please wait.", ...data });
-          case 502:
-          case 503:
-          case 504:
-            return res.status(status).json({ error: "AI Provider (OpenRouter) is down or failing.", ...data });
-          default:
-            return res.status(status).json({ error: "AI Engine returned an error.", ...data });
-        }
+        const errorCodeMap = {
+          401: { code: "AI_AUTH_FAILED",   message: "AI Engine authentication failed. Verify Internal API Key." },
+          403: { code: "AI_FORBIDDEN",     message: "AI Engine access forbidden." },
+          404: { code: "AI_NOT_FOUND",     message: "AI Engine endpoint or model not found." },
+          408: { code: "AI_TIMEOUT",       message: "AI Engine request timeout." },
+          413: { code: "PAYLOAD_TOO_LARGE",message: "Document payload too large for AI Engine." },
+          422: { code: "AI_FORMAT_ERROR",  message: "AI Engine could not process document format." },
+          429: { code: "AI_RATE_LIMIT",    message: "AI Engine rate limit exceeded. Please wait." },
+          502: { code: "AI_PROVIDER_DOWN", message: "AI Provider (OpenRouter) is down or failing." },
+          503: { code: "AI_PROVIDER_DOWN", message: "AI Provider (OpenRouter) is down or failing." },
+          504: { code: "AI_PROVIDER_DOWN", message: "AI Provider (OpenRouter) is down or failing." },
+        };
+        const mapped = errorCodeMap[status] || { code: "AI_ENGINE_ERROR", message: "AI Engine returned an error." };
+        return res.status(status).json({
+          error: { code: mapped.code, stage: "ANALYZE", message: mapped.message, details: data },
+        });
       }
-      return res.status(500).json({ error: "Failed to connect to Python AI Engine." });
+
+      return res.status(500).json({
+        error: {
+          code: "AI_CONNECTION_FAILED",
+          stage: "ANALYZE",
+          message: "Failed to connect to Python AI Engine.",
+          details: err.message,
+        },
+      });
     }
   }
 );

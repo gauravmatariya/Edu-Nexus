@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
-import { fetchRecords, fetchModules, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail } from "../../services/api";
+import { fetchRecords, fetchModules, fetchBundles, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail } from "../../services/api";
 import * as XLSX from "xlsx";
 
 /**
@@ -93,6 +93,8 @@ function ExcelManager({ onRefresh, showToast }) {
 
   const [dbRecords,   setDbRecords]   = useState([]);
   const [allModules,  setAllModules]  = useState([]);
+  // Phase 1: apiBundles replaces localStorage reads for bundle data
+  const [apiBundles,  setApiBundles]  = useState([]);
 
   // Phase 4 Part 2: Enterprise Data Filtering and Organization states
   const [searchQuery, setSearchQuery] = useState("");
@@ -119,17 +121,36 @@ function ExcelManager({ onRefresh, showToast }) {
       });
   }, [showToast]);
 
+  // Phase 1: Load bundles from API (replaces localStorage reads)
+  const loadBundles = React.useCallback(() => {
+    fetchBundles()
+      .then((data) => {
+        const bundles = Array.isArray(data) ? data : (data.bundles || data.data || []);
+        setApiBundles(bundles);
+      })
+      .catch((err) => {
+        console.error("Data Manager bundles fetch error:", err);
+        // Non-fatal: gracefully degrade to showing all modules as ungrouped
+        setApiBundles([]);
+      });
+  }, []);
+
   React.useEffect(() => {
     loadDbRecords();
     loadModules();
-  }, [loadDbRecords, loadModules]);
+    loadBundles();
+  }, [loadDbRecords, loadModules, loadBundles]);
 
-  // Sync on save / clear events from Add New Module
+  // Sync on save / clear events from Add New Module or AI Manager generation
   React.useEffect(() => {
-    const handle = () => { loadDbRecords(); loadModules(); };
+    const handle = () => { loadDbRecords(); loadModules(); loadBundles(); };
     window.addEventListener("records_changed", handle);
-    return () => window.removeEventListener("records_changed", handle);
-  }, [loadDbRecords, loadModules]);
+    window.addEventListener("modules_created", handle);
+    return () => {
+      window.removeEventListener("records_changed", handle);
+      window.removeEventListener("modules_created", handle);
+    };
+  }, [loadDbRecords, loadModules, loadBundles]);
 
   // ── Records grouped by module ─────────────────────────────────────────
   const recordsByModule = React.useMemo(() => {
@@ -195,17 +216,33 @@ function ExcelManager({ onRefresh, showToast }) {
   );
 
   // ── Bundle groups ─────────────────────────────────────────────────────
+  // Phase 1: Uses apiBundles from backend instead of localStorage.
+  // This makes Data Manager consistent across sessions, devices, and
+  // after AI Manager generates new modules.
   const bundleGroups = React.useMemo(() => {
-    const savedBundles    = JSON.parse(localStorage.getItem("edunexus_bundles")           || "[]");
-    const moduleBundleMap = JSON.parse(localStorage.getItem("edunexus_module_bundle_map") || "{}");
+    // Build moduleId → bundleId map from the API bundles
+    // Each bundle has a moduleIds array (or we derive it from Module.bundleId)
+    const moduleBundleMap = {};
+    apiBundles.forEach(bundle => {
+      // Support both shapes: bundle.moduleIds[] or backend-computed list
+      const ids = bundle.moduleIds || bundle.modules || [];
+      ids.forEach(id => { moduleBundleMap[String(id)] = String(bundle._id || bundle.id); });
+    });
+
+    // Also build moduleId from Module.bundleId field for modules created via generate-modules
+    allModules.forEach(m => {
+      if (m.bundleId && m.moduleId) {
+        moduleBundleMap[m.moduleId] = String(m.bundleId);
+      }
+    });
 
     // Build moduleName → moduleId from API data
     const nameToModuleId = {};
     allModules.forEach(m => { if (m.moduleId && m.name) nameToModuleId[m.name] = m.moduleId; });
 
     // Group visibleModules by bundleId
-    const grouped    = {};
-    const ungrouped  = [];
+    const grouped   = {};
+    const ungrouped = [];
     visibleModules.forEach(vm => {
       const moduleId = nameToModuleId[vm.sectionName];
       const bundleId = moduleId ? moduleBundleMap[moduleId] : null;
@@ -219,9 +256,22 @@ function ExcelManager({ onRefresh, showToast }) {
 
     // Build ordered result — only non-empty bundles
     const result = [];
-    savedBundles.forEach(bundle => {
-      const items = grouped[bundle.id];
-      if (items && items.length > 0) result.push({ bundle, modules: items });
+    apiBundles.forEach(bundle => {
+      const bundleId = String(bundle._id || bundle.id);
+      const items = grouped[bundleId];
+      if (items && items.length > 0) {
+        result.push({
+          bundle: {
+            id: bundleId,
+            name: bundle.name,
+            icon: bundle.icon || "📋",
+            subtitle: bundle.subtitle || "",
+            accentGrad: bundle.accentGrad || "linear-gradient(135deg, #3b82f6, #6366f1)",
+            accentColor: bundle.accentColor || "#3b82f6",
+          },
+          modules: items,
+        });
+      }
     });
 
     if (ungrouped.length > 0) {
@@ -238,7 +288,7 @@ function ExcelManager({ onRefresh, showToast }) {
       });
     }
     return result;
-  }, [visibleModules, allModules]);
+  }, [visibleModules, allModules, apiBundles]);
 
   // Keep openBundle in sync when records refresh while viewing a bundle
   React.useEffect(() => {

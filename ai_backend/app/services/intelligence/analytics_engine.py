@@ -166,7 +166,7 @@ class AnalyticsEngine:
                 "recommendations": ["Build more snapshot history by allowing the system to run for 2-3 months"]
             }
 
-        prompt = FORECAST_PROMPT.format(
+        prompt = FORECAST_PROMPT.format( 
             months=len(trend_data),
             trend_data=json.dumps(trend_data, default=str),
             current_metrics=json.dumps(current_metrics, default=str),

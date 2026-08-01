@@ -35,6 +35,7 @@ const sourceDocumentSchema = new mongoose.Schema({
   
   // Linkages
   linkedModules:    [{ type: String, index: true }], // Array of moduleIds
+  linkedBundleId:   { type: String, default: null, index: true }, // Bundle created during module generation
 
   // Lifecycle
   status:           { 
@@ -51,9 +52,18 @@ const sourceDocumentSchema = new mongoose.Schema({
   // Versioning
   currentVersion:   { type: Number, default: 1 },
 
+  // Binary data lifecycle — cleared after modules are generated to free storage
+  fileDataCleared:  { type: Boolean, default: false },
+
 }, {
   timestamps: true,
   collection: "source_documents",
 });
+
+// Compound index for efficient institution-scoped document history queries
+sourceDocumentSchema.index(
+  { instituteName: 1, status: 1, createdAt: -1 },
+  { name: "institute_history" }
+);
 
 module.exports = mongoose.model("SourceDocument", sourceDocumentSchema);

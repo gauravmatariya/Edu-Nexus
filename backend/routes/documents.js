@@ -1,10 +1,16 @@
 /**
  * routes/documents.js — Document Lifecycle endpoints.
  *
- * Replaces disconnected uploads. 
- * POST /api/documents/upload -> Creates SourceDocument
- * POST /api/documents/:documentId/analyze -> Python AI analysis
- * POST /api/documents/:documentId/generate-modules -> Transactional module creation
+ * Phase 1 Stabilization: Single source of truth for document processing.
+ *
+ * GET  /api/documents                          -> List documents for current institution
+ * POST /api/documents/upload                   -> Creates SourceDocument (step 1)
+ * GET  /api/documents/:documentId/status       -> Poll document lifecycle state
+ * POST /api/documents/:documentId/analyze      -> Python AI analysis (step 2)
+ * POST /api/documents/:documentId/generate-modules -> Transactional module creation (step 3)
+ *
+ * All logger calls use the standard 2-argument winston signature:
+ *   logger.info("message", { meta })
  */
 const express = require("express");
 const multer = require("multer");
@@ -33,7 +39,7 @@ function slugify(value, fallback = "module") {
     .substring(0, 64) || fallback;
 }
 
-// Ensure unique Module ID across the DB
+// Ensure unique Module ID across the DB (within a transaction session)
 async function generateUniqueModuleId(session, baseValue) {
   const base = slugify(baseValue);
   let moduleId = base;
@@ -45,20 +51,57 @@ async function generateUniqueModuleId(session, baseValue) {
   return moduleId;
 }
 
-// ── POST /upload ────────────────────────────────────────────────────────
+// ── GET / — Document history list for the current institution ───────────────
+router.get("/", authenticateToken, async (req, res) => {
+  try {
+    const { limit = 20, status } = req.query;
+    const filter = { instituteName: req.user.instituteName || "" };
+    if (status) filter.status = status;
+
+    const docs = await SourceDocument.find(filter)
+      .select("-fileData") // Never return binary payload in list
+      .sort({ createdAt: -1 })
+      .limit(parseInt(limit))
+      .lean();
+
+    return res.json({ success: true, documents: docs, count: docs.length });
+  } catch (err) {
+    logger.error("Document Lifecycle: list failed", { error: err.message, stack: err.stack });
+    return res.status(500).json({
+      error: {
+        code: "LIST_FAILED",
+        stage: "LIST",
+        message: "Failed to retrieve document history.",
+        details: err.message,
+      },
+    });
+  }
+});
+
+// ── POST /upload ─────────────────────────────────────────────────────────────
 router.post("/upload", authenticateToken, upload.single("document"), async (req, res) => {
   try {
-    if (!req.file) return res.status(400).json({ error: "No document uploaded." });
+    if (!req.file) return res.status(400).json({
+      error: {
+        code: "NO_FILE",
+        stage: "UPLOAD",
+        message: "No document uploaded.",
+        details: "Include a 'document' field in the multipart form.",
+      },
+    });
 
-    const documentId = "DOC-" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 6).toUpperCase();
+    const documentId =
+      "DOC-" +
+      Date.now().toString(36).toUpperCase() +
+      Math.random().toString(36).substring(2, 6).toUpperCase();
 
     const doc = new SourceDocument({
       documentId,
       originalName: req.file.originalname,
-      fileType: req.file.originalname.split('.').pop().toLowerCase(),
+      fileType: req.file.originalname.split(".").pop().toLowerCase(),
       fileSize: req.file.size,
       mimeType: req.file.mimetype,
-      fileData: req.file.buffer, // Consider external storage for production
+      fileData: req.file.buffer,
       uploadedBy: req.user._id || null,
       uploadedByUserId: req.user.userId,
       instituteName: req.user.instituteName || "",
@@ -66,37 +109,110 @@ router.post("/upload", authenticateToken, upload.single("document"), async (req,
     });
 
     await doc.save();
-    logger.info("Document Lifecycle", `Uploaded new document: ${documentId}`, { documentId });
 
-    // Do not return fileData buffer in JSON
+    logger.info("Document Lifecycle: upload complete", {
+      documentId,
+      originalName: req.file.originalname,
+      fileSize: req.file.size,
+      uploadedByUserId: req.user.userId,
+      instituteName: req.user.instituteName,
+    });
+
+    // Return document metadata without binary payload
     const docResponse = doc.toObject();
     delete docResponse.fileData;
 
     res.status(201).json(docResponse);
   } catch (err) {
-    logger.error("Document Lifecycle", "Upload failed", { error: err.message, stack: err.stack });
-    res.status(500).json({ 
+    logger.error("Document Lifecycle: upload failed", { error: err.message, stack: err.stack });
+    res.status(500).json({
       error: {
         code: "UPLOAD_FAILED",
         stage: "UPLOAD",
         message: "Failed to upload document.",
-        details: err.message
-      }
+        details: err.message,
+      },
     });
   }
 });
 
-// ── POST /:documentId/analyze ───────────────────────────────────────────
+// ── GET /:documentId/status — Poll document lifecycle state ──────────────────
+router.get("/:documentId/status", authenticateToken, async (req, res) => {
+  try {
+    const { documentId } = req.params;
+    const doc = await SourceDocument.findOne({ documentId })
+      .select("-fileData")
+      .lean();
+
+    if (!doc) {
+      return res.status(404).json({
+        error: {
+          code: "NOT_FOUND",
+          stage: "STATUS",
+          message: "Document not found.",
+          details: `No document with id: ${documentId}`,
+        },
+      });
+    }
+
+    return res.json({
+      success: true,
+      documentId: doc.documentId,
+      status: doc.status,
+      statusMessage: doc.statusMessage,
+      linkedModules: doc.linkedModules || [],
+      linkedBundleId: doc.linkedBundleId || null,
+      fileDataCleared: doc.fileDataCleared || false,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    });
+  } catch (err) {
+    logger.error("Document Lifecycle: status check failed", { error: err.message });
+    return res.status(500).json({
+      error: {
+        code: "STATUS_FAILED",
+        stage: "STATUS",
+        message: "Failed to retrieve document status.",
+        details: err.message,
+      },
+    });
+  }
+});
+
+// ── POST /:documentId/analyze ─────────────────────────────────────────────────
 router.post("/:documentId/analyze", authenticateToken, async (req, res) => {
   try {
     const { documentId } = req.params;
     const doc = await SourceDocument.findOne({ documentId });
-    if (!doc) return res.status(404).json({ error: "Document not found." });
+    if (!doc) return res.status(404).json({
+      error: {
+        code: "NOT_FOUND",
+        stage: "ANALYZE",
+        message: "Document not found.",
+        details: `No document with id: ${documentId}`,
+      },
+    });
+
+    // Guard: if file data was already cleared (post-generation), cannot re-analyze
+    if (doc.fileDataCleared || !doc.fileData) {
+      return res.status(409).json({
+        error: {
+          code: "FILE_DATA_CLEARED",
+          stage: "ANALYZE",
+          message: "Document binary data has been cleared after generation. Re-upload to analyze again.",
+          details: `Document ${documentId} has status: ${doc.status}`,
+        },
+      });
+    }
 
     doc.status = "ANALYZING";
     await doc.save();
 
-    logger.info("Document Lifecycle", `Forwarding ${documentId} to AI Engine...`, { documentId });
+    logger.info("Document Lifecycle: forwarding to AI Engine", {
+      documentId,
+      originalName: doc.originalName,
+      uploadedByUserId: doc.uploadedByUserId,
+    });
 
     const form = new FormData();
     form.append("document", doc.fileData, {
@@ -106,12 +222,12 @@ router.post("/:documentId/analyze", authenticateToken, async (req, res) => {
 
     try {
       const response = await axios.post(`${PYTHON_AI_URL}/document/analyze`, form, {
-        headers: { 
-            ...form.getHeaders(),
-            "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key"
+        headers: {
+          ...form.getHeaders(),
+          "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key",
         },
         maxBodyLength: Infinity,
-        timeout: 180000, 
+        timeout: 180000,
       });
 
       const aiResult = response.data;
@@ -119,186 +235,253 @@ router.post("/:documentId/analyze", authenticateToken, async (req, res) => {
       doc.status = "ANALYZED";
       await doc.save();
 
-      logger.info("Document Lifecycle", `Analysis complete for ${documentId}`, { documentId });
-      return res.json({ success: true, aiResult, documentId });
+      logger.info("Document Lifecycle: AI analysis complete", {
+        documentId,
+        modulesDetected: aiResult.modules?.length ?? 0,
+      });
 
+      return res.json({ success: true, aiResult, documentId });
     } catch (aiErr) {
       doc.status = "FAILED";
       doc.statusMessage = aiErr.message;
       await doc.save();
-      
-      logger.error("Document Lifecycle", "AI Engine error", { 
-        documentId, 
+
+      logger.error("Document Lifecycle: AI Engine error", {
+        documentId,
         error: aiErr.message,
-        stage: "AI_ANALYZE_EXTERNAL"
+        stage: "AI_ANALYZE_EXTERNAL",
+        httpStatus: aiErr.response?.status,
       });
-      return res.status(502).json({ 
+
+      return res.status(502).json({
         error: {
           code: "AI_ENGINE_FAILED",
           stage: "ANALYZE",
           message: "AI analysis failed.",
-          details: aiErr.message
-        } 
+          details: aiErr.message,
+        },
       });
     }
   } catch (err) {
-    logger.error("Document Lifecycle", "Analyze route failed", { error: err.message, stack: err.stack });
-    res.status(500).json({ 
+    logger.error("Document Lifecycle: analyze route error", { error: err.message, stack: err.stack });
+    res.status(500).json({
       error: {
         code: "ANALYZE_ROUTE_ERROR",
         stage: "ANALYZE",
         message: "Analysis request failed.",
-        details: err.message
-      } 
+        details: err.message,
+      },
     });
   }
 });
 
-// ── POST /:documentId/generate-modules ──────────────────────────────────
-router.post("/:documentId/generate-modules", authenticateToken, authorizeRoles("admin", "super_admin", "university_admin", "institute_admin"), async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+// ── POST /:documentId/generate-modules ────────────────────────────────────────
+// Transaction order (Phase 1 fix):
+//   1. Validate inputs & load SourceDocument
+//   2. Create Bundle FIRST (if bundle creation fails, no modules are written)
+//   3. Create Modules linked to the Bundle
+//   4. Update SourceDocument with linkedModules + linkedBundleId + status
+//   5. Commit transaction
+//   6. Post-commit: clear fileData to free storage, invalidate caches
+//
+router.post(
+  "/:documentId/generate-modules",
+  authenticateToken,
+  authorizeRoles("admin", "super_admin", "university_admin", "institute_admin"),
+  async (req, res) => {
+    const session = await mongoose.startSession();
+    session.startTransaction();
 
-  try {
-    const { documentId } = req.params;
-    const { modules } = req.body; // Array of module definitions to create
+    let documentId; // referenced in catch block
+    try {
+      documentId = req.params.documentId;
+      const { modules } = req.body;
 
-    if (!Array.isArray(modules) || modules.length === 0) {
-      throw new Error("No modules provided for generation.");
-    }
+      if (!Array.isArray(modules) || modules.length === 0) {
+        throw new Error("No modules provided for generation.");
+      }
 
-    const doc = await SourceDocument.findOne({ documentId }).session(session);
-    if (!doc) throw new Error("Source document not found.");
+      const doc = await SourceDocument.findOne({ documentId }).session(session);
+      if (!doc) throw new Error("Source document not found.");
 
-    doc.status = "GENERATING";
-    await doc.save({ session });
+      doc.status = "GENERATING";
+      await doc.save({ session });
 
-    const createdIds = [];
-    const createdModules = [];
-    const createdObjectIds = [];
+      // ── Step 1: Create Bundle FIRST (fail-fast before any module writes) ──
+      const Bundle = require("../models/Bundle");
+      const BUNDLE_GRADIENTS = [
+        { grad: "linear-gradient(135deg,#f59e0b,#ef4444)", color: "#f59e0b" },
+        { grad: "linear-gradient(135deg,#10b981,#06b6d4)", color: "#10b981" },
+        { grad: "linear-gradient(135deg,#8b5cf6,#ec4899)", color: "#8b5cf6" },
+        { grad: "linear-gradient(135deg,#3b82f6,#6366f1)", color: "#3b82f6" },
+        { grad: "linear-gradient(135deg,#14b8a6,#22d3ee)", color: "#14b8a6" },
+      ];
+      const gradPick = BUNDLE_GRADIENTS[Math.floor(Math.random() * BUNDLE_GRADIENTS.length)];
 
-    for (const modDef of modules) {
-      // Intelligent Deduplication & Knowledge Base Integration
-      let existingMod = await Module.findOne({ 
-        name: modDef.name, 
-        instituteName: req.user.instituteName 
-      }).session(session);
+      const bundleName =
+        req.body.bundleName ||
+        (doc.originalName ? doc.originalName.replace(/\.[^/.]+$/, "") : "AI Generated Bundle");
 
-      let finalMod;
-      if (existingMod) {
-        // Version bump
-        const currentVersion = existingMod.version || 1;
-        existingMod.versionHistory.push({
-           version: currentVersion,
-           editedAt: new Date(),
-           editedBy: req.user._id,
-           changes: "AI re-analysis & knowledge base merge"
-        });
-        existingMod.version = currentVersion + 1;
-        
-        // Semantic merge: retain existing fields, add new ones
-        const existingFieldNames = existingMod.fields.map(f => f.name);
-        for (const newField of modDef.fields) {
-            if (!existingFieldNames.includes(newField.name)) {
-                existingMod.fields.push(newField);
-            }
-        }
-        existingMod.sourceDocumentId = documentId;
-        existingMod.aiConfidence = modDef.metadata?.confidence || 100;
-        await existingMod.save({ session });
-        finalMod = existingMod;
-      } else {
-        const safeId = await generateUniqueModuleId(session, modDef.name || "module");
-        const newMod = await Module.create([{
-          moduleId: safeId,
+      const [newBundle] = await Bundle.create(
+        [
+          {
+            name: bundleName,
+            icon: "AI",
+            subtitle: `AI Generated - ${modules.length} module${modules.length !== 1 ? "s" : ""}`,
+            accentGrad: gradPick.grad,
+            accentColor: gradPick.color,
+            createdByUserId: (req.user._id || req.user.userId || "").toString(),
+            instituteName: req.user.instituteName || "",
+          },
+        ],
+        { session }
+      );
+
+      logger.info("Document Lifecycle: bundle created", {
+        documentId,
+        bundleId: newBundle._id.toString(),
+        bundleName,
+      });
+
+      // ── Step 2: Create Modules (dedup + version merge) ────────────────────
+      const createdIds = [];
+      const createdObjectIds = [];
+      const createdModules = [];
+
+      for (const modDef of modules) {
+        // Intelligent Deduplication & Knowledge Base Integration
+        let existingMod = await Module.findOne({
           name: modDef.name,
-          icon: modDef.icon || "📋",
-          sheetSection: modDef.name,
-          fields: modDef.fields,
-          isDefault: false,
-          createdBy: req.user._id || null,
-          instituteName: req.user.instituteName || "",
-          role_access: ["faculty", "student"],
-          hasTemplate: true,
-          version: 1,
-          sourceDocumentId: documentId,
-          aiConfidence: modDef.metadata?.confidence || 100,
-          isKnowledgeBase: true
-        }], { session });
-        finalMod = newMod[0];
+          instituteName: req.user.instituteName,
+        }).session(session);
+
+        let finalMod;
+        if (existingMod) {
+          // Version bump — retain existing fields, add genuinely new ones
+          const currentVersion = existingMod.version || 1;
+          existingMod.versionHistory.push({
+            version: currentVersion,
+            editedAt: new Date(),
+            editedBy: req.user._id,
+            changes: "AI re-analysis & knowledge base merge",
+          });
+          existingMod.version = currentVersion + 1;
+
+          const existingFieldNames = existingMod.fields.map((f) => f.name);
+          for (const newField of modDef.fields) {
+            if (!existingFieldNames.includes(newField.name)) {
+              existingMod.fields.push(newField);
+            }
+          }
+          existingMod.sourceDocumentId = documentId;
+          existingMod.bundleId = newBundle._id.toString(); // Link to new bundle
+          existingMod.aiConfidence = modDef.metadata?.confidence || 100;
+          await existingMod.save({ session });
+          finalMod = existingMod;
+        } else {
+          const safeId = await generateUniqueModuleId(session, modDef.name || "module");
+          const [newMod] = await Module.create(
+            [
+              {
+                moduleId: safeId,
+                name: modDef.name,
+                icon: modDef.icon || "📋",
+                sheetSection: modDef.name,
+                fields: modDef.fields,
+                isDefault: false,
+                createdBy: req.user._id || null,
+                instituteName: req.user.instituteName || "",
+                role_access: ["faculty", "student"],
+                hasTemplate: true,
+                version: 1,
+                sourceDocumentId: documentId,
+                bundleId: newBundle._id.toString(),
+                aiConfidence: modDef.metadata?.confidence || 100,
+                isKnowledgeBase: true,
+              },
+            ],
+            { session }
+          );
+          finalMod = newMod;
+        }
+
+        createdIds.push(finalMod.moduleId);
+        createdObjectIds.push(finalMod._id);
+        createdModules.push(finalMod);
       }
 
-      createdIds.push(finalMod.moduleId);
-      createdObjectIds.push(finalMod._id);
-      createdModules.push(finalMod);
-    }
-    // Create Bundle
-    const Bundle = require("../models/Bundle");
-    const BUNDLE_GRADIENTS = [
-      { grad: "linear-gradient(135deg,#f59e0b,#ef4444)", color: "#f59e0b" },
-      { grad: "linear-gradient(135deg,#10b981,#06b6d4)", color: "#10b981" },
-      { grad: "linear-gradient(135deg,#8b5cf6,#ec4899)", color: "#8b5cf6" },
-      { grad: "linear-gradient(135deg,#3b82f6,#6366f1)", color: "#3b82f6" },
-      { grad: "linear-gradient(135deg,#14b8a6,#22d3ee)", color: "#14b8a6" },
-    ];
-    const gradPick = BUNDLE_GRADIENTS[Math.floor(Math.random() * BUNDLE_GRADIENTS.length)];
+      // ── Step 3: Update SourceDocument ─────────────────────────────────────
+      doc.linkedModules = [...new Set([...(doc.linkedModules || []), ...createdIds])];
+      doc.linkedBundleId = newBundle._id.toString();
+      doc.status = "MODULES_GENERATED";
+      doc.statusMessage = `${createdIds.length} module(s) generated successfully.`;
+      await doc.save({ session });
 
-    const bundleName = req.body.bundleName || (doc.originalName ? doc.originalName.replace(/\.[^/.]+$/, "") : "AI Generated Bundle");
-    const newBundle = await Bundle.create([{
-      name: bundleName,
-      icon: "AI",
-      subtitle: `AI Generated - ${createdIds.length} module${createdIds.length !== 1 ? "s" : ""}`,
-      accentGrad: gradPick.grad,
-      accentColor: gradPick.color,
-      createdByUserId: (req.user._id || req.user.userId || "").toString(),
-      instituteName: req.user.instituteName || "",
-    }], { session });
+      // ── Commit ────────────────────────────────────────────────────────────
+      await session.commitTransaction();
 
-    // Link modules to Bundle
-    await Module.updateMany(
-      { _id: { $in: createdObjectIds } },
-      { $set: { bundleId: newBundle[0]._id.toString() } },
-      { session }
-    );
+      logger.info("Document Lifecycle: modules generated successfully", {
+        documentId,
+        bundleId: newBundle._id.toString(),
+        modulesCreated: createdIds.length,
+        moduleIds: createdIds,
+        instituteName: req.user.instituteName,
+      });
 
-    // Link modules to document
-    doc.linkedModules = [...new Set([...(doc.linkedModules || []), ...createdIds])];
-    doc.status = "MODULES_GENERATED";
-    await doc.save({ session });
+      // ── Post-commit: free binary storage (non-fatal) ──────────────────────
+      try {
+        await SourceDocument.updateOne(
+          { documentId },
+          { $set: { fileData: null, fileDataCleared: true } }
+        );
+        logger.info("Document Lifecycle: fileData cleared post-generation", { documentId });
+      } catch (clearErr) {
+        // Non-fatal: log but do not fail the request
+        logger.warn("Document Lifecycle: could not clear fileData", {
+          documentId,
+          error: clearErr.message,
+        });
+      }
 
-    await session.commitTransaction();
-    logger.info("Document Lifecycle", `Successfully generated ${createdIds.length} modules and Bundle ${newBundle[0]._id} for ${documentId}`, {
-      documentId,
-      createdModules: createdIds.length
-    });
-    
-    // Invalidate caches if needed (mocked here)
-    const cache = require("../config/cache");
-    if (cache && typeof cache.del === "function") {
-      cache.del(`modules_inst_${req.user.instituteName}`);
-    }
+      // ── Post-commit: invalidate module caches ─────────────────────────────
+      try {
+        const cache = require("../config/cache");
+        if (cache && typeof cache.invalidatePrefix === "function") {
+          cache.invalidatePrefix("modules_");
+        }
+      } catch (_) {
+        // Cache invalidation is best-effort
+      }
 
-    res.status(201).json({ success: true, createdModuleIds: createdIds, documentId });
+      return res.status(201).json({
+        success: true,
+        createdModuleIds: createdIds,
+        bundleId: newBundle._id.toString(),
+        bundleName,
+        documentId,
+      });
+    } catch (err) {
+      await session.abortTransaction();
 
-  } catch (err) {
-    await session.abortTransaction();
-    logger.error("Document Lifecycle", "Module generation failed", {
-      documentId,
-      error: err.message,
-      stack: err.stack,
-      stage: "GENERATE_MODULES"
-    });
-    res.status(500).json({ 
-      error: {
-        code: "GENERATE_FAILED",
+      logger.error("Document Lifecycle: module generation failed — transaction aborted", {
+        documentId,
+        error: err.message,
+        stack: err.stack,
         stage: "GENERATE_MODULES",
-        message: "Module generation failed. Transaction aborted.", 
-        details: err.message
-      }
-    });
-  } finally {
-    session.endSession();
+      });
+
+      res.status(500).json({
+        error: {
+          code: "GENERATE_FAILED",
+          stage: "GENERATE_MODULES",
+          message: "Module generation failed. Transaction aborted — no partial data was written.",
+          details: err.message,
+        },
+      });
+    } finally {
+      session.endSession();
+    }
   }
-});
+);
 
 module.exports = router;
