@@ -531,7 +531,6 @@ function ExcelManager({ onRefresh, showToast }) {
 
   // ── Knowledge History state ──────────────────────────────────────────────
   const [knowledgeData,   setKnowledgeData]   = useState(null);   // knowledge records for current record
-  const [historyModal,    setHistoryModal]    = useState(null);   // { fieldName, fieldLabel, history[] }
   const [knowledgeLoading, setKnowledgeLoading] = useState(false);
 
   // Load knowledge for a record

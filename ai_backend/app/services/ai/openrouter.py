@@ -86,7 +86,7 @@ class OpenRouterProvider(LLMProvider):
 
     def is_configured(self) -> bool:
         key = settings.OPENROUTER_API_KEY
-        return bool(key and key.startswith("sk-or-"))
+        return bool(key and key.strip().startswith("sk-or-"))
 
     def get_token_stats(self) -> dict:
         return self._token_tracker.get_stats()
@@ -161,8 +161,9 @@ class OpenRouterProvider(LLMProvider):
             configured_fallbacks=configured_fallbacks,
         )
 
+        api_key = settings.OPENROUTER_API_KEY.strip() if settings.OPENROUTER_API_KEY else ""
         headers = {
-            "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
+            "Authorization": f"Bearer {api_key}",
             "HTTP-Referer": settings.FRONTEND_URL,
             "X-Title": settings.PROJECT_NAME,
             "Content-Type": "application/json",
