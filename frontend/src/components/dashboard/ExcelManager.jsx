@@ -380,7 +380,8 @@ function ExcelManager({ onRefresh, showToast }) {
     }
     
     // 3. Fallback to DB record keys
-    const records = recordsByModule[sectionName] || [];
+    const mod = visibleModules.find(m => m.sectionName === sectionName);
+    const records = mod ? mod.records : [];
     const firstRecord = records[0];
     if (firstRecord && typeof firstRecord === "object") {
       const actualKeys = Object.keys(firstRecord).filter(k => !k.startsWith("_"));
@@ -389,7 +390,7 @@ function ExcelManager({ onRefresh, showToast }) {
       }
     }
     return [];
-  }, [recordsByModule, allModules]);
+  }, [visibleModules, allModules]);
 
   // ── Export helpers ────────────────────────────────────────────────────
   // Exports ONLY the modules belonging to the currently open bundle
