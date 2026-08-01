@@ -10,6 +10,10 @@ class FieldDetectionStage(PipelineStage):
     """
     Stage 9: Converts generic structure nodes (LABEL, INPUT_AREA, TABLE) into
     semantic FIELD nodes (Text, Number, Date, Checkbox, Table Input).
+
+    Phase 2: Propagates source_ref and is_serial_number from source LABEL nodes
+    to the generated FIELD nodes for full traceability. Also skips serial-number
+    labeled columns so they never produce fields.
     """
 
     @property
@@ -26,7 +30,7 @@ class FieldDetectionStage(PipelineStage):
         return context
 
     def _detect_fields_recursive(self, node: DocumentNode, result: StageResult):
-        # We only want to append fields to SECTIONs.
+        # We only append fields to SECTIONs.
         if node.node_type == "SECTION":
             new_children = []
             skip_next = False
@@ -46,7 +50,10 @@ class FieldDetectionStage(PipelineStage):
                     new_children.append(field_node)
 
                 elif child.node_type == "LABEL":
-                    # Check if next node is an INPUT_AREA to bind them
+                    # Phase 2: Skip serial number labels entirely
+                    if child.is_serial_number:
+                        continue
+
                     field_type, conf = self._infer_field_type(child.text)
 
                     if (
@@ -63,7 +70,7 @@ class FieldDetectionStage(PipelineStage):
                         new_children.append(field_node)
                         skip_next = True
                     else:
-                        # Orphan label, still infer as field
+                        # Orphan label — still infer as field
                         field_node = self._create_field_node(
                             field_name=child.text.replace(":", "").strip(),
                             field_type=field_type,
@@ -96,7 +103,7 @@ class FieldDetectionStage(PipelineStage):
             self._detect_fields_recursive(child, result)
 
     def _infer_field_type(self, label: str) -> tuple[str, float]:
-        """Infers the EduNexus field type based on keywords."""
+        """Infers the EduNexus field type based on label keywords."""
         label_lower = label.lower()
         if re.search(r"\b(date|dob|year|month)\b", label_lower):
             return "date", 85.0
@@ -104,10 +111,14 @@ class FieldDetectionStage(PipelineStage):
             return "email", 90.0
         elif re.search(r"\b(phone|mobile|tel)\b", label_lower):
             return "phone", 90.0
-        elif re.search(r"\b(amount|price|cost|age|qty|quantity)\b", label_lower):
+        elif re.search(r"\b(amount|price|cost|age|qty|quantity|salary)\b", label_lower):
             return "number", 80.0
         elif re.search(r"\b(signature|sign)\b", label_lower):
             return "signature", 95.0
+        elif re.search(r"\b(url|link|website|portal)\b", label_lower):
+            return "url", 85.0
+        elif re.search(r"\b(file|document|attachment|proof|upload)\b", label_lower):
+            return "file", 80.0
         else:
             return "text", 70.0  # Default fallback
 
@@ -118,6 +129,10 @@ class FieldDetectionStage(PipelineStage):
         source_node: DocumentNode,
         confidence: float,
     ) -> DocumentNode:
+        """
+        Create a FIELD node from a source LABEL/TABLE node.
+        Phase 2: Inherits source_ref and is_serial_number for full traceability.
+        """
         return DocumentNode(
             node_type="FIELD",
             text=field_name,
@@ -127,4 +142,8 @@ class FieldDetectionStage(PipelineStage):
                 "confidence": confidence,
                 "required": "*" in field_name,
             },
+            # Phase 2: Propagate traceability from source node
+            source_ref=source_node.source_ref,
+            confidence=confidence / 100.0,
+            is_serial_number=source_node.is_serial_number,
         )

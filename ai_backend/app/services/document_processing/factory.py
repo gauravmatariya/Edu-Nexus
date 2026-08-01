@@ -138,28 +138,177 @@ class ImageParserAdapter:
 
 
 class DOCXParserAdapter:
+    """
+    Phase 2: Structure-aware DOCX parser.
+    Uses python-docx to walk paragraphs and tables in document order,
+    producing a DocumentNode tree with HEADING_1, HEADING_2, LABEL, PARAGRAPH,
+    TABLE, TABLE_ROW, and CELL nodes — identical in shape to the spreadsheet parser.
+    """
+
     def parse(self, file_stream: BinaryIO, file_name: str, mime_type: str) -> Dict[str, Any]:
         file_stream.seek(0)
         try:
-            import docx
+            import docx as python_docx
+            from app.services.pipeline.core.models import PipelineContext, StageResult
 
-            doc = docx.Document(file_stream)
-            full_text = [p.text for p in doc.paragraphs if p.text.strip()]
+            doc = python_docx.Document(file_stream)
+            ctx = PipelineContext(file_name=file_name, mime_type=mime_type, file_size_bytes=0)
+            ctx.root_node = DocumentNode(node_type="DOCUMENT", text=file_name)
+
+            page_node = DocumentNode(node_type="PAGE", text="Page 1", metadata={"pageIndex": 0})
+            ctx.root_node.add_child(page_node)
+
+            doc_body_items = list(doc.paragraphs) + list(doc.tables)
+            # Iterate in document XML order via the body element
+            from lxml import etree
+
+            para_map = {p._element: p for p in doc.paragraphs}
+            table_map = {t._element: t for t in doc.tables}
+
+            para_counter = 0
+            table_counter = 0
+
+            for element in doc.element.body:
+                if element in para_map:
+                    para = para_map[element]
+                    text = para.text.strip()
+                    if not text:
+                        continue
+
+                    style_name = para.style.name if para.style else "Normal"
+                    is_bold = any(run.bold for run in para.runs if run.bold is not None)
+                    font_size = None
+                    for run in para.runs:
+                        try:
+                            if run.font.size:
+                                font_size = run.font.size.pt
+                                break
+                        except Exception:
+                            pass
+
+                    # Determine node type from style
+                    if "Heading 1" in style_name or (is_bold and font_size and font_size >= 16):
+                        node_type = "HEADING_1"
+                    elif "Heading 2" in style_name or (is_bold and font_size and font_size >= 14):
+                        node_type = "HEADING_2"
+                    elif text.endswith(":") and len(text) < 60:
+                        node_type = "LABEL"
+                    elif "___" in text or "..." in text:
+                        node_type = "INPUT_AREA"
+                    else:
+                        node_type = "PARAGRAPH"
+
+                    layout = LayoutMetadata(
+                        page_number=1,
+                        is_bold=is_bold,
+                        font_size=font_size or 11.0,
+                    )
+
+                    para_node = DocumentNode(
+                        node_type=node_type,
+                        text=text,
+                        layout=layout,
+                        metadata={"styleClass": style_name, "paraIndex": para_counter},
+                        source_ref={"page": 1, "paraIndex": para_counter, "sheet": file_name},
+                    )
+                    page_node.add_child(para_node)
+                    para_counter += 1
+
+                elif element in table_map:
+                    table = table_map[element]
+                    rows = list(table.rows)
+                    if not rows:
+                        continue
+
+                    # Score first row as header candidate
+                    first_row_texts = [cell.text.strip() for cell in rows[0].cells if cell.text.strip()]
+                    header_cells = first_row_texts
+
+                    table_node = DocumentNode(
+                        node_type="TABLE",
+                        text=f"Table {table_counter + 1}",
+                        metadata={
+                            "sectionTitle": f"Table {table_counter + 1}",
+                            "sectionIndex": table_counter,
+                            "columnCount": len(header_cells),
+                            "headerCells": header_cells,
+                            "headerScore": 60,  # DOCX tables assumed reasonable quality
+                            "serialColumns": [],
+                            "sourceSheet": file_name,
+                        },
+                        source_ref={
+                            "sheet": file_name,
+                            "sectionTitle": f"Table {table_counter + 1}",
+                            "sectionIndex": table_counter,
+                            "headerRow": 0,
+                        },
+                        confidence=0.80,
+                    )
+
+                    for row_idx, row in enumerate(rows):
+                        row_node = DocumentNode(
+                            node_type="TABLE_ROW",
+                            metadata={"rowIndex": row_idx, "isHeader": row_idx == 0},
+                            source_ref={"sheet": file_name, "rowIndex": row_idx},
+                        )
+                        for col_idx, cell in enumerate(row.cells):
+                            cell_text = cell.text.strip()
+                            if not cell_text:
+                                continue
+                            cell_node = DocumentNode(
+                                node_type="CELL",
+                                text=cell_text,
+                                layout=LayoutMetadata(x=float(col_idx), y=float(row_idx)),
+                                metadata={"colIndex": col_idx, "physicalColIndex": col_idx},
+                                source_ref={
+                                    "sheet": file_name,
+                                    "rowIndex": row_idx,
+                                    "colIndex": col_idx,
+                                    "sectionTitle": f"Table {table_counter + 1}",
+                                    "sectionIndex": table_counter,
+                                },
+                            )
+                            row_node.add_child(cell_node)
+                        if row_node.children:
+                            table_node.add_child(row_node)
+
+                    page_node.add_child(table_node)
+                    table_counter += 1
+
+            extracted_text = _extract_text_from_node(ctx.root_node)
             return {
-                "text": "\n".join(full_text),
-                "metadata": {"paragraphs": len(full_text)},
-                "detected_structure": {},
+                "text": extracted_text,
+                "metadata": {"paragraphs": para_counter, "tables": table_counter},
+                "detected_structure": ctx.root_node.to_dict() if ctx.root_node else {},
                 "warnings": [],
                 "errors": [],
             }
-        except Exception as e:
+
+        except ImportError:
+            # python-docx not available, minimal fallback
             file_stream.seek(0)
-            content = file_stream.read().decode("utf-8", errors="ignore")
+            try:
+                content = file_stream.read().decode("utf-8", errors="ignore")
+            except Exception:
+                content = ""
             return {
                 "text": content,
                 "metadata": {},
                 "detected_structure": {},
-                "warnings": [f"DOCX parse fallback: {str(e)}"],
+                "warnings": ["python-docx not available; used raw text fallback."],
+                "errors": [],
+            }
+        except Exception as e:
+            file_stream.seek(0)
+            try:
+                content = file_stream.read().decode("utf-8", errors="ignore")
+            except Exception:
+                content = ""
+            return {
+                "text": content,
+                "metadata": {},
+                "detected_structure": {},
+                "warnings": [f"DOCX parse error: {str(e)}"],
                 "errors": [],
             }
 
@@ -342,6 +491,18 @@ class CoreParserFactory:
 
         field_stage = FieldDetectionStage()
         context = await asyncio.to_thread(field_stage.execute, context)
+
+        # 5b. Field Filter (Phase 2 — semantic noise removal)
+        from app.services.pipeline.core.stages.field_filter import FieldFilterStage
+
+        filter_stage = FieldFilterStage()
+        context = await asyncio.to_thread(filter_stage.execute, context)
+
+        # 5c. Confidence Validator (Phase 2 — per-level scoring + review flags)
+        from app.services.pipeline.core.stages.confidence_validator import ConfidenceValidatorStage
+
+        conf_stage = ConfidenceValidatorStage()
+        context = await asyncio.to_thread(conf_stage.execute, context)
 
         # 6. Relationship Mapping (Phase 4)
         from app.services.pipeline.core.stages.relationship_mapping import (

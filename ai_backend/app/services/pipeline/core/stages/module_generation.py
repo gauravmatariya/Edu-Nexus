@@ -94,7 +94,12 @@ class ModuleGenerationStage(PipelineStage):
             "name": node.text.strip(),
             "order": order,
             "metadata": node.metadata,
+            # Phase 2: Carry confidence and source_ref through to flat output
+            "confidence": round(node.confidence, 3),
         }
+
+        if node.source_ref:
+            entity["sourceRef"] = node.source_ref
 
         parent_id = node.metadata.get("parent_id")
         if parent_id:

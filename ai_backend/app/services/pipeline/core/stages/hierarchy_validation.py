@@ -23,7 +23,7 @@ class HierarchyValidationStage(PipelineStage):
             result.errors.append("Invalid root node. Expected COLLECTION.")
             return context
 
-        stats = {"collections": 0, "modules": 0, "forms": 0, "sections": 0, "tables": 0, "fields": 0}
+        stats = {"collections": 0, "modules": 0, "forms": 0, "sections": 0, "tables": 0, "fields": 0, "missing_source_ref": 0}
         confidences = []
 
         def traverse(node: DocumentNode):
@@ -41,6 +41,9 @@ class HierarchyValidationStage(PipelineStage):
                 stats["tables"] += 1
             elif node_type == "FIELD":
                 stats["fields"] += 1
+                # Phase 2: Traceability verification
+                if not node.source_ref:
+                    stats["missing_source_ref"] += 1
 
             conf = node.metadata.get("confidence")
             if conf is not None:
@@ -55,6 +58,13 @@ class HierarchyValidationStage(PipelineStage):
         avg_confidence = sum(confidences) / len(confidences) if confidences else 0.0
         result.metadata["average_hierarchy_confidence"] = avg_confidence
         result.metadata["hierarchy_stats"] = stats
+
+        # ── Phase 2: Validation Rule 0: Traceability ──
+        if stats["fields"] > 0 and stats["missing_source_ref"] > 0:
+            result.warnings.append(
+                f"Traceability Warning: {stats['missing_source_ref']}/{stats['fields']} "
+                f"fields are missing source_ref mapping."
+            )
 
         # ── Validation Rule 1: No missing hierarchies ──
         if stats["forms"] == 0:

@@ -114,6 +114,9 @@ class HierarchyConstructionStage(PipelineStage):
                     else:
                         module_name = section_title
 
+                    # Phase 2: Source traceability on MODULE/FORM/SECTION nodes
+                    table_source_ref = table_node.source_ref or {}
+
                     module_node = DocumentNode(
                         node_type="MODULE",
                         text=module_name,
@@ -123,18 +126,22 @@ class HierarchyConstructionStage(PipelineStage):
                             "sectionIndex": table_node.metadata.get("sectionIndex", 0),
                             "originalTitle": section_title,
                         },
+                        source_ref=table_source_ref,
+                        confidence=table_node.confidence,
                     )
 
                     form_node = DocumentNode(
                         node_type="FORM",
                         text=module_name,
                         metadata={"confidence": 95.0},
+                        source_ref=table_source_ref,
                     )
 
                     current_section = DocumentNode(
                         node_type="SECTION",
                         text="Fields",
                         metadata={"confidence": 90.0},
+                        source_ref=table_source_ref,
                     )
                     form_node.add_child(current_section)
 
@@ -159,12 +166,16 @@ class HierarchyConstructionStage(PipelineStage):
                                             "confidence": 90.0,
                                             "fromHeader": True,
                                             "colIndex": cell.metadata.get("colIndex"),
+                                            "physicalColIndex": cell.metadata.get("physicalColIndex"),
                                         },
+                                        # Phase 2: Propagate traceability from CELL to LABEL
+                                        source_ref=cell.source_ref,
+                                        is_serial_number=cell.is_serial_number,
+                                        confidence=0.90,
                                     )
                                     current_section.add_child(label_node)
                         elif row.node_type == "TABLE_ROW":
-                            # Data rows: keep as-is for record context, but don't
-                            # add to the section (they aren't fields)
+                            # Data rows: context only, not converted to fields
                             pass
 
                     module_node.add_child(form_node)

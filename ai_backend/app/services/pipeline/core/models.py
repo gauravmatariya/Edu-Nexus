@@ -5,7 +5,13 @@ from typing import List, Dict, Any, Optional
 
 @dataclass
 class LayoutMetadata:
-    """Spatial and typographic properties of a document element."""
+    """
+    Spatial and typographic properties of a document element.
+
+    Phase 2 additions: background_color, border_style, indent_level, alignment
+    give the spreadsheet parser the signals it needs to detect section boundaries
+    from formatting changes (color break, border reset, indentation change).
+    """
 
     page_number: int = 1
     x: Optional[float] = None
@@ -16,6 +22,12 @@ class LayoutMetadata:
     is_bold: bool = False
     is_italic: bool = False
     font_family: Optional[str] = None
+
+    # Phase 2: Additional formatting signals for section boundary detection
+    background_color: Optional[str] = None   # hex string e.g. "FF5733" or None
+    border_style: Optional[str] = None       # 'thin' | 'medium' | 'thick' | None
+    indent_level: int = 0                    # 0=none, 1+ = indented
+    alignment: Optional[str] = None          # 'left' | 'center' | 'right' | 'general'
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -28,6 +40,10 @@ class LayoutMetadata:
             "bold": self.is_bold,
             "italic": self.is_italic,
             "fontFamily": self.font_family,
+            "backgroundColor": self.background_color,
+            "borderStyle": self.border_style,
+            "indentLevel": self.indent_level,
+            "alignment": self.alignment,
         }
 
 
@@ -36,6 +52,15 @@ class DocumentNode:
     """
     Rich intermediate representation replacing flattened strings.
     Forms a tree structure mapping out the entire document.
+
+    Phase 2 additions:
+      - source_ref: Full traceability chain carried from parser to final field output.
+        Shape: { "sheet": str, "headerRow": int, "rowIndex": int,
+                 "colIndex": int, "coordinate": str, "sectionTitle": str,
+                 "sectionIndex": int, "page": int }
+      - confidence: Per-node confidence 0.0–1.0 for bottom-up aggregation.
+      - is_decorative: Parser hint — do not generate a field from this node.
+      - is_serial_number: Parser hint — this is a Sr.No/S.No column, skip entirely.
     """
 
     node_id: str = field(default_factory=lambda: str(uuid.uuid4()))
@@ -50,6 +75,12 @@ class DocumentNode:
     parent: Optional["DocumentNode"] = None
     children: List["DocumentNode"] = field(default_factory=list)
 
+    # Phase 2: Intermediate Document Model fields
+    source_ref: Dict[str, Any] = field(default_factory=dict)
+    confidence: float = 1.0
+    is_decorative: bool = False
+    is_serial_number: bool = False
+
     def add_child(self, child: "DocumentNode"):
         child.parent = self
         self.children.append(child)
@@ -63,9 +94,20 @@ class DocumentNode:
         }
         if self.layout:
             data["layout"] = self.layout.to_dict()
+        if self.source_ref:
+            data["sourceRef"] = self.source_ref
         if include_children:
             data["children"] = [c.to_dict() for c in self.children]
         return data
+
+
+@dataclass
+class IDMSection:
+    """Unified representation of a document section."""
+    section_id: str
+    title: str
+    nodes: List[DocumentNode] = field(default_factory=list)
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -83,9 +125,13 @@ class StageResult:
 @dataclass
 class PipelineContext:
     """
-    The main state object passed through the 15-stage pipeline.
+    The main state object passed through the pipeline.
     It carries the original file, the structural node tree, and the
     evolving extracted entities (forms, fields).
+
+    Phase 2 additions:
+      - review_flags: Structured flags from ConfidenceValidatorStage.
+        Each flag carries level, name, confidence, reason, and suggestions.
     """
 
     file_name: str
@@ -103,6 +149,9 @@ class PipelineContext:
     sections: List[Dict[str, Any]] = field(default_factory=list)
     fields: List[Dict[str, Any]] = field(default_factory=list)
     relationships: List[Dict[str, Any]] = field(default_factory=list)
+
+    # Phase 2: Review flags from ConfidenceValidatorStage
+    review_flags: List[Dict[str, Any]] = field(default_factory=list)
 
     # Tracking
     stage_results: List[StageResult] = field(default_factory=list)
