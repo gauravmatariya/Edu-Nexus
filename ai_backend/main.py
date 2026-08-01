@@ -16,7 +16,7 @@ from app.api.middleware.request_id import RequestIDMiddleware
 from app.api.middleware.logging_middleware import LoggingMiddleware
 from app.api.middleware.metrics import MetricsMiddleware
 from app.api.middleware.limit_middleware import PayloadLimitMiddleware
-from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot, export, chat, anomaly, audit, analytics
+from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot, export, chat, anomaly, audit, analytics, governance
 from app.api.routes.v1.ocr import router as ocr_router
 from app.api.routes.status import router as status_router
 
@@ -27,6 +27,15 @@ setup_logging(log_level=settings.LOG_LEVEL, enable_json_logs=True)
 async def lifespan(app: FastAPI):
     # Startup Events
     await connect_to_mongo()
+    # Phase 5: Bootstrap intelligence indexes
+    try:
+        from app.db.connection import get_db
+        from app.services.knowledge.orchestrator import intelligence_orchestrator
+        db = get_db()
+        await intelligence_orchestrator.bootstrap_indexes(db)
+    except Exception as _idx_err:
+        import logging as _log
+        _log.getLogger("ai_backend").warning(f"Phase 5 index bootstrap warning: {_idx_err}")
     yield
     # Shutdown Events
     await close_mongo_connection()
@@ -75,6 +84,7 @@ app.include_router(anomaly.router, prefix=f"{settings.API_V1_STR}/anomaly", tags
 app.include_router(audit.router, prefix=f"{settings.API_V1_STR}/audit", tags=["audit"])
 app.include_router(analytics.router, prefix=f"{settings.API_V1_STR}/analytics", tags=["analytics"])
 app.include_router(export.router, prefix=f"{settings.API_V1_STR}/export", tags=["export"])
+app.include_router(governance.router, prefix=f"{settings.API_V1_STR}/governance", tags=["governance"])
 
 # Status & Test routes (called by Node.js gateway for health checks)
 app.include_router(status_router, prefix=settings.API_V1_STR, tags=["status"])

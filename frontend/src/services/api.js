@@ -20,8 +20,8 @@ backendApi.interceptors.request.use((config) => {
 
 // ── User Data API (New Isolated Storage) ──────────────────────────────────
 // NOTE: userId is NOT sent in the body — the backend reads it from the JWT token.
-export const saveUserData = (userId, moduleName, data, recordId = null) =>
-  backendApi.post("/save-data", { userId, moduleId: moduleName, data, recordId }).then((r) => r.data);
+export const saveUserData = (userId, moduleName, data, recordId = null, autosave = false) =>
+  backendApi.post("/save-data", { userId, moduleId: moduleName, data, recordId, autosave }).then((r) => r.data);
 
 export const submitRecord = (recordId) =>
   backendApi.post("/submit", { recordId }).then((r) => r.data);
@@ -66,14 +66,50 @@ export const updateActivity = (fileName, section, index, values) =>
 export const deleteActivity = (fileName, section, index) =>
   backendApi.delete(`/activity/${encodeURIComponent(fileName)}/${encodeURIComponent(section)}/${index}`).then((r) => r.data);
 
-// ── Central DB Records (New System) ───────────────────────────────────────
-// Primary API for reading module form submissions (activityrecords collection)
-export const fetchRecords = () =>
-  backendApi.get(`/api/records`).then((r) => r.data);
+// ── Central DB Records (New System) — Phase 4 ─────────────────────────────
+// Paginated records with filters and status facets
+export const fetchRecords = (params = {}) => {
+  const query = new URLSearchParams();
+  if (params.moduleId)  query.set("moduleId",  params.moduleId);
+  if (params.status)    query.set("status",    params.status);
+  if (params.search)    query.set("search",    params.search);
+  if (params.dateFrom)  query.set("dateFrom",  params.dateFrom);
+  if (params.dateTo)    query.set("dateTo",    params.dateTo);
+  if (params.page)      query.set("page",      params.page);
+  if (params.limit)     query.set("limit",     params.limit);
+  if (params.sortBy)    query.set("sortBy",    params.sortBy);
+  if (params.sortDir)   query.set("sortDir",   params.sortDir);
+  if (params.fresh)     query.set("fresh",     "1");
+  const qs = query.toString();
+  return backendApi.get(`/api/records${qs ? `?${qs}` : ""}`).then((r) => r.data);
+};
+export const fetchRecordsPaginated = fetchRecords;
+
+// Real-time validation (no state change)
+export const validateRecord = (recordId, formValues = null) => {
+  const body = formValues ? { formValues } : {};
+  return backendApi.put(`/api/records/${recordId}/validate`, body).then((r) => r.data);
+};
+
+// Resubmit a rejected record
+export const resubmitRecord = (recordId, comments = "") =>
+  backendApi.post(`/api/records/${recordId}/resubmit`, { comments }).then((r) => r.data);
+
+// Publish an approved record to institutional repository
+export const publishRecord = (recordId, comments = "") =>
+  backendApi.post(`/api/records/${recordId}/publish`, { comments }).then((r) => r.data);
+
+// Archive a record
+export const archiveRecord = (recordId, comments = "") =>
+  backendApi.post(`/api/records/${recordId}/archive`, { comments }).then((r) => r.data);
+
+// Fetch revision history for a single record
+export const fetchRecordHistory = (recordId) =>
+  backendApi.get(`/api/records/${recordId}/history`).then((r) => r.data);
 
 // Save form data via the clean formData route (POST /save-data)
-export const saveFormData = (userId, moduleId, data) =>
-  backendApi.post("/save-data", { userId, moduleId, data }).then((r) => r.data);
+export const saveFormData = (userId, moduleId, data, recordId = null) =>
+  backendApi.post("/save-data", { userId, moduleId, data, recordId }).then((r) => r.data);
 
 // Delete a specific activityrecord by its MongoDB _id
 export const deleteActivityRecord = (id) =>
@@ -90,6 +126,13 @@ export const updateRecord = (id, data) =>
 
 export const deleteRecord = (id) =>
   backendApi.delete(`/api/records/${id}`).then((r) => r.data);
+
+// ── Module Lifecycle (Phase 4) ────────────────────────────────────────────
+export const updateModuleLifecycle = (moduleMongoId, status, reason = "") =>
+  backendApi.put(`/api/modules/${moduleMongoId}/lifecycle`, { status, reason }).then((r) => r.data);
+
+export const fetchModuleLifecycleHistory = (moduleMongoId) =>
+  backendApi.get(`/api/modules/${moduleMongoId}/lifecycle-history`).then((r) => r.data);
 
 // ── Excel Import / Export ─────────────────────────────────────────────────
 

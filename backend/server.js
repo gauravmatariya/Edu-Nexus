@@ -39,6 +39,7 @@ const recordsRoutes        = require("./routes/records");        // { router, ca
 const exportReportRoutes   = require("./routes/exportReport");
 const googleDriveRoutes    = require("./routes/googleDrive");
 const bundlesRoutes        = require("./routes/bundles");
+const sseRoutes            = require("./routes/sse");            // Phase 4: SSE real-time events
 
 // ──────────────────────────────────────────────────────────────────────────
 // Express app setup
@@ -231,6 +232,9 @@ app.use("/api/documents", documentsRoutes);
 
 // Bundles API (Phase 5) — bundlesRoutes declared at top of file
 app.use("/api/bundles", bundlesRoutes);
+
+// Phase 4: Server-Sent Events (real-time sync for Data Manager, workflow, module updates)
+app.use("/api/sse", sseRoutes);
 
 
 // Template Export (export filled data in original document format)

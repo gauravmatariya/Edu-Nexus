@@ -28,6 +28,7 @@ import GlobalAIChat from "./components/common/GlobalAIChat";
 // Hooks
 import useAuth  from "./hooks/useAuth";
 import useToast from "./hooks/useToast";
+import { useSSE } from "./hooks/useSSE"; // Phase 4: Real-time sync
 
 // API
 import {
@@ -84,6 +85,8 @@ const ALLOWED_VIEWS = {
 function App() {
   const { isLoggedIn, loggedInUser, logout, loading } = useAuth();
   const { toast, showToast } = useToast();
+  // Phase 4: SSE real-time sync — mount at root so all views receive live events
+  useSSE();
 
   // ── View routing ────────────────────────────────────────────────────────
   const [currentView, setCurrentView] = useState("adminDashboard");

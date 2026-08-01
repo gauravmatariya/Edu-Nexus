@@ -3,11 +3,15 @@ from app.core.exceptions import AIException
 from app.core.config import settings
 from app.core.security import verify_api_key
 from app.core.logger import logging
+import asyncio
 import io
 import re
+import time
 
 from app.services.orchestrator.engine import EnterpriseAIOrchestrator
 from app.services.document_processing.factory import DocumentProcessingOrchestrator
+from app.services.knowledge.orchestrator import intelligence_orchestrator
+from app.services.knowledge.explainability_engine import explainability_engine
 
 router = APIRouter()
 logger = logging.getLogger("ai_backend.document")
@@ -118,12 +122,14 @@ async def analyze_document(
         raise AIException(f"Unsupported file format: '.{ext}'", status_code=415)
 
     file_bytes = await document.read()
+    t_start = time.monotonic()
 
     try:
         file_stream = io.BytesIO(file_bytes)
 
         from app.services.orchestrator.qa_engine import QAEngine
         from app.services.module_detection.engine import ModuleDetectionEngine
+        from app.db.connection import get_db
 
         # ── Stage 1–11: Full code pipeline ────────────────────────────────────
         context = await QAEngine.process_with_healing(
@@ -131,7 +137,6 @@ async def analyze_document(
         )
 
         # ── Phase 3: Read authoritative modules from generated_modules ─────────
-        # This is the clean 1:1 section→module output. No re-partitioning.
         code_modules = context.global_metadata.get("generated_modules", [])
         failed_modules = context.global_metadata.get("failedModules", [])
         quality_report = context.global_metadata.get("qualityReport", {})
@@ -171,9 +176,55 @@ async def analyze_document(
         pipeline_confidence = round(
             50.0 if human_review else (avg_confidence * 100), 2
         )
+        latency_ms = round((time.monotonic() - t_start) * 1000, 1)
 
-        tier_used = "enterprise_p3"
-        model_used = "intelligence-pipeline-v3"
+        tier_used = "enterprise_p5"
+        model_used = "intelligence-pipeline-v5"
+
+        # ── Phase 5: Intelligence Orchestrator (async, non-blocking) ──────────
+        # Build a document_id from the filename for graph entity keying
+        import uuid, hashlib
+        doc_id = hashlib.md5(f"{file_name}:{len(file_bytes)}".encode()).hexdigest()
+        # Read institute_id from form if provided, fallback to context metadata
+        _institute_id = context.global_metadata.get("institute_id", "unknown")
+        sections_for_orchestrator = [
+            {"name": m.get("name", ""), "fields": m.get("fields", [])}
+            for m in modules_list
+        ]
+
+        # Generate per-module confidence explanations
+        explanations = []
+        for mod in modules_list:
+            matched_rules = mod.get("matchedKeywords", [])
+            hist_count = mod.get("historicalMatches", 0)
+            sem_score = float(mod.get("confidence", 0.7))
+            explanation = explainability_engine.explain_parsing_decision(
+                section_name=mod.get("name", ""),
+                matched_rules=matched_rules,
+                historical_matches=hist_count,
+                semantic_score=sem_score,
+            )
+            explanations.append({
+                "module": mod.get("name", ""),
+                **explanation.to_dict(),
+            })
+
+        # Fire-and-forget intelligence pipeline (does not block response)
+        try:
+            db = get_db()
+            asyncio.ensure_future(
+                intelligence_orchestrator.on_document_analyzed(
+                    db=db,
+                    institute_id=_institute_id,
+                    document_id=doc_id,
+                    sections=sections_for_orchestrator,
+                    generated_modules=modules_list,
+                    parsing_accuracy=avg_confidence,
+                    processing_time_ms=latency_ms,
+                )
+            )
+        except Exception as orch_err:
+            logger.warning(f"[Analyze] Intelligence orchestrator unavailable: {orch_err}")
 
         # ── Set response headers ───────────────────────────────────────────────
         response.headers["X-Processing-Tier"] = tier_used
@@ -189,9 +240,9 @@ async def analyze_document(
             "bundleName": file_name.rsplit(".", 1)[0] if "." in file_name else "Document",
             # Phase 3: Authoritative 1:1 section→module list
             "modules": modules_list,
-            # Phase 3: Modules excluded by QA (reported separately, not silently dropped)
+            # Phase 3: Modules excluded by QA
             "failedModules": failed_modules,
-            # Phase 2: Review flags from ConfidenceValidatorStage
+            # Phase 2: Review flags
             "reviewFlags": context.review_flags,
             # Phase 3: Cross-module shared field relationships
             "crossModuleRelationships": cross_refs,
@@ -199,6 +250,13 @@ async def analyze_document(
             "qualityReport": quality_report,
             "metadata": context.global_metadata,
             "extractedStructure": context.root_node.to_dict() if context.root_node else {},
+            # Phase 5: Intelligence metadata
+            "analysisIntelligence": {
+                "documentId": doc_id,
+                "explanations": explanations,
+                # recommendations are written async; poll /knowledge/proactive/{doc_id}
+                "recommendationsEndpoint": f"/api/v1/knowledge/proactive/{doc_id}",
+            },
             "processingStats": {
                 "tier": tier_used,
                 "model": model_used,
@@ -210,7 +268,7 @@ async def analyze_document(
                 "reviewFlags": len(context.review_flags),
                 "crossModuleRelationships": len(cross_refs),
                 "humanReviewRequired": human_review,
-                "latencyMs": 0,
+                "latencyMs": latency_ms,
             },
         }
 

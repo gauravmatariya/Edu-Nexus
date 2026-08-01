@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
-import { fetchRecords, fetchModules, fetchBundles, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail } from "../../services/api";
+import { fetchRecords, fetchModules, fetchBundles, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail, resubmitRecord, publishRecord, archiveRecord, fetchRecordHistory } from "../../services/api";
+import { useSSE } from "../../hooks/useSSE";
 import * as XLSX from "xlsx";
 
 /**
@@ -93,19 +94,39 @@ function ExcelManager({ onRefresh, showToast }) {
 
   const [dbRecords,   setDbRecords]   = useState([]);
   const [allModules,  setAllModules]  = useState([]);
-  // Phase 1: apiBundles replaces localStorage reads for bundle data
   const [apiBundles,  setApiBundles]  = useState([]);
 
-  // Phase 4 Part 2: Enterprise Data Filtering and Organization states
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [rejectModal, setRejectModal] = useState(null); // { recordId, comments }
-  const [auditModal, setAuditModal] = useState(null);   // { logs, workflowHistory }
+  // Phase 4: Enterprise filtering state
+  const [searchQuery,   setSearchQuery]   = useState("");
+  const [statusFilter,  setStatusFilter]  = useState("All");
+  const [dateFrom,      setDateFrom]      = useState("");
+  const [dateTo,        setDateTo]        = useState("");
+  const [statusFacets,  setStatusFacets]  = useState({}); // {Draft: N, Approved: M, ...}
+  const [totalRecords,  setTotalRecords]  = useState(0);
+  const [rejectModal,   setRejectModal]   = useState(null);
+  const [auditModal,    setAuditModal]    = useState(null);
+  const [historyModal,  setHistoryModal]  = useState(null); // revision history
+
+  // Phase 4: SSE real-time sync
+  const { isConnected: sseConnected } = useSSE();
 
   // ── Data loading ─────────────────────────────────────────────────────────
-  const loadDbRecords = React.useCallback(() => {
-    fetchRecords()
-      .then(setDbRecords)
+  const loadDbRecords = React.useCallback((filters = {}) => {
+    const params = {};
+    if (filters.status && filters.status !== "All") params.status = filters.status;
+    if (filters.search)   params.search   = filters.search;
+    if (filters.dateFrom) params.dateFrom = filters.dateFrom;
+    if (filters.dateTo)   params.dateTo   = filters.dateTo;
+    fetchRecords(params)
+      .then((result) => {
+        // Phase 4: handle both old array response and new paginated envelope
+        const records = Array.isArray(result) ? result : (result.data || []);
+        const facets  = result.facets?.statusCounts || {};
+        const total   = typeof result.total === "number" ? result.total : records.length;
+        setDbRecords(records);
+        setStatusFacets(facets);
+        setTotalRecords(total);
+      })
       .catch((err) => {
         console.error("Data Manager fetch error:", err);
         showToast?.("Failed to load data records", "error");
@@ -135,83 +156,122 @@ function ExcelManager({ onRefresh, showToast }) {
       });
   }, []);
 
+  const debounceRef = React.useRef(null);
+
   React.useEffect(() => {
     loadDbRecords();
     loadModules();
     loadBundles();
   }, [loadDbRecords, loadModules, loadBundles]);
 
+  // Phase 4 / Component 11: Debounced search
+  React.useEffect(() => {
+    clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      loadDbRecords({ status: statusFilter, search: searchQuery, dateFrom, dateTo });
+    }, 400);
+    return () => clearTimeout(debounceRef.current);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery]);
+
+  // Phase 4: Re-fetch when non-search filters change
+  React.useEffect(() => {
+    loadDbRecords({ status: statusFilter, search: searchQuery, dateFrom, dateTo });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter, dateFrom, dateTo]);
+
   // Sync on save / clear events from Add New Module or AI Manager generation
   React.useEffect(() => {
-    const handle = () => { loadDbRecords(); loadModules(); loadBundles(); };
+    const handle = () => { loadDbRecords({ status: statusFilter, search: searchQuery, dateFrom, dateTo }); loadModules(); loadBundles(); };
     window.addEventListener("records_changed", handle);
     window.addEventListener("modules_created", handle);
+    // Phase 4: SSE-driven refresh
+    window.addEventListener("sse:record_workflow_transition", handle);
+    window.addEventListener("sse:module_created",   handle);
+    window.addEventListener("sse:module_updated",   handle);
+    window.addEventListener("sse:module_lifecycle_changed", handle);
     return () => {
       window.removeEventListener("records_changed", handle);
       window.removeEventListener("modules_created", handle);
+      window.removeEventListener("sse:record_workflow_transition", handle);
+      window.removeEventListener("sse:module_created",   handle);
+      window.removeEventListener("sse:module_updated",   handle);
+      window.removeEventListener("sse:module_lifecycle_changed", handle);
     };
-  }, [loadDbRecords, loadModules, loadBundles]);
+  }, [loadDbRecords, loadModules, loadBundles, statusFilter, searchQuery, dateFrom, dateTo]);
 
-  // ── Records grouped by module ─────────────────────────────────────────
-  const recordsByModule = React.useMemo(() => {
-    const map = {};
-    dbRecords.forEach(r => {
-      const section = r.sheetSection || r.moduleName || "Unknown Module";
-      if (!map[section]) map[section] = [];
-      const dataFields = r.formFields || r.fields || {};
-      const fieldKeys  = Object.keys(dataFields).filter(k => !k.startsWith("_"));
-      if (fieldKeys.length === 0) return;
-      const hasValue = fieldKeys.some(k => {
-        const v = dataFields[k];
-        return v !== null && v !== undefined && String(v).trim() !== "";
-      });
-      if (!hasValue) return;
-      map[section].push({ ...dataFields, _id: r._id, _createdAt: r.createdAt, _status: r.status });
-    });
-    // Sort records by creation date
-    Object.keys(map).forEach(section => {
-      map[section].sort((a, b) => new Date(a._createdAt || 0) - new Date(b._createdAt || 0));
-    });
-    return map;
-  }, [dbRecords]);
-
-  // ── Visible modules (only those with saved data) ──────────────────────
+  // ── Phase 4 Critical Fix: Show ALL modules, not just those with records ──────────
+  // Previously, modules that had no submissions were invisible in Data Manager.
+  // Now we start from allModules as the source of truth and attach records.
   const visibleModules = React.useMemo(() => {
     const result = [];
-    const seen   = new Set();
-    Object.keys(recordsByModule).forEach(sectionName => {
-      const records = recordsByModule[sectionName] || [];
-      if (records.length === 0 || seen.has(sectionName)) return;
-      seen.add(sectionName);
-      
-      let activity = FORM_ACTIVITY_TYPES.find(a => a.sheetSection === sectionName);
-      if (!activity) {
-        const customModule = allModules.find(m => m.name === sectionName);
-        if (customModule) {
-          activity = {
-            id: customModule.moduleId || sectionName,
-            sheetSection: sectionName,
-            title: customModule.name,
-            name: customModule.name,
-            icon: customModule.icon || "📄",
-            fields: customModule.fields || [],
-          };
-        } else {
-          const fieldCount = records[0] ? Object.keys(records[0]).filter(k => k !== "_id" && !k.startsWith("_")).length : 0;
-          activity = {
-            id: sectionName, sheetSection: sectionName,
-            title: sectionName, name: sectionName, icon: "📄",
-            fields: Array(fieldCount).fill({ name: "", label: "" }),
-          };
-        }
-      }
-      result.push({ activity, records, sectionName });
-    });
-    return result;
-  }, [recordsByModule, allModules]);
 
-  const totalRecords = React.useMemo(
-    () => visibleModules.reduce((sum, m) => sum + m.records.length, 0),
+    // Build record map by moduleId or moduleName
+    const recordMap = {};
+    dbRecords.forEach(r => {
+      const key = r.moduleId || r.moduleName || r.sheetSection || "Unknown";
+      if (!recordMap[key]) recordMap[key] = [];
+      const dataFields = r.formFields || r.fields || {};
+      recordMap[key].push({
+        ...dataFields,
+        _id:              r._id,
+        _createdAt:       r.createdAt,
+        _status:          r.status,
+        _version:         r.version,
+        _workflowHistory: r.workflowHistory,
+        _submittedAt:     r.submittedAt,
+        _approvedAt:      r.approvedAt,
+        _rejectedAt:      r.rejectedAt,
+      });
+    });
+
+    // Start from allModules — every module appears regardless of submission count
+    const seenIds = new Set();
+    for (const mod of allModules) {
+      const key = mod.moduleId || mod.name;
+      if (seenIds.has(key)) continue;
+      seenIds.add(key);
+
+      // Skip Archived/Deprecated modules from the display
+      if (mod.lifecycleStatus === "Archived" || mod.lifecycleStatus === "Deprecated") continue;
+
+      const allRecords = recordMap[key] || recordMap[mod.name] || [];
+      const filteredRecords = statusFilter !== "All"
+        ? allRecords.filter(r => r._status === statusFilter)
+        : allRecords;
+
+      const activity = {
+        id:              mod.moduleId || mod.name,
+        sheetSection:    mod.sheetSection || mod.name,
+        title:           mod.name,
+        name:            mod.name,
+        icon:            mod.icon || "📋",
+        fields:          mod.fields || [],
+        moduleId:        mod.moduleId,
+        lifecycleStatus: mod.lifecycleStatus || "Active",
+        _mongoId:        mod._id,
+      };
+      result.push({ activity, records: filteredRecords, sectionName: mod.name, totalRecords: allRecords.length });
+    }
+
+    // Also surface records from modules not in allModules (orphaned records)
+    dbRecords.forEach(r => {
+      const key = r.moduleId || r.moduleName;
+      if (!key || seenIds.has(key)) return;
+      seenIds.add(key);
+      const records = recordMap[key] || [];
+      result.push({
+        activity: { id: key, sheetSection: key, title: key, name: key, icon: "📋", fields: [], lifecycleStatus: "Active" },
+        records, sectionName: key, totalRecords: records.length,
+      });
+    });
+
+    return result;
+  }, [dbRecords, allModules, statusFilter]);
+
+  const visibleModuleCount = visibleModules.length;
+  const totalRecordCount = React.useMemo(
+    () => visibleModules.reduce((sum, m) => sum + m.totalRecords, 0),
     [visibleModules]
   );
 
@@ -584,28 +644,64 @@ function ExcelManager({ onRefresh, showToast }) {
           </div>
         )}
 
-        {/* Phase 4 Part 2: Enterprise Filters */}
-        <div style={{ display: "flex", gap: "12px", marginTop: "16px", padding: "12px", background: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px solid var(--surface-border)" }}>
-          <input 
-            type="text" 
-            placeholder="Search records..." 
-            className="input-field" 
-            value={searchQuery} 
-            onChange={(e) => setSearchQuery(e.target.value)} 
-            style={{ flex: 1, padding: "8px 12px" }}
+        {/* Phase 4 — Enterprise Filters */}
+        <div style={{ display: "flex", gap: "10px", marginTop: "16px", padding: "12px 14px", background: "var(--bg-secondary)", borderRadius: "var(--radius-md)", border: "1px solid var(--surface-border)", flexWrap: "wrap", alignItems: "center" }}>
+          {/* Search */}
+          <input
+            type="text"
+            placeholder="🔍  Search records…"
+            className="input-field"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{ flex: "1 1 180px", padding: "7px 12px", minWidth: 140 }}
           />
-          <select 
-            className="input-field" 
-            value={statusFilter} 
+          {/* Status */}
+          <select
+            className="input-field"
+            value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            style={{ width: "200px", padding: "8px 12px" }}
+            style={{ width: 180, padding: "7px 10px", flexShrink: 0 }}
           >
             <option value="All">All Statuses</option>
             <option value="Draft">Draft</option>
             <option value="Under Review">Under Review</option>
+            <option value="Pending Approval">Pending Approval</option>
             <option value="Approved">Approved</option>
+            <option value="Published">Published</option>
             <option value="Rejected">Rejected</option>
+            <option value="Archived">Archived</option>
           </select>
+          {/* Date range */}
+          <input
+            type="date"
+            className="input-field"
+            title="From date"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            style={{ width: 150, padding: "7px 10px", flexShrink: 0 }}
+          />
+          <input
+            type="date"
+            className="input-field"
+            title="To date"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            style={{ width: 150, padding: "7px 10px", flexShrink: 0 }}
+          />
+          {/* Clear filters */}
+          {(searchQuery || statusFilter !== "All" || dateFrom || dateTo) && (
+            <button
+              onClick={() => { setSearchQuery(""); setStatusFilter("All"); setDateFrom(""); setDateTo(""); }}
+              style={{ padding: "6px 12px", borderRadius: 7, border: "1px solid rgba(148,163,184,0.2)", background: "transparent", color: "#94a3b8", fontSize: 12, cursor: "pointer" }}
+            >
+              Clear
+            </button>
+          )}
+          {/* SSE live indicator */}
+          <div title={sseConnected ? "Live — real-time sync active" : "Offline"} style={{ display: "flex", alignItems: "center", gap: 5, marginLeft: "auto", flexShrink: 0 }}>
+            <span style={{ width: 7, height: 7, borderRadius: "50%", background: sseConnected ? "#34d399" : "#64748b", animation: sseConnected ? "pulse 2s infinite" : "none" }} />
+            <span style={{ fontSize: 11, color: sseConnected ? "#34d399" : "#64748b" }}>{sseConnected ? "Live" : "Offline"}</span>
+          </div>
         </div>
 
         {/* Read-only records */}

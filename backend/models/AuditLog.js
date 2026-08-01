@@ -100,6 +100,12 @@ const auditLogSchema = new mongoose.Schema(
         "system_shutdown",
         "migration_run",
         "index_validated",
+
+        // ── Phase 4: Workflow & Lifecycle ─────────────────────────────────
+        "record_workflow_transition",   // covers submit/approve/reject/resubmit/publish
+        "module_lifecycle_changed",     // Active/Archived/Deprecated transitions
+        "validation_failed",            // field or cross-field validation failure
+        "draft_autosaved",              // autosave event (sampled — not every 30s)
       ],
     },
 

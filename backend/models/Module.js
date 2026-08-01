@@ -14,11 +14,38 @@ const fieldSchema = new mongoose.Schema({
   options:  [String],
 
   // Phase 3: Semantic intelligence fields
-  standardKey:     { type: String, default: "" },          // AliasEngine-resolved canonical key
-  semanticRole:    { type: String, default: "descriptive" }, // identifier/person_name/temporal/currency/etc.
-  sourceRef:       { type: mongoose.Schema.Types.Mixed, default: {} }, // {sheet, colIndex, rowIndex, coordinate}
-  confidence:      { type: Number, default: 80 },            // 0-100 AI confidence score
-  inferredOptions: { type: [String], default: [] },          // AI-detected select candidates
+  standardKey:     { type: String, default: "" },
+  semanticRole:    { type: String, default: "descriptive" },
+  sourceRef:       { type: mongoose.Schema.Types.Mixed, default: {} },
+  confidence:      { type: Number, default: 80 },
+  inferredOptions: { type: [String], default: [] },
+
+  // Phase 4: Per-field validation configuration
+  validationConfig: {
+    // text / textarea / richtext
+    minLength:     { type: Number, default: null },
+    maxLength:     { type: Number, default: null },
+    pattern:       { type: String, default: null },  // regex string
+    patternHint:   { type: String, default: null },  // user-facing hint
+    // number
+    min:           { type: Number, default: null },
+    max:           { type: Number, default: null },
+    integerOnly:   { type: Boolean, default: false },
+    // date / month / year
+    minDate:       { type: String, default: null },  // ISO date string
+    maxDate:       { type: String, default: null },
+    noFuture:      { type: Boolean, default: false },
+    noPast:        { type: Boolean, default: false },
+    // select / radio / checklist
+    allowedValues: { type: [String], default: [] },
+    minChecked:    { type: Number, default: null },
+    // file
+    maxSizeMB:     { type: Number, default: 10 },
+    allowedMimes:  { type: [String], default: [] },
+    // cross-field dependencies (populated by admin)
+    dependsOn:     { type: String, default: null },  // field name this field depends on
+    dependsValue:  { type: String, default: null },  // value that makes this field visible/required
+  },
 }, { _id: false });
 
 const moduleSchema = new mongoose.Schema({
@@ -61,16 +88,36 @@ const moduleSchema = new mongoose.Schema({
   generatedByPipeline: { type: String, default: "" },          // e.g. "enterprise_p3"
   crossReferences: [{
     _id:              false,
-    fieldName:        { type: String },                         // local field name
-    relatedModuleIds: { type: [String], default: [] },          // moduleIds sharing this field
-    relationshipType: { type: String, default: "shared_field" }, // shared_entity / shared_field
+    fieldName:        { type: String },
+    relatedModuleIds: { type: [String], default: [] },
+    relationshipType: { type: String, default: "shared_field" },
   }],
+
+  // Phase 4: Module Lifecycle Management
+  lifecycleStatus: {
+    type:    String,
+    enum:    ["Draft", "Active", "Archived", "Deprecated"],
+    default: "Active",
+    index:   true,
+  },
+  lifecycleHistory: [{
+    _id:       false,
+    status:    { type: String },
+    timestamp: { type: Date, default: Date.now },
+    changedBy: { type: String },   // userId or username
+    reason:    { type: String, default: "" },
+  }],
+  // Lifecycle timestamps
+  activatedAt:   { type: Date, default: null },
+  archivedAt:    { type: Date, default: null },
+  deprecatedAt:  { type: Date, default: null },
 }, { timestamps: true });
 
 const Module = mongoose.model("Module", moduleSchema);
 
 moduleSchema.index({ isDefault: 1, createdAt: 1 });
 moduleSchema.index({ instituteName: 1 });
+moduleSchema.index({ lifecycleStatus: 1, instituteName: 1 });
 
 // ── 21 Default Modules ────────────────────────────────────────────────────
 // role_access key:

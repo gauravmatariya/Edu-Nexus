@@ -12,6 +12,7 @@ import ConflictResolver  from "./ConflictResolver";
 import { analyzeAutoFill, learnAutoFill } from "../../services/api";
 import Portal from "../common/Portal";
 import CollectionManagementModal from "./CollectionManagementModal";
+import ModuleFormEngine from "./ModuleFormEngine"; // Phase 4
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
@@ -400,8 +401,13 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
   const filledCount = Object.keys(filledModules).length;
 
-  // ── Active Module Form ──
+  // ── Active Module Form — Phase 4 ModuleFormEngine ──
   if (activeModule) {
+    const storedUser = {
+      userId: localStorage.getItem("auth_userId"),
+      role:   localStorage.getItem("auth_role"),
+      username: localStorage.getItem("auth_name"),
+    };
     return (
       <div className="dashboard-view animate-fade-in">
         <div className="form-header-bar">
@@ -409,12 +415,15 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           <h2>{activeModule.icon} {activeModule.name}</h2>
           <span className="module-record-badge">{activeModule.fields.length} fields</span>
         </div>
-        <DynamicForm module={activeModule}
-            showToast={showToast}
+        <ModuleFormEngine
+          module={activeModule}
+          user={storedUser}
           onSave={(values, recordId) => handleFormSave(activeModule, values, recordId)}
           onAutosave={(values, recordId) => handleAutosave(activeModule, values, recordId)}
           onCancel={() => setActiveModule(null)}
-          onClear={() => { removeFilledModule(activeModule.moduleId); setActiveModule(null); }} />
+          onClear={() => { removeFilledModule(activeModule.moduleId); setActiveModule(null); }}
+          showToast={showToast}
+        />
       </div>
     );
   }

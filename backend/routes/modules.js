@@ -16,7 +16,10 @@ const AssignedModule = require("../models/AssignedModule");
 const Notification = require("../models/Notification");
 const ModuleTemplate = require("../models/ModuleTemplate");
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
-const cache = require("../config/cache");
+const cache            = require("../config/cache");
+const schemaEvolution  = require("../services/schemaEvolution");   // Phase 4
+const moduleLifecycle  = require("../services/moduleLifecycle");    // Phase 4
+const sseEmitter       = require("../services/sseEmitter");         // Phase 4
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 const VALID_FIELD_TYPES = new Set(["text", "number", "date", "time", "month", "url", "textarea", "select", "email", "file", "checklist", "year", "phone", "checkbox", "radio", "signature", "table", "section", "richtext"]);
@@ -162,6 +165,11 @@ router.get("/", authenticateToken, async (req, res) => {
          orConditions.push({ moduleId: { $in: assignedModuleIds } });
       }
       query.$or = orConditions;
+    }
+
+    // Phase 4: Exclude Archived/Deprecated modules for non-admin users
+    if (role !== "super_admin" && role !== "admin" && role !== "university_admin" && role !== "institute_admin") {
+      query.lifecycleStatus = { $in: ["Active", null, undefined] };
     }
 
     const modules = await Module.find(query).sort({ isDefault: -1, createdAt: 1 }).lean();
@@ -853,8 +861,9 @@ router.put("/:id", authenticateToken, authorizeRoles("super_admin", "institute_a
       return res.status(403).json({ error: "You can only edit modules belonging to your institute." });
     }
 
-    const previousModule = mod.toObject();
-    const { name, icon, fields, role_access, description, moduleColor, coverImage, theme, bundleId } = req.body;
+    // Store previous fields for schema evolution diff
+    const previousFields = previousModule.fields || [];
+
     if (name) {
       mod.name = String(name).trim();
       mod.sheetSection = mod.name;
@@ -881,6 +890,31 @@ router.put("/:id", authenticateToken, authorizeRoles("super_admin", "institute_a
     if (Object.prototype.hasOwnProperty.call(req.body, "bundleId")) mod.bundleId = bundleId || "";
     await mod.save();
     await synchronizeModuleDependents(previousModule, mod.toObject());
+
+    // Phase 4: Trigger schema evolution migration (non-blocking)
+    if (fields) {
+      const diff = schemaEvolution.computeDiff(previousFields, mod.fields);
+      setImmediate(() => {
+        schemaEvolution.migrate(
+          mod.moduleId,
+          mod.instituteName || "",
+          diff,
+          { userId: req.user.userId, username: req.user.username }
+        ).catch(e => console.error("[schemaEvolution] migration error:", e.message));
+      });
+    }
+
+    // SSE broadcast (non-blocking)
+    setImmediate(() => {
+      sseEmitter.emit("module_updated", {
+        entityId:     mod.moduleId,
+        entityType:   "Module",
+        moduleName:   mod.name,
+        instituteName: mod.instituteName || "",
+        changedBy:    req.user.username || req.user.userId,
+        timestamp:    new Date().toISOString(),
+      });
+    });
 
     invalidateDataCaches();
     res.json(mod);
@@ -941,6 +975,38 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institut
     res.json({ message: "Module deleted" });
   } catch (err) {
     res.status(500).json({ error: "Failed to delete module" });
+  }
+});
+
+// ── PUT /:id/lifecycle — Transition module lifecycle status (Phase 4) ────────
+router.put("/:id/lifecycle", authenticateToken, authorizeRoles("institute_admin", "admin", "super_admin"), async (req, res) => {
+  try {
+    const mod = await Module.findById(req.params.id);
+    if (!mod) return res.status(404).json({ error: "Module not found" });
+
+    const { status, reason } = req.body;
+    if (!status) return res.status(400).json({ error: "status is required" });
+
+    await moduleLifecycle.transition({ module: mod, newStatus: status, actor: req.user, reason: reason || "" });
+
+    invalidateDataCaches();
+    res.json({ success: true, moduleId: mod.moduleId, lifecycleStatus: mod.lifecycleStatus });
+  } catch (err) {
+    if (err.code === "INVALID_MODULE_TRANSITION" || err.code === "MODULE_TRANSITION_FORBIDDEN") {
+      return res.status(err.statusCode || 400).json({ error: err.message });
+    }
+    res.status(500).json({ error: "Failed to update lifecycle: " + err.message });
+  }
+});
+
+// ── GET /:id/lifecycle-history — Retrieve lifecycle audit history (Phase 4) ──
+router.get("/:id/lifecycle-history", authenticateToken, authorizeRoles("institute_admin", "admin", "super_admin"), async (req, res) => {
+  try {
+    const mod = await Module.findById(req.params.id, { lifecycleHistory: 1, lifecycleStatus: 1, name: 1 }).lean();
+    if (!mod) return res.status(404).json({ error: "Module not found" });
+    res.json({ success: true, lifecycleStatus: mod.lifecycleStatus, history: mod.lifecycleHistory || [] });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
