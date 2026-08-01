@@ -20,7 +20,7 @@
  *   showToast     (msg, type?) => void
  */
 
-import React, { useState, useCallback, useRef, useEffect } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import { DynamicForm } from "./ModuleManager";
 import DraftRecoveryBanner from "../common/DraftRecoveryBanner";
 import { useAutosave, checkForDraft, clearDraft } from "../../hooks/useAutosave";
@@ -199,8 +199,8 @@ export default function ModuleFormEngine({
   const moduleId = module?.moduleId || module?.name;
 
   // Derive status + workflow history from existingRecord
-  const [recordStatus,  setRecordStatus]  = useState(existingRecord?.status   || "Draft");
-  const [workflowHistory, setWorkflowHistory] = useState(existingRecord?._workflowHistory || []);
+  const [recordStatus]  = useState(existingRecord?.status   || "Draft");
+  const [workflowHistory] = useState(existingRecord?._workflowHistory || []);
   const [showHistory,   setShowHistory]   = useState(false);
 
   // Draft recovery
@@ -214,7 +214,7 @@ export default function ModuleFormEngine({
 
   // useAutosave hook
   const {
-    isSaving, lastSavedAt, recordId: autosaveRecordId, isDirty, saveError, markDirty, saveNow,
+    isSaving, lastSavedAt, saveError, markDirty, saveNow,
   } = useAutosave({
     userId,
     moduleId,

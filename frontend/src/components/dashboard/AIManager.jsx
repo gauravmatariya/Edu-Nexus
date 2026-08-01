@@ -162,12 +162,12 @@ export default function AIManager({
   const [allExpanded, setAllExpanded] = useState(true);
 
   // ── Document History (persisted from backend — Phase 1)
-  const [documentHistory, setDocumentHistory] = useState([]);
+  const [, setDocumentHistory] = useState([]);
 
   // ── Phase 3: Quality and Cross-Reference metadata
   const [reviewFlags, setReviewFlags] = useState([]);           // Low-confidence section warnings
   const [crossModuleRels, setCrossModuleRels] = useState([]);   // Shared field relationships
-  const [qualityReport, setQualityReport] = useState(null);     // Overall QA summary
+  const [, setQualityReport] = useState(null);     // Overall QA summary
   const [failedModules, setFailedModules] = useState([]);       // Modules excluded by QA
 
   const fileInputRef = useRef(null);

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
-import { fetchRecords, fetchModules, fetchBundles, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail, resubmitRecord, publishRecord, archiveRecord, fetchRecordHistory } from "../../services/api";
+import { fetchRecords, fetchModules, fetchBundles, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail } from "../../services/api";
 import { useSSE } from "../../hooks/useSSE";
 import * as XLSX from "xlsx";
 
@@ -101,7 +101,6 @@ function ExcelManager({ onRefresh, showToast }) {
   const [statusFilter,  setStatusFilter]  = useState("All");
   const [dateFrom,      setDateFrom]      = useState("");
   const [dateTo,        setDateTo]        = useState("");
-  const [statusFacets,  setStatusFacets]  = useState({}); // {Draft: N, Approved: M, ...}
   const [totalRecords,  setTotalRecords]  = useState(0);
   const [rejectModal,   setRejectModal]   = useState(null);
   const [auditModal,    setAuditModal]    = useState(null);
@@ -268,12 +267,6 @@ function ExcelManager({ onRefresh, showToast }) {
 
     return result;
   }, [dbRecords, allModules, statusFilter]);
-
-  const visibleModuleCount = visibleModules.length;
-  const totalRecordCount = React.useMemo(
-    () => visibleModules.reduce((sum, m) => sum + m.totalRecords, 0),
-    [visibleModules]
-  );
 
   // ── Bundle groups ─────────────────────────────────────────────────────
   // Phase 1: Uses apiBundles from backend instead of localStorage.
