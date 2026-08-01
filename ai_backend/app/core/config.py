@@ -18,7 +18,7 @@ class Settings(BaseSettings):
         return self.MONGO_URI
 
     # Groq (Primary)
-    GROQ_API_KEY: str = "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"
+    GROQ_API_KEY: str = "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"
     GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
     GROQ_DEFAULT_MODEL: str = "llama-3.3-70b-versatile"
 
