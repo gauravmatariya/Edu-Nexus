@@ -161,7 +161,7 @@ class OpenRouterProvider(LLMProvider):
             configured_fallbacks=configured_fallbacks,
         )
 
-        api_key = settings.OPENROUTER_API_KEY.strip() if settings.OPENROUTER_API_KEY else ""
+        api_key = settings.OPENROUTER_API_KEY.strip().strip("'").strip('"') if settings.OPENROUTER_API_KEY else ""
         headers = {
             "Authorization": f"Bearer {api_key}",
             "HTTP-Referer": settings.FRONTEND_URL,
@@ -273,8 +273,14 @@ class OpenRouterProvider(LLMProvider):
 
                 # Fatal errors that won't be fixed by trying another model
                 if response.status_code == 401:
+                    diagnostic_msg = (
+                        "Provider: OpenRouter | "
+                        "Reason: Missing/Invalid Authentication Header (401) | "
+                        "Recovery: Verify OPENROUTER_API_KEY configuration."
+                    )
+                    logger.error(f"[STRUCTURED_LOG] {diagnostic_msg}")
                     raise AIException(
-                        "AI service authentication failed (401). Check API key.",
+                        diagnostic_msg,
                         status_code=401,
                     )
 

@@ -79,6 +79,14 @@ async def health_check() -> dict:
     return health
 
 
+@router.get("/system/providers")
+async def provider_health() -> dict:
+    """
+    Returns the health status of all AI providers.
+    """
+    return ai_manager.get_status()
+
+
 @router.get("/test")
 async def test_ai_connection() -> dict:
     """
@@ -92,15 +100,20 @@ async def test_ai_connection() -> dict:
     manager_status = ai_manager.get_status()
     primary = manager_status.get("primary")
     
-    if primary == "groq":
+    if primary == "local":
+        return {
+            "success": True,
+            "message": "Local AI is configured. (Connection test deferred to inference)",
+        }
+    elif primary == "groq":
         client = ai_manager.groq.get_http_client()
         url = f"{settings.GROQ_BASE_URL}/models"
-        key = settings.GROQ_API_KEY
+        key = settings.GROQ_API_KEY.strip().strip("'").strip('"') if settings.GROQ_API_KEY else ""
         name = "Groq"
     else:
         client = ai_manager.openrouter.get_http_client()
         url = f"{settings.OPENROUTER_BASE_URL}/models"
-        key = settings.OPENROUTER_API_KEY
+        key = settings.OPENROUTER_API_KEY.strip().strip("'").strip('"') if settings.OPENROUTER_API_KEY else ""
         name = "OpenRouter"
 
     try:

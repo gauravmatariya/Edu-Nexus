@@ -79,8 +79,9 @@ class GroqProvider(LLMProvider):
 
         options = options or {}
         
+        api_key = settings.GROQ_API_KEY.strip().strip("'").strip('"') if settings.GROQ_API_KEY else ""
         headers = {
-            "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
 
@@ -153,7 +154,13 @@ class GroqProvider(LLMProvider):
             logger.warning(error_msg)
 
             if response.status_code == 401:
-                raise AIException("Groq authentication failed (401). Check API key.", status_code=401)
+                diagnostic_msg = (
+                    "Provider: Groq | "
+                    "Reason: Missing/Invalid Authentication Header (401) | "
+                    "Recovery: Verify GROQ_API_KEY configuration."
+                )
+                logger.error(f"[STRUCTURED_LOG] {diagnostic_msg}")
+                raise AIException(diagnostic_msg, status_code=401)
             elif response.status_code == 403:
                 raise AIException("Groq access forbidden (403).", status_code=403)
             elif response.status_code == 429:

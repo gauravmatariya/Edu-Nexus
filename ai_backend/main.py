@@ -21,12 +21,48 @@ from app.api.routes.v1.ocr import router as ocr_router
 from app.api.routes.status import router as status_router
 from app.api.routes.v1.intelligence import router as intelligence_router
 
+import sys
+import logging
+
 # Setup structured logging
 setup_logging(log_level=settings.LOG_LEVEL, enable_json_logs=True)
+
+def validate_ai_providers():
+    logger = logging.getLogger("ai_backend.startup")
+    
+    groq_key = settings.GROQ_API_KEY
+    or_key = settings.OPENROUTER_API_KEY
+
+    # Check Groq configuration
+    groq_valid = bool(groq_key and groq_key.startswith("gsk_"))
+    # Check OpenRouter configuration
+    or_valid = bool(or_key and or_key.startswith("sk-or-"))
+
+    # Only fail if BOTH primary cloud providers are improperly configured
+    # We allow running with just one configured.
+    if not groq_valid and not or_valid:
+        error_msg = (
+            "[CRITICAL] Missing or invalid AI Provider Configuration! "
+            "Neither GROQ_API_KEY (gsk_...) nor OPENROUTER_API_KEY (sk-or-...) are properly set in .env. "
+            "Backend cannot start."
+        )
+        logger.error(f"[STRUCTURED_LOG] Provider: System | Reason: Configuration Error | Recovery: Update .env with valid keys.")
+        logger.error(error_msg)
+        sys.exit(1)
+
+    # Print Provider Health Report
+    logger.info("=========================================")
+    logger.info("      AI PROVIDER HEALTH REPORT          ")
+    logger.info("=========================================")
+    logger.info(f"Local AI      : {'Configured' if getattr(settings, 'LOCAL_AI_ENABLED', False) else 'Disabled'}")
+    logger.info(f"Groq          : {'Configured' if groq_valid else 'Missing/Invalid'}")
+    logger.info(f"OpenRouter    : {'Configured' if or_valid else 'Missing/Invalid'}")
+    logger.info("=========================================")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup Events
+    validate_ai_providers()
     await connect_to_mongo()
     # Phase 5: Bootstrap intelligence indexes
     try:

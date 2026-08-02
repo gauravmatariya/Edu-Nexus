@@ -5,116 +5,107 @@ from app.core.exceptions import AIException
 from app.services.ai.provider import LLMProvider
 from app.services.ai.groq import GroqProvider
 from app.services.ai.openrouter import OpenRouterProvider
+from app.services.ai.local import LocalProvider
 
 logger = logging.getLogger("ai_backend.ai_manager")
 
 class AIProviderManager(LLMProvider):
     """
     Centralized AI Provider Manager.
-    Implements a primary/fallback architecture:
-      - Primary: Groq (ultra-fast inference)
-      - Fallback: OpenRouter (robust secondary provider)
-    Handles circuit breaking and health status.
+    Implements a deterministic primary/fallback architecture:
+      - Primary: LocalProvider (on-premise)
+      - Secondary: Groq (ultra-fast inference)
+      - Tertiary: OpenRouter (robust fallback)
     """
 
     def __init__(self):
+        self.local = LocalProvider()
         self.groq = GroqProvider()
         self.openrouter = OpenRouterProvider()
         
-        # Simple health tracking for Groq
         self._groq_blacklisted_until = 0
-        self._groq_cooldown_seconds = 60 # 1 minute cooldown
+        self._groq_cooldown_seconds = 60
 
     async def close(self):
+        await self.local.close()
         await self.groq.close()
         await self.openrouter.close()
 
     def is_configured(self) -> bool:
-        """Returns True if at least one provider is configured."""
-        return self.groq.is_configured() or self.openrouter.is_configured()
+        return self.local.is_configured() or self.groq.is_configured() or self.openrouter.is_configured()
 
     def _is_groq_healthy(self) -> bool:
-        if not self.groq.is_configured():
-            return False
-        
-        if time.time() < self._groq_blacklisted_until:
-            return False
-            
-        return True
+        if not self.groq.is_configured(): return False
+        return time.time() > self._groq_blacklisted_until
 
     def _blacklist_groq(self):
         self._groq_blacklisted_until = time.time() + self._groq_cooldown_seconds
-        logger.warning(f"AI Provider Manager: Groq blacklisted for {self._groq_cooldown_seconds}s")
 
     def build_user_content(self, user_message: str, attachments: list = None) -> list | str:
-        # Provide a default format, though the underlying providers reconstruct it anyway
         return user_message
 
     async def chat_completion(
         self, system_prompt: str, user_message: str, options: dict = None
     ) -> str:
-        """
-        Executes a chat completion request using the primary provider (Groq).
-        If Groq is unhealthy, unavailable, or fails, automatically falls back to OpenRouter.
-        """
         if not self.is_configured():
-            raise AIException("No AI providers configured (neither Groq nor OpenRouter).", status_code=503)
+            raise AIException("No AI providers configured.", status_code=503)
 
         options = options or {}
         
-        # Try Groq if healthy
+        # 1. Primary: Local
+        if self.local.is_configured():
+            try:
+                logger.info("[ROUTING] Attempting LocalProvider...")
+                return await self.local.chat_completion(system_prompt, user_message, options)
+            except Exception as e:
+                logger.warning(f"[ROUTING_FALLBACK] LocalProvider failed: {str(e)}")
+
+        # 2. Secondary: Groq
         if self._is_groq_healthy():
             try:
-                # Add attachment handling check: if multimodal is requested and Groq doesn't fully support it,
-                # we could preemptively route to OpenRouter. But for now, we try Groq first.
-                response = await self.groq.chat_completion(system_prompt, user_message, options)
-                return response
+                logger.info("[ROUTING] Attempting GroqProvider...")
+                return await self.groq.chat_completion(system_prompt, user_message, options)
             except Exception as e:
-                logger.warning(f"AI Provider Manager: Groq failed ({str(e)}). Falling back to OpenRouter.")
-                # Mark Groq as temporarily unhealthy on unexpected failures or 5xx/429
-                if isinstance(e, AIException) and e.status_code in (401, 403):
-                    # Configuration issues (auth/access) -> blacklist for longer or handle separately
-                    self._blacklist_groq()
-                else:
-                    self._blacklist_groq()
-        else:
-            if self.groq.is_configured():
-                logger.info("AI Provider Manager: Groq is cooling down. Routing directly to OpenRouter.")
-            else:
-                logger.debug("AI Provider Manager: Groq not configured. Routing directly to OpenRouter.")
-
-        # Fallback to OpenRouter
+                logger.warning(f"[ROUTING_FALLBACK] GroqProvider failed: {str(e)}")
+                self._blacklist_groq()
+        
+        # 3. Tertiary: OpenRouter
         if self.openrouter.is_configured():
             try:
-                response = await self.openrouter.chat_completion(system_prompt, user_message, options)
-                return response
+                logger.info("[ROUTING] Attempting OpenRouterProvider...")
+                return await self.openrouter.chat_completion(system_prompt, user_message, options)
             except Exception as e:
-                logger.error(f"AI Provider Manager: OpenRouter also failed ({str(e)}).")
+                logger.error(f"[ROUTING_FAILED] OpenRouterProvider failed: {str(e)}")
                 raise
-        else:
-            raise AIException("Primary provider (Groq) failed and fallback (OpenRouter) is not configured.", status_code=503)
+
+        raise AIException("All configured AI providers failed.", status_code=503)
 
     def get_status(self) -> dict:
         """Returns the health status of all providers."""
+        local_configured = self.local.is_configured()
         groq_configured = self.groq.is_configured()
         openrouter_configured = self.openrouter.is_configured()
         
         return {
-            "configured": groq_configured or openrouter_configured,
+            "configured": local_configured or groq_configured or openrouter_configured,
             "providers": {
+                "local": {
+                    "configured": local_configured,
+                    "healthy": local_configured,
+                },
                 "groq": {
                     "configured": groq_configured,
-                    "healthy": self._is_groq_healthy() if groq_configured else False,
+                    "healthy": self._is_groq_healthy(),
                     "base_url": settings.GROQ_BASE_URL,
                     "default_model": settings.GROQ_DEFAULT_MODEL,
                 },
                 "openrouter": {
                     "configured": openrouter_configured,
-                    "healthy": openrouter_configured, # OpenRouter has its own internal health tracker
+                    "healthy": openrouter_configured, 
                     "base_url": settings.OPENROUTER_BASE_URL,
                 }
             },
-            "primary": "groq" if groq_configured else "openrouter" if openrouter_configured else "none"
+            "primary": "local" if local_configured else ("groq" if groq_configured else ("openrouter" if openrouter_configured else "none"))
         }
 
 # Singleton export
