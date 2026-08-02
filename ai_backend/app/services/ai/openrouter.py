@@ -130,6 +130,10 @@ class OpenRouterProvider(LLMProvider):
             raise AIException("OPENROUTER_API_KEY is not configured", status_code=503)
 
         options = options or {}
+        
+        # Track retries using the mutated options dictionary
+        options['__retry_count'] = options.get('__retry_count', -1) + 1
+        retry_count = options['__retry_count']
 
         # 1. Prepare Document Context for AutoModelSelector
         attachments = options.get("attachments", [])
@@ -194,7 +198,7 @@ class OpenRouterProvider(LLMProvider):
                 payload["response_format"] = options["response_format"]
 
             try:
-                logger.info(f"OpenRouter: Attempting model {model}...")
+                logger.info(f"OpenRouter: Attempting model {model} (Retry: {retry_count})...")
                 response = await client.post(url, headers=headers, json=payload)
                 latency_ms = (time.time() - start_time) * 1000
 
@@ -211,12 +215,22 @@ class OpenRouterProvider(LLMProvider):
                         self._token_tracker.record(
                             prompt_tokens, completion_tokens, total_tokens, model
                         )
-                        logger.info(
-                            f"OpenRouter Token Usage [{model}] — "
-                            f"Prompt: {prompt_tokens}, "
-                            f"Completion: {completion_tokens}, "
-                            f"Total: {total_tokens}, Latency: {latency_ms:.0f}ms"
-                        )
+                    
+                    # Structured Log
+                    req_id = response.headers.get("x-request-id", "unknown")
+                    diagnostic_msg = (
+                        f"Provider: OpenRouter | "
+                        f"Model: {model} | "
+                        f"Method: POST | "
+                        f"Endpoint: /chat/completions | "
+                        f"Status: {response.status_code} | "
+                        f"Latency: {latency_ms:.0f}ms | "
+                        f"RequestID: {req_id} | "
+                        f"RetryCount: {retry_count} | "
+                        f"Auth: Valid | "
+                        f"Reason: None"
+                    )
+                    logger.info(f"[STRUCTURED_LOG] {diagnostic_msg}")
 
                     if data.get("choices") and len(data["choices"]) > 0:
                         content = data["choices"][0]["message"]["content"]
@@ -248,37 +262,47 @@ class OpenRouterProvider(LLMProvider):
                                     model, latency_ms
                                 )
                                 return content  # Return original, let orchestrator handle cleaning
-                            except (json.JSONDecodeError, ValueError) as e:
-                                error_msg = (
-                                    f"Model {model} returned invalid JSON: {str(e)}"
-                                )
+                            except Exception as e:
+                                error_msg = f"Failed to parse JSON response from {model}: {e}"
                                 auto_model_selector.health_tracker.report_failure(
                                     model, error_msg
                                 )
-                                last_error = AIException(error_msg, status_code=502)
-                                continue  # Try next model
+                                last_error = AIException(
+                                    error_msg, status_code=500
+                                )
+                                continue
 
                         auto_model_selector.health_tracker.report_success(
                             model, latency_ms
                         )
                         return content
-
-                # Non-200: log and try next model for recoverable errors
-                text = response.text
-                error_msg = (
-                    f"Model {model} returned {response.status_code}: {text[:300]}"
-                )
-                auto_model_selector.health_tracker.report_failure(model, error_msg)
-                logger.warning(error_msg)
+                else:
+                    error_msg = (
+                        f"OpenRouter API returned {response.status_code} for model '{model}'"
+                    )
+                    auto_model_selector.health_tracker.report_failure(model, error_msg)
+                    logger.warning(error_msg)
+                    
+                    req_id = response.headers.get("x-request-id", "unknown")
+                    auth_state = "Failed" if response.status_code == 401 else "Valid"
+                    reason_msg = "Missing/Invalid Authentication Header (401)" if response.status_code == 401 else str(response.text)[:100]
+                    
+                    diagnostic_msg = (
+                        f"Provider: OpenRouter | "
+                        f"Model: {model} | "
+                        f"Method: POST | "
+                        f"Endpoint: /chat/completions | "
+                        f"Status: {response.status_code} | "
+                        f"Latency: {latency_ms:.0f}ms | "
+                        f"RequestID: {req_id} | "
+                        f"RetryCount: {retry_count} | "
+                        f"Auth: {auth_state} | "
+                        f"Reason: {reason_msg}"
+                    )
+                    logger.error(f"[STRUCTURED_LOG] {diagnostic_msg}")
 
                 # Fatal errors that won't be fixed by trying another model
                 if response.status_code == 401:
-                    diagnostic_msg = (
-                        "Provider: OpenRouter | "
-                        "Reason: Missing/Invalid Authentication Header (401) | "
-                        "Recovery: Verify OPENROUTER_API_KEY configuration."
-                    )
-                    logger.error(f"[STRUCTURED_LOG] {diagnostic_msg}")
                     raise AIException(
                         diagnostic_msg,
                         status_code=401,

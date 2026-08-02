@@ -76,6 +76,7 @@ class DummyContext:
     root_node = DummyRootNode()
     global_metadata = {}
     forms = [DummyForm()]
+    review_flags = []
 
 
 # ── Authentication ────────────────────────────────────────────────────────────

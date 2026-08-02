@@ -79,6 +79,10 @@ class GroqProvider(LLMProvider):
 
         options = options or {}
         
+        # Track retries using the mutated options dictionary
+        options['__retry_count'] = options.get('__retry_count', -1) + 1
+        retry_count = options['__retry_count']
+        
         api_key = settings.GROQ_API_KEY.strip().strip("'").strip('"') if settings.GROQ_API_KEY else ""
         headers = {
             "Authorization": f"Bearer {api_key}",
@@ -110,22 +114,28 @@ class GroqProvider(LLMProvider):
         start_time = time.time()
 
         try:
-            logger.info(f"Groq: Attempting chat completion with model {model}...")
+            logger.info(f"Groq: Attempting chat completion with model {model} (Retry: {retry_count})...")
             response = await client.post(url, headers=headers, json=payload)
             latency_ms = (time.time() - start_time) * 1000
 
             if response.status_code == 200:
                 data = response.json()
                 
-                # We could track tokens here like OpenRouter does if desired
-                usage = data.get("usage", {})
-                if usage:
-                    logger.info(
-                        f"Groq Token Usage [{model}] — "
-                        f"Prompt: {usage.get('prompt_tokens', 0)}, "
-                        f"Completion: {usage.get('completion_tokens', 0)}, "
-                        f"Total: {usage.get('total_tokens', 0)}, Latency: {latency_ms:.0f}ms"
-                    )
+                # Structured Log
+                req_id = response.headers.get("x-request-id", "unknown")
+                diagnostic_msg = (
+                    f"Provider: Groq | "
+                    f"Model: {model} | "
+                    f"Method: POST | "
+                    f"Endpoint: /chat/completions | "
+                    f"Status: 200 | "
+                    f"Latency: {latency_ms:.0f}ms | "
+                    f"RequestID: {req_id} | "
+                    f"RetryCount: {retry_count} | "
+                    f"Auth: Valid | "
+                    f"Reason: None"
+                )
+                logger.info(f"[STRUCTURED_LOG] {diagnostic_msg}")
 
                 if data.get("choices") and len(data["choices"]) > 0:
                     content = data["choices"][0]["message"]["content"]
@@ -153,13 +163,25 @@ class GroqProvider(LLMProvider):
             error_msg = f"Groq Model {model} returned {response.status_code}: {text[:300]}"
             logger.warning(error_msg)
 
+            req_id = response.headers.get("x-request-id", "unknown")
+            auth_state = "Failed" if response.status_code == 401 else "Valid"
+            reason_msg = "Missing/Invalid Authentication Header (401)" if response.status_code == 401 else str(response.text)[:100]
+            
+            diagnostic_msg = (
+                f"Provider: Groq | "
+                f"Model: {model} | "
+                f"Method: POST | "
+                f"Endpoint: /chat/completions | "
+                f"Status: {response.status_code} | "
+                f"Latency: {latency_ms:.0f}ms | "
+                f"RequestID: {req_id} | "
+                f"RetryCount: {retry_count} | "
+                f"Auth: {auth_state} | "
+                f"Reason: {reason_msg}"
+            )
+            logger.error(f"[STRUCTURED_LOG] {diagnostic_msg}")
+
             if response.status_code == 401:
-                diagnostic_msg = (
-                    "Provider: Groq | "
-                    "Reason: Missing/Invalid Authentication Header (401) | "
-                    "Recovery: Verify GROQ_API_KEY configuration."
-                )
-                logger.error(f"[STRUCTURED_LOG] {diagnostic_msg}")
                 raise AIException(diagnostic_msg, status_code=401)
             elif response.status_code == 403:
                 raise AIException("Groq access forbidden (403).", status_code=403)

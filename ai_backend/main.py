@@ -51,13 +51,30 @@ def validate_ai_providers():
         sys.exit(1)
 
     # Print Provider Health Report
-    logger.info("=========================================")
-    logger.info("      AI PROVIDER HEALTH REPORT          ")
-    logger.info("=========================================")
-    logger.info(f"Local AI      : {'Configured' if getattr(settings, 'LOCAL_AI_ENABLED', False) else 'Disabled'}")
-    logger.info(f"Groq          : {'Configured' if groq_valid else 'Missing/Invalid'}")
-    logger.info(f"OpenRouter    : {'Configured' if or_valid else 'Missing/Invalid'}")
-    logger.info("=========================================")
+    logger.info("=========================================================================")
+    logger.info(f"{'Provider Name':<15} | {'Configured':<10} | {'Healthy':<7} | {'Priority':<8} | {'Active Model'}")
+    logger.info("-------------------------------------------------------------------------")
+    
+    local_enabled = getattr(settings, 'LOCAL_AI_ENABLED', False)
+    local_cfg = "Yes" if local_enabled else "No"
+    local_hlth = "Yes" if local_enabled else "N/A"
+    local_pri = "1" if local_enabled else "-"
+    local_model = "llama-3-8b-instruct" if local_enabled else "-"
+    
+    groq_cfg = "Yes" if groq_valid else "No"
+    groq_hlth = "Yes" if groq_valid else "No"
+    groq_pri = "2" if local_enabled else "1"
+    groq_model = settings.GROQ_DEFAULT_MODEL if groq_valid else "-"
+    
+    or_cfg = "Yes" if or_valid else "No"
+    or_hlth = "Yes" if or_valid else "No"
+    or_pri = "3" if local_enabled else ("2" if groq_valid else "1")
+    or_model = settings.DEFAULT_MODEL if or_valid else "-"
+    
+    logger.info(f"{'Local AI':<15} | {local_cfg:<10} | {local_hlth:<7} | {local_pri:<8} | {local_model}")
+    logger.info(f"{'Groq':<15} | {groq_cfg:<10} | {groq_hlth:<7} | {groq_pri:<8} | {groq_model}")
+    logger.info(f"{'OpenRouter':<15} | {or_cfg:<10} | {or_hlth:<7} | {or_pri:<8} | {or_model}")
+    logger.info("=========================================================================")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
