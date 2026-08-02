@@ -412,27 +412,26 @@ function AIScene({ isComplete }) {
 ═══════════════════════════════════════════════════════════════════════════ */
 export default function AIAnalysisScanner({ isComplete = false, fileName = "" }) {
   const [msgIndex, setMsgIndex] = useState(0);
+  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
     if (isComplete) return;
     const iv = setInterval(() => {
       setMsgIndex((p) => (p + 1) % SCANNING_MESSAGES.length);
+      setProgress((p) => Math.min(p + Math.random() * 12 + 4, 92));
     }, 2400);
     return () => clearInterval(iv);
   }, [isComplete]);
 
+  useEffect(() => {
+    if (isComplete) setProgress(100);
+  }, [isComplete]);
+
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        width: "100%",
-        padding: "0 0 10px",
-      }}
-    >
-      {/* 3D Canvas — transparent, no visible container */}
-      <div style={{ width: "260px", height: "230px" }}>
+    <div className="ai-scanner-shell">
+
+      {/* ── 3D Canvas — existing scene unchanged ── */}
+      <div style={{ width: "260px", height: "230px", position: "relative", zIndex: 1 }}>
         <Canvas
           camera={{ position: [0, 0, 3.4], fov: 45 }}
           dpr={[1, 1.5]}
@@ -450,67 +449,91 @@ export default function AIAnalysisScanner({ isComplete = false, fileName = "" })
         </Canvas>
       </div>
 
-      {/* Status typography — minimal, below canvas */}
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: "0" }}>
-        <div
-          style={{
-            color: "rgba(255,255,255,0.32)",
-            fontSize: "9.5px",
-            letterSpacing: "2.5px",
-            fontWeight: 700,
-            textTransform: "uppercase",
-            marginBottom: "5px",
-          }}
-        >
-          {isComplete ? "ANALYSIS COMPLETE" : "AI ENGINE ACTIVE"}
-        </div>
-
-        <div style={{ height: "22px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <AnimatePresence mode="wait">
-            {!isComplete ? (
-              <motion.div
-                key={msgIndex}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                style={{
-                  color: LAVENDER,
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  letterSpacing: "0.3px",
-                }}
-              >
-                {SCANNING_MESSAGES[msgIndex]}
-              </motion.div>
-            ) : (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                style={{ color: "#10b981", fontSize: "13px", fontWeight: 600 }}
-              >
-                Structure Extracted ✓
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {fileName && (
-          <div
-            style={{
-              color: "var(--text-muted, rgba(152, 133, 133, 0.3))",
-              fontSize: "10.5px",
-              marginTop: "2px",
-              maxWidth: "280px",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {fileName}
-          </div>
-        )}
+      {/* ── Stage label ── */}
+      <div
+        style={{
+          color: "rgba(255,255,255,0.32)",
+          fontSize: "9.5px",
+          letterSpacing: "2.5px",
+          fontWeight: 700,
+          textTransform: "uppercase",
+          marginTop: "4px",
+          position: "relative",
+          zIndex: 1,
+        }}
+      >
+        {isComplete ? "ANALYSIS COMPLETE" : "AI ENGINE ACTIVE"}
       </div>
+
+      {/* ── Animated scanning message ── */}
+      <div className="ai-scanner-stage-label" style={{ zIndex: 1 }}>
+        <AnimatePresence mode="wait">
+          {!isComplete ? (
+            <motion.span
+              key={msgIndex}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+              style={{ color: LAVENDER }}
+            >
+              {SCANNING_MESSAGES[msgIndex]}
+            </motion.span>
+          ) : (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              style={{ color: "#10b981" }}
+            >
+              Structure Extracted ✓
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* ── Premium progress track ── */}
+      <div className="ai-scanner-progress-track" style={{ zIndex: 1 }}>
+        <div
+          className="ai-scanner-progress-fill"
+          style={{ width: `${progress}%`, "--progress": `${progress}%` }}
+        />
+      </div>
+
+      {/* ── File name sub-label ── */}
+      {fileName && (
+        <div
+          className="ai-scanner-substage"
+          style={{ zIndex: 1 }}
+        >
+          {fileName.length > 36 ? fileName.slice(0, 34) + "…" : fileName}
+        </div>
+      )}
+
+      {/* ── Cinematic completion overlay ── */}
+      {isComplete && (
+        <motion.div
+          className="ai-scanner-completion"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className="ai-scanner-completion-icon">✦</div>
+          <div style={{
+            fontFamily: "var(--font-heading, 'Outfit', sans-serif)",
+            fontSize: "1.1rem",
+            fontWeight: 700,
+            color: "var(--color-text-primary)",
+            letterSpacing: "-0.02em",
+          }}>
+            Analysis Complete
+          </div>
+          <div style={{ fontSize: "0.8rem", color: "var(--color-success, #10B981)" }}>
+            All modules extracted successfully
+          </div>
+        </motion.div>
+      )}
     </div>
   );
 }
+

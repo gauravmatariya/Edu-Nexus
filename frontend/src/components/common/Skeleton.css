@@ -1,16 +1,21 @@
-/* ── Skeleton Component — Enterprise Design System ──────────────── */
+/* ── Skeleton Component — Phase 13 Premium Upgrade ──────────────── */
+@keyframes skeletonWave {
+  0%   { background-position: -800px 0; }
+  100% { background-position:  800px 0; }
+}
+
 .skeleton {
   display: block;
   border-radius: var(--radius-lg);
   background: linear-gradient(
     90deg,
     var(--color-bg-tertiary)  0%,
-    var(--color-bg-elevated)  30%,
+    var(--color-bg-elevated)  40%,
     var(--color-bg-tertiary)  60%,
     var(--color-bg-tertiary) 100%
   );
-  background-size: 200% 100%;
-  animation: skeletonWave 1.8s ease infinite;
+  background-size: 800px 100%;
+  animation: skeletonWave 1.5s ease-in-out infinite;
   position: relative;
   overflow: hidden;
 }
@@ -18,14 +23,15 @@
 body.light-theme .skeleton {
   background: linear-gradient(
     90deg,
-    var(--color-bg-secondary) 0%,
-    #FFFFFF                   30%,
-    var(--color-bg-secondary) 60%,
-    var(--color-bg-secondary) 100%
+    rgba(15,23,42,0.07) 0%,
+    rgba(15,23,42,0.04) 40%,
+    rgba(15,23,42,0.07) 60%,
+    rgba(15,23,42,0.07) 100%
   );
-  background-size: 200% 100%;
-  animation: skeletonWave 1.8s ease infinite;
+  background-size: 800px 100%;
+  animation: skeletonWave 1.5s ease-in-out infinite;
 }
+
 
 /* ── Variants ── */
 .skeleton-text {

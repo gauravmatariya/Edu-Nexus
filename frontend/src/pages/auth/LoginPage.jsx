@@ -28,12 +28,35 @@ function LoginPage({ onLoginSuccess }) {
 
   return (
     <div className="login-page">
-      {/* Nebula floating orbs — purely decorative */}
+      {/* ── Premium animated mesh background ── */}
+      <div className="auth-mesh-bg" aria-hidden="true">
+        <div className="auth-mesh-blob auth-mesh-blob--1" />
+        <div className="auth-mesh-blob auth-mesh-blob--2" />
+        <div className="auth-mesh-blob auth-mesh-blob--3" />
+      </div>
+
+      {/* ── Floating particles ── */}
+      <div className="auth-particles" aria-hidden="true">
+        <div className="auth-particle" />
+        <div className="auth-particle" />
+        <div className="auth-particle" />
+        <div className="auth-particle" />
+        <div className="auth-particle" />
+        <div className="auth-particle" />
+      </div>
+
+      {/* ── Ambient glow behind card ── */}
+      <div className="auth-ambient-glow" aria-hidden="true" />
+
+      {/* ── Nebula floating orbs — existing decorative ── */}
       <div className="nebula-orb nebula-orb--1" aria-hidden="true" />
       <div className="nebula-orb nebula-orb--2" aria-hidden="true" />
       <div className="nebula-orb nebula-orb--3" aria-hidden="true" />
 
       <div className={`login-card ${activeTab === "signup" ? "signup-mode" : ""}`}>
+        {/* ── Animated border glow ── */}
+        <div className="auth-card-border-glow" aria-hidden="true" />
+
         {/* Brand */}
         <div className="login-logo">
           <span className="login-logo-icon">

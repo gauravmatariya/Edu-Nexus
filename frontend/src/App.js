@@ -188,9 +188,19 @@ function App() {
   // ── Auth gate ─────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div style={{ display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",flexDirection:"column",gap:"1rem",background:"#0f172a" }}>
-        <span className="spinner" style={{ width:40,height:40,borderWidth:4 }} />
-        <p style={{ color:"#94a3b8",fontFamily:"Inter,sans-serif" }}>Loading…</p>
+      <div className="enterprise-loading-screen">
+        <div className="enterprise-loading-logo" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div className="enterprise-loading-title">Edu<span style={{color:"var(--color-accent-violet,#8B5CF6)" }}>Nexus</span></div>
+        <div className="enterprise-loading-subtitle">Initializing enterprise platform…</div>
+        <div className="enterprise-loading-dots" aria-label="Loading">
+          <div className="enterprise-loading-dot" />
+          <div className="enterprise-loading-dot" />
+          <div className="enterprise-loading-dot" />
+        </div>
       </div>
     );
   }
@@ -261,8 +271,11 @@ function App() {
 
         <main className="main-content">
           <Suspense fallback={
-            <div style={{ display:"flex",alignItems:"center",justifyContent:"center",height:"100%",padding:"4rem 0" }}>
-              <span className="spinner" style={{ width:30,height:30,borderWidth:3 }} />
+            <div className="suspense-skeleton-grid" aria-label="Loading page...">
+              <div className="suspense-skeleton-card" />
+              <div className="suspense-skeleton-card" />
+              <div className="suspense-skeleton-card" />
+              <div className="suspense-skeleton-card" />
             </div>
           }>
             <AnimatePresence mode="wait">

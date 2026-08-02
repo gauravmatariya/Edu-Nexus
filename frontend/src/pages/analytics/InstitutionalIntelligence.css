@@ -601,3 +601,157 @@
 /* ── Animations ──────────────────────────────────────────────────────────── */
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PHASE 13 — EXECUTIVE ANALYTICS PREMIUM ENHANCEMENTS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Executive animated gradient title ── */
+@keyframes ii-gradient-shift {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.ii-title {
+  font-size: 1.75rem !important;
+  font-weight: 900 !important;
+  letter-spacing: -0.03em !important;
+  background: linear-gradient(135deg, #F0F4FF 0%, #a78bfa 40%, #6366F1 70%, #06B6D4 100%) !important;
+  background-size: 250% 250% !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  background-clip: text !important;
+  animation: ii-gradient-shift 8s ease infinite !important;
+}
+
+body.light-theme .ii-title {
+  background: linear-gradient(135deg, #0F172A 0%, #4F46E5 40%, #7C3AED 70%, #0891B2 100%) !important;
+  background-size: 250% 250% !important;
+  animation: ii-gradient-shift 8s ease infinite !important;
+}
+
+/* ── Premium tab underline indicator ── */
+.ii-tab {
+  position: relative;
+  transition: color 0.2s ease, background 0.2s ease !important;
+  font-weight: 500 !important;
+  border-radius: 10px !important;
+}
+.ii-tab::after {
+  content: '';
+  position: absolute;
+  bottom: -5px; left: 8px; right: 8px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--color-accent-indigo, #6366F1), var(--color-accent-violet, #8B5CF6));
+  border-radius: 1px;
+  transform: scaleX(0);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ii-tab.active::after { transform: scaleX(1); }
+.ii-tab.active {
+  background: linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(139,92,246,0.08) 100%) !important;
+  color: var(--color-accent-indigo, #6366F1) !important;
+  font-weight: 700 !important;
+  box-shadow: 0 0 0 1px rgba(99,102,241,0.2) !important;
+}
+
+/* ── Metric card enterprise depth ── */
+.ii-metric-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.16,1,0.3,1), box-shadow 0.22s ease !important;
+  border-radius: 16px !important;
+}
+.ii-metric-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--accent, linear-gradient(90deg, #6366F1, #8B5CF6));
+  transform-origin: left;
+  transition: transform 0.3s ease;
+}
+.ii-metric-card:hover::before { transform: scaleX(1.2); }
+.ii-metric-card:hover {
+  transform: translateY(-4px) !important;
+  box-shadow:
+    0 20px 48px rgba(0,0,0,0.2),
+    0 0 0 1px rgba(99,102,241,0.15) !important;
+}
+.ii-metric-card .ii-metric-value {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-size: 1.75rem;
+}
+
+/* ── Chart containers glow on hover ── */
+.ii-chart-section,
+.ii-radar-section {
+  transition: box-shadow 0.25s ease;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.ii-chart-section:hover,
+.ii-radar-section:hover {
+  box-shadow: 0 0 0 1px rgba(99,102,241,0.15), 0 16px 40px rgba(0,0,0,0.15);
+}
+
+/* ── Progress bar with shimmer ── */
+.fw-bar-row {
+  transition: transform 0.2s ease;
+}
+.fw-bar-row:hover { transform: translateX(4px); }
+.fw-fill {
+  position: relative;
+  overflow: hidden;
+  transition: width 1s ease;
+}
+.fw-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.3) 50%, transparent 100%);
+  animation: shimmer-progress 2.5s ease-in-out infinite;
+}
+@keyframes shimmer-progress {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
+/* ── KPI grid stagger entrance ── */
+.ii-kpi-grid > *:nth-child(1) { animation-delay: 0.05s; }
+.ii-kpi-grid > *:nth-child(2) { animation-delay: 0.10s; }
+.ii-kpi-grid > *:nth-child(3) { animation-delay: 0.15s; }
+.ii-kpi-grid > *:nth-child(4) { animation-delay: 0.20s; }
+.ii-kpi-grid > *:nth-child(5) { animation-delay: 0.25s; }
+.ii-kpi-grid > *:nth-child(6) { animation-delay: 0.30s; }
+
+/* ── Section labels premium ── */
+.ii-section-title {
+  font-family: var(--font-heading, 'Outfit', sans-serif) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  font-size: 1.15rem !important;
+}
+
+/* ── Risk badge hover ── */
+.ii-risk-badge {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-left-width 0.2s ease !important;
+  cursor: default;
+}
+.ii-risk-badge:hover {
+  transform: translateX(6px);
+  border-left-width: 4px !important;
+}
+
+/* ── Insight cards premium ── */
+.ii-insight-card {
+  transition: transform 0.22s cubic-bezier(0.16,1,0.3,1), box-shadow 0.22s ease !important;
+}
+.ii-insight-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.2) !important;
+}
+
