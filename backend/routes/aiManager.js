@@ -430,3 +430,212 @@ analyticsProxyRouter.post("/accreditation-narrative", authenticateToken, async (
 
 module.exports.analyticsProxy = analyticsProxyRouter;
 
+// ── Phase 6 Intelligence Router ─────────────────────────────────────────────
+
+const intelligenceRouter = express.Router();
+const AI_API_KEY = process.env.AI_ENGINE_API_KEY || "super_secret_internal_key";
+
+const aiHeaders = () => ({
+  "Content-Type": "application/json",
+  "X-API-Key": AI_API_KEY,
+});
+
+/**
+ * GET /api/ai/recommendations
+ * Context-aware proactive recommendations for the current user + view.
+ */
+intelligenceRouter.get(
+  "/recommendations",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const { view, moduleId, formId, sectionId, docCategory } = req.query;
+      const payload = {
+        user_id:      req.user.userId,
+        institute_id: req.user.instituteName || "",
+        role:         req.user.role,
+        department:   req.user.department || null,
+        module_id:    moduleId   || null,
+        form_id:      formId     || null,
+        section_id:   sectionId  || null,
+        current_view: view       || null,
+        document_category: docCategory || null,
+      };
+      const response = await aiBreaker.fire(async () =>
+        axios.post(`${PYTHON_AI_URL}/intelligence/recommendations`, payload, {
+          headers: aiHeaders(), timeout: 15000,
+        })
+      );
+      return res.json(response.data);
+    } catch (err) {
+      console.error("[AI Intelligence] recommendations error:", err.message);
+      return res.status(err.response?.status || 500).json(
+        err.response?.data || { error: "Failed to fetch recommendations." }
+      );
+    }
+  }
+);
+
+/**
+ * POST /api/ai/semantic-search
+ * AI-powered semantic search with LLM query expansion.
+ */
+intelligenceRouter.post(
+  "/semantic-search",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const { query, limit = 10, filters } = req.body;
+      if (!query) return res.status(400).json({ error: "query is required." });
+
+      const payload = {
+        query,
+        institute_id: req.user.instituteName || "",
+        role:         req.user.role,
+        limit:        Math.min(limit, 20),
+        filters:      filters || null,
+      };
+      const response = await aiBreaker.fire(async () =>
+        axios.post(`${PYTHON_AI_URL}/intelligence/search`, payload, {
+          headers: aiHeaders(), timeout: 20000,
+        })
+      );
+      return res.json(response.data);
+    } catch (err) {
+      console.error("[AI Intelligence] semantic-search error:", err.message);
+      return res.status(err.response?.status || 500).json(
+        err.response?.data || { error: "Semantic search failed." }
+      );
+    }
+  }
+);
+
+/**
+ * GET /api/ai/accreditation-readiness
+ * Returns criterion-level NAAC/NIRF/NBA readiness scores.
+ */
+intelligenceRouter.get(
+  "/accreditation-readiness",
+  authenticateToken,
+  authorizeRoles("super_admin", "university_admin", "institute_admin", "admin"),
+  async (req, res) => {
+    try {
+      const { frameworks = "NAAC,NIRF,NBA" } = req.query;
+      const instituteId = req.user.instituteName || "";
+      const response = await aiBreaker.fire(async () =>
+        axios.get(
+          `${PYTHON_AI_URL}/intelligence/accreditation/${encodeURIComponent(instituteId)}?frameworks=${frameworks}`,
+          { headers: aiHeaders(), timeout: 25000 }
+        )
+      );
+      return res.json(response.data);
+    } catch (err) {
+      console.error("[AI Intelligence] accreditation-readiness error:", err.message);
+      return res.status(err.response?.status || 500).json(
+        err.response?.data || { error: "Accreditation readiness computation failed." }
+      );
+    }
+  }
+);
+
+/**
+ * GET /api/ai/predictions
+ * Returns active proactive predictions for this institution.
+ */
+intelligenceRouter.get(
+  "/predictions",
+  authenticateToken,
+  authorizeRoles("super_admin", "university_admin", "institute_admin", "admin"),
+  async (req, res) => {
+    try {
+      const instituteId = req.user.instituteName || "";
+      // Trigger fresh predictions and return
+      const payload = {
+        institute_id: instituteId,
+        user_id:      req.user.userId,
+        role:         req.user.role,
+        department:   req.user.department || null,
+      };
+      const response = await aiBreaker.fire(async () =>
+        axios.post(`${PYTHON_AI_URL}/intelligence/cycle`, payload, {
+          headers: aiHeaders(), timeout: 30000,
+        })
+      );
+      return res.json(response.data);
+    } catch (err) {
+      console.error("[AI Intelligence] predictions error:", err.message);
+      return res.status(err.response?.status || 500).json(
+        err.response?.data || { error: "Prediction generation failed." }
+      );
+    }
+  }
+);
+
+/**
+ * GET /api/ai/anomalies
+ * Returns active anomalies with explanations.
+ */
+intelligenceRouter.get(
+  "/anomalies",
+  authenticateToken,
+  authorizeRoles("super_admin", "university_admin", "institute_admin", "admin"),
+  async (req, res) => {
+    try {
+      const { scan = "false" } = req.query;
+      const instituteId = req.user.instituteName || "";
+      const endpoint = scan === "true" ? "scan" : "active";
+      const response = await aiBreaker.fire(async () =>
+        axios.get(`${PYTHON_AI_URL}/anomaly/${endpoint}/${encodeURIComponent(instituteId)}`, {
+          headers: aiHeaders(), timeout: 30000,
+        })
+      );
+      return res.json(response.data);
+    } catch (err) {
+      console.error("[AI Intelligence] anomalies error:", err.message);
+      return res.status(err.response?.status || 500).json(
+        err.response?.data || { error: "Anomaly retrieval failed." }
+      );
+    }
+  }
+);
+
+/**
+ * POST /api/ai/field-suggest
+ * AI-powered field value suggestion for form fields.
+ */
+intelligenceRouter.post(
+  "/field-suggest",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const { fieldKey, fieldLabel, fieldType, moduleCategory, historicalValues } = req.body;
+      if (!fieldKey) return res.status(400).json({ error: "fieldKey is required." });
+
+      const payload = {
+        field_key:         fieldKey,
+        field_label:       fieldLabel || fieldKey,
+        field_type:        fieldType  || "text",
+        module_category:   moduleCategory || "",
+        historical_values: historicalValues || [],
+        department:        req.user.department || "",
+        academic_year:     new Date().getFullYear().toString(),
+        institute_id:      req.user.instituteName || "",
+        user_id:           req.user.userId,
+        role:              req.user.role,
+      };
+      const response = await aiBreaker.fire(async () =>
+        axios.post(`${PYTHON_AI_URL}/autofill/field-suggest`, payload, {
+          headers: aiHeaders(), timeout: 15000,
+        })
+      );
+      return res.json(response.data);
+    } catch (err) {
+      console.error("[AI Intelligence] field-suggest error:", err.message);
+      return res.status(err.response?.status || 500).json(
+        err.response?.data || { error: "Field suggestion failed." }
+      );
+    }
+  }
+);
+
+module.exports.intelligenceRouter = intelligenceRouter;

@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import axios from "axios";
 import {
   fetchSuggestions,
   fetchRecommendations,
-  searchEnterprise,
   fetchInsights,
   updateInsightStatus,
   generateReport,
@@ -12,6 +12,7 @@ import {
   listBackups,
   restoreBackup,
 } from "../../services/api";
+import { useSemanticSearch } from "../../hooks/useSemanticSearch";
 import "./EnterpriseAIView.css";
 
 const TABS = {
@@ -19,11 +20,22 @@ const TABS = {
   CHAT: "Chat",
   ANOMALIES: "Anomalies",
   PREDICTIONS: "Predictions",
+  ACCREDITATION: "Accreditation",
   SUGGESTIONS: "Suggestions",
   REPORTS: "Reports",
   INSIGHTS: "Insights",
   BACKUP: "Backup",
 };
+
+const SEVERITY_COLORS = {
+  Critical: { bg: "rgba(239,68,68,0.12)",  border: "#ef4444", text: "#fca5a5" },
+  High:     { bg: "rgba(249,115,22,0.12)", border: "#f97316", text: "#fdba74" },
+  Medium:   { bg: "rgba(234,179,8,0.12)",  border: "#eab308", text: "#fde047" },
+  Low:      { bg: "rgba(34,197,94,0.12)",  border: "#22c55e", text: "#86efac" },
+};
+
+const READINESS_COLOR = (score) =>
+  score >= 70 ? "#22c55e" : score >= 40 ? "#eab308" : score >= 15 ? "#f97316" : "#ef4444";
 
 // Animation variants for framer-motion
 const containerVariants = {
@@ -45,9 +57,9 @@ export default function EnterpriseAIView({ user, showToast }) {
   const [loading, setLoading] = useState(false);
   const isAdmin = ["super_admin", "university_admin", "institute_admin", "admin"].includes(user?.role);
 
-  // ── Search State ──
+  // ── Semantic Search ──
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState(null);
+  const { results: semanticResults, loading: searchLoading, expandedTerms, searchMethod, search: doSemanticSearch, clearResults } = useSemanticSearch();
 
   // ── Recommendations & Suggestions ──
   const [recommendations, setRecommendations] = useState([]);
@@ -66,7 +78,13 @@ export default function EnterpriseAIView({ user, showToast }) {
 
   // ── Anomalies & Predictions ──
   const [anomalies, setAnomalies] = useState([]);
+  const [expandedAnomaly, setExpandedAnomaly] = useState(null);
   const [predictions, setPredictions] = useState([]);
+
+  // ── Accreditation Readiness ──
+  const [accReport, setAccReport] = useState(null);
+  const [accLoading, setAccLoading] = useState(false);
+  const [accFramework, setAccFramework] = useState("naac");
 
   useEffect(() => {
     if (activeTab === TABS.SUGGESTIONS) {
@@ -83,6 +101,8 @@ export default function EnterpriseAIView({ user, showToast }) {
       loadAnomalies();
     } else if (activeTab === TABS.PREDICTIONS) {
       loadPredictions();
+    } else if (activeTab === TABS.ACCREDITATION && isAdmin) {
+      loadAccreditation();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, isAdmin]);
@@ -90,11 +110,28 @@ export default function EnterpriseAIView({ user, showToast }) {
   const loadAnomalies = async () => {
     setLoading(true);
     try {
-      const { fetchAnomalies } = require("../../services/api");
-      const res = await fetchAnomalies(user?.instituteName || "unknown");
-      setAnomalies(res.anomalies || []);
+      const token = localStorage.getItem("token");
+      const res = await axios.get("/api/ai/anomalies?scan=false", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setAnomalies(res.data.anomalies || []);
     } catch (e) {
-      console.error(e);
+      showToast("Failed to load anomalies", "error");
+    }
+    setLoading(false);
+  };
+
+  const scanAnomalies = async () => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("token");
+      const res = await axios.get("/api/ai/anomalies?scan=true", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setAnomalies(res.data.anomalies || []);
+      showToast(`Scan complete — ${res.data.anomalies?.length || 0} anomalies found`, "success");
+    } catch (e) {
+      showToast("Scan failed", "error");
     }
     setLoading(false);
   };
@@ -102,13 +139,29 @@ export default function EnterpriseAIView({ user, showToast }) {
   const loadPredictions = async () => {
     setLoading(true);
     try {
-      const { fetchPredictions } = require("../../services/api");
-      const res = await fetchPredictions(user?.instituteName || "unknown");
-      setPredictions(res.predictions || []);
+      const token = localStorage.getItem("token");
+      const res = await axios.get("/api/ai/predictions", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setPredictions(res.data.predictions || []);
     } catch (e) {
-      console.error(e);
+      showToast("Failed to load predictions", "error");
     }
     setLoading(false);
+  };
+
+  const loadAccreditation = async () => {
+    setAccLoading(true);
+    try {
+      const token = localStorage.getItem("token");
+      const res = await axios.get("/api/ai/accreditation-readiness?frameworks=NAAC,NIRF,NBA", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setAccReport(res.data.report || null);
+    } catch (e) {
+      showToast("Failed to load accreditation report", "error");
+    }
+    setAccLoading(false);
   };
 
   const loadSuggestions = async () => {
@@ -148,14 +201,7 @@ export default function EnterpriseAIView({ user, showToast }) {
       showToast("Query must be at least 2 characters", "info");
       return;
     }
-    setLoading(true);
-    try {
-      const res = await searchEnterprise(searchQuery);
-      setSearchResults(res.results);
-    } catch (e) {
-      showToast("Search failed", "error");
-    }
-    setLoading(false);
+    await doSemanticSearch(searchQuery);
   };
 
   const handleInsightAction = async (id, status) => {
@@ -286,85 +332,286 @@ export default function EnterpriseAIView({ user, showToast }) {
             </motion.div>
           )}
           {activeTab === TABS.ANOMALIES && (
-            <motion.div
-              key="anomalies-tab"
-              variants={containerVariants}
-              initial="hidden"
-              animate="visible"
-              exit="hidden"
-            >
+            <motion.div key="anomalies-tab" variants={containerVariants} initial="hidden" animate="visible" exit="hidden">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+                <h3 style={{ color: "var(--text-secondary)", fontSize: "1rem", fontWeight: 700 }}>
+                  {anomalies.length} Anomal{anomalies.length === 1 ? "y" : "ies"} Detected
+                </h3>
+                <button className="btn primary-btn" onClick={scanAnomalies} disabled={loading}
+                  style={{ padding: "8px 18px", fontSize: "0.82rem" }}>
+                  {loading ? "Scanning..." : "🔍 Run Full Scan"}
+                </button>
+              </div>
               {loading ? (
-                <div className="ai-loading">Scanning for anomalies...</div>
+                <div className="ai-loading">Scanning all institutional data…</div>
               ) : anomalies.length === 0 ? (
                 <div className="ai-empty-state">
                   <span className="ai-empty-icon">🛡️</span>
                   <h3>No Anomalies Detected</h3>
-                  <p>Your institutional data looks clean.</p>
+                  <p>Your institutional data is clean. Run a full scan to check.</p>
                 </div>
               ) : (
-                <div className="ai-results-grid">
-                  {anomalies.map((anom) => (
-                    <motion.div key={anom.anomaly_id} variants={itemVariants} className="ai-result-card">
-                      <h4>{anom.category}</h4>
-                      <p>{anom.description}</p>
-                      <p className="ai-meta">Severity: {anom.severity}</p>
-                    </motion.div>
-                  ))}
+                <div className="ai-cards-list">
+                  {anomalies.map((anom) => {
+                    const cfg = SEVERITY_COLORS[anom.severity] || SEVERITY_COLORS.Low;
+                    const isExp = expandedAnomaly === anom.anomaly_id;
+                    return (
+                      <motion.div key={anom.anomaly_id} variants={itemVariants}
+                        style={{ background: cfg.bg, border: `1px solid ${cfg.border}`, borderRadius: 12, overflow: "hidden" }}>
+                        <div style={{ padding: "14px 16px", cursor: "pointer" }}
+                          onClick={() => setExpandedAnomaly(isExp ? null : anom.anomaly_id)}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                            <div>
+                              <span style={{ fontSize: "0.68rem", fontWeight: 800, textTransform: "uppercase",
+                                letterSpacing: "0.8px", color: cfg.text }}>{anom.category?.replace(/_/g, " ")}</span>
+                              <p style={{ margin: "6px 0 0", color: "var(--text-primary)", fontWeight: 600, fontSize: "0.88rem" }}>
+                                {anom.description}
+                              </p>
+                            </div>
+                            <span style={{ padding: "3px 10px", borderRadius: 20, background: cfg.border + "22",
+                              color: cfg.text, fontSize: "0.72rem", fontWeight: 700, flexShrink: 0, marginLeft: 12 }}>
+                              {anom.severity}
+                            </span>
+                          </div>
+                        </div>
+                        <AnimatePresence>
+                          {isExp && (
+                            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}
+                              style={{ borderTop: `1px solid ${cfg.border}30`, padding: "14px 16px" }}>
+                              {anom.explanation && (
+                                <div style={{ marginBottom: 12 }}>
+                                  <div style={{ fontSize: "0.7rem", fontWeight: 800, textTransform: "uppercase",
+                                    letterSpacing: "0.7px", color: "var(--text-secondary)", marginBottom: 4 }}>Why this is unusual</div>
+                                  <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-primary)", lineHeight: 1.5 }}>
+                                    {anom.explanation}
+                                  </p>
+                                </div>
+                              )}
+                              {anom.investigation_steps?.length > 0 && (
+                                <div>
+                                  <div style={{ fontSize: "0.7rem", fontWeight: 800, textTransform: "uppercase",
+                                    letterSpacing: "0.7px", color: "var(--text-secondary)", marginBottom: 6 }}>Investigation Steps</div>
+                                  <ol style={{ margin: 0, paddingLeft: 18 }}>
+                                    {anom.investigation_steps.map((step, i) => (
+                                      <li key={i} style={{ fontSize: "0.82rem", color: "var(--text-primary)",
+                                        marginBottom: 4, lineHeight: 1.4 }}>{step}</li>
+                                    ))}
+                                  </ol>
+                                </div>
+                              )}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </motion.div>
+                    );
+                  })}
                 </div>
               )}
             </motion.div>
           )}
+
           {activeTab === TABS.PREDICTIONS && (
-            <motion.div
-              key="predictions-tab"
-              variants={containerVariants}
-              initial="hidden"
-              animate="visible"
-              exit="hidden"
-            >
+            <motion.div key="predictions-tab" variants={containerVariants} initial="hidden" animate="visible" exit="hidden">
               {loading ? (
-                <div className="ai-loading">Generating predictions...</div>
+                <div className="ai-loading">Running predictive analysis…</div>
               ) : predictions.length === 0 ? (
                 <div className="ai-empty-state">
                   <span className="ai-empty-icon">🔮</span>
                   <h3>No Critical Predictions</h3>
-                  <p>Everything is on track.</p>
+                  <p>All forecasts look stable.</p>
                 </div>
               ) : (
-                <div className="ai-results-grid">
-                  {predictions.map((pred) => (
-                    <motion.div key={pred.prediction_id} variants={itemVariants} className="ai-result-card">
-                      <h4>{pred.target}</h4>
-                      <p>{pred.forecast}</p>
-                      <p className="ai-meta">Confidence: {pred.confidence}%</p>
-                    </motion.div>
-                  ))}
+                <div className="ai-cards-list">
+                  {predictions.map((pred) => {
+                    const urgency = pred.mitigation_urgency || "medium";
+                    const urgencyColor = urgency === "critical" || urgency === "high" ? "#ef4444"
+                      : urgency === "medium" ? "#eab308" : "#22c55e";
+                    return (
+                      <motion.div key={pred.prediction_id} variants={itemVariants}
+                        style={{ background: "var(--bg-secondary)", border: "1px solid var(--surface-border)",
+                          borderRadius: 12, padding: "16px", borderLeft: `3px solid ${urgencyColor}` }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                          <span style={{ fontSize: "0.68rem", fontWeight: 800, textTransform: "uppercase",
+                            letterSpacing: "0.8px", color: urgencyColor }}>
+                            {pred.target?.replace(/_/g, " ")}
+                          </span>
+                          <span style={{ fontSize: "0.75rem", fontWeight: 700, color: urgencyColor }}>
+                            {pred.confidence}% confidence
+                          </span>
+                        </div>
+                        <p style={{ margin: "0 0 8px", fontWeight: 600, color: "var(--text-primary)", fontSize: "0.88rem" }}>
+                          {pred.forecast}
+                        </p>
+                        <p style={{ margin: "0 0 10px", fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                          {pred.reasoning}
+                        </p>
+                        {pred.recommended_action && (
+                          <div style={{ padding: "8px 12px", background: urgencyColor + "11", borderRadius: 8,
+                            fontSize: "0.8rem", color: "var(--text-primary)", fontWeight: 500 }}>
+                            💡 {pred.recommended_action}
+                          </div>
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+            </motion.div>
+          )}
+
+          {activeTab === TABS.ACCREDITATION && isAdmin && (
+            <motion.div key="accreditation-tab" variants={containerVariants} initial="hidden" animate="visible" exit="hidden">
+              {accLoading ? (
+                <div className="ai-loading">Computing accreditation readiness…</div>
+              ) : !accReport ? (
+                <div className="ai-empty-state">
+                  <span className="ai-empty-icon">🎓</span>
+                  <h3>No Accreditation Data</h3>
+                  <p>Click the button above to compute readiness scores.</p>
+                  <button className="btn primary-btn" onClick={loadAccreditation} style={{ marginTop: 16 }}>
+                    Compute Now
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  {/* Framework Selector */}
+                  <div style={{ display: "flex", gap: 8, marginBottom: 24 }}>
+                    {["naac", "nirf", "nba"].filter(fw => accReport[fw]).map(fw => (
+                      <button key={fw} onClick={() => setAccFramework(fw)}
+                        style={{ padding: "6px 16px", borderRadius: 20, border: "1px solid",
+                          borderColor: accFramework === fw ? "#818cf8" : "var(--surface-border)",
+                          background: accFramework === fw ? "rgba(129,140,248,0.15)" : "transparent",
+                          color: accFramework === fw ? "#c7d2fe" : "var(--text-secondary)",
+                          fontWeight: 700, fontSize: "0.8rem", cursor: "pointer", textTransform: "uppercase",
+                          letterSpacing: "0.5px" }}>
+                        {fw.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+
+                  {accReport[accFramework] && (() => {
+                    const fw = accReport[accFramework];
+                    return (
+                      <div>
+                        {/* Overall Score */}
+                        <motion.div variants={itemVariants}
+                          style={{ display: "flex", alignItems: "center", gap: 20, padding: "20px 24px",
+                            background: "var(--bg-secondary)", borderRadius: 14,
+                            border: "1px solid var(--surface-border)", marginBottom: 20 }}>
+                          <div style={{ textAlign: "center" }}>
+                            <div style={{ fontSize: "2.8rem", fontWeight: 800, letterSpacing: "-2px",
+                              color: READINESS_COLOR(fw.overall_score) }}>
+                              {fw.overall_score}%
+                            </div>
+                            <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", textTransform: "capitalize" }}>
+                              {fw.readiness_level}
+                            </div>
+                          </div>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase",
+                              letterSpacing: "0.7px", color: "var(--text-secondary)", marginBottom: 8 }}>
+                              {accFramework.toUpperCase()} Overall Score
+                            </div>
+                            <div style={{ height: 8, background: "rgba(255,255,255,0.07)", borderRadius: 99, overflow: "hidden" }}>
+                              <div style={{ height: "100%", width: `${fw.overall_score}%`,
+                                background: `linear-gradient(90deg, ${READINESS_COLOR(fw.overall_score)}, ${READINESS_COLOR(fw.overall_score)}88)`,
+                                borderRadius: 99, transition: "width 1s ease" }} />
+                            </div>
+                            <div style={{ marginTop: 8, fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                              {fw.total_modules} modules · {fw.total_records} records · {fw.gaps?.length || 0} gaps
+                            </div>
+                          </div>
+                        </motion.div>
+
+                        {/* Criteria Grid */}
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                          {Object.entries(fw.criteria || {}).map(([criterion, data]) => (
+                            <motion.div key={criterion} variants={itemVariants}
+                              style={{ padding: "12px 14px", background: "var(--bg-secondary)",
+                                border: `1px solid ${READINESS_COLOR(data.score)}33`,
+                                borderRadius: 10 }}>
+                              <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-secondary)",
+                                marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.4px" }}>
+                                {criterion.replace(/_/g, " ")}
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                <div style={{ flex: 1, height: 4, background: "rgba(255,255,255,0.06)", borderRadius: 99, overflow: "hidden" }}>
+                                  <div style={{ height: "100%", width: `${data.score}%`,
+                                    background: READINESS_COLOR(data.score), borderRadius: 99, transition: "width 0.8s ease" }} />
+                                </div>
+                                <span style={{ fontSize: "0.78rem", fontWeight: 700, color: READINESS_COLOR(data.score), flexShrink: 0 }}>
+                                  {data.score}%
+                                </span>
+                              </div>
+                              <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)", textTransform: "capitalize" }}>
+                                {data.status}
+                              </span>
+                            </motion.div>
+                          ))}
+                        </div>
+
+                        {/* Gaps */}
+                        {fw.gaps?.length > 0 && (
+                          <motion.div variants={itemVariants} style={{ marginTop: 20 }}>
+                            <h4 style={{ color: "#ef4444", marginBottom: 12, fontSize: "0.9rem" }}>
+                              ⚠ {fw.gaps.length} Critical Gap{fw.gaps.length > 1 ? "s" : ""} Requiring Action
+                            </h4>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                              {fw.gaps.map(gap => (
+                                <div key={gap.criterion} style={{ padding: "12px 14px",
+                                  background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)",
+                                  borderRadius: 10 }}>
+                                  <div style={{ fontWeight: 700, fontSize: "0.82rem", color: "#fca5a5", marginBottom: 4 }}>
+                                    {gap.criterion?.replace(/_/g, " ")} ({gap.score}%)
+                                  </div>
+                                  <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
+                                    {gap.recommended_action}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </motion.div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </motion.div>
           )}
           {activeTab === TABS.SEARCH && (
-            <motion.div
-              key="search-tab"
-              variants={containerVariants}
-              initial="hidden"
-              animate="visible"
-              exit="hidden"
-            >
+            <motion.div key="search-tab" variants={containerVariants} initial="hidden" animate="visible" exit="hidden">
               <motion.form variants={itemVariants} onSubmit={handleSearch} className="ai-search-form">
                 <input
                   type="text"
-                  placeholder="Search across users, modules, and knowledge base..."
+                  placeholder="Semantic search — e.g. 'research publications', 'placement data'..."
                   value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
+                  onChange={e => { setSearchQuery(e.target.value); if (!e.target.value) clearResults(); }}
                   className="ai-search-input"
                 />
-                <button type="submit" className="btn primary-btn" disabled={loading} style={{ padding: "0 28px" }}>
-                  {loading ? "Searching..." : "Search"}
+                <button type="submit" className="btn primary-btn" disabled={searchLoading} style={{ padding: "0 28px" }}>
+                  {searchLoading ? "Searching..." : "Search"}
                 </button>
               </motion.form>
 
-              {!searchResults && recommendations.length > 0 && (
+              {/* Expanded terms badge row */}
+              {expandedTerms.length > 0 && (
+                <motion.div variants={itemVariants}
+                  style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}>
+                  <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontWeight: 600 }}>AI expanded:</span>
+                  {expandedTerms.map(t => (
+                    <span key={t} style={{ padding: "2px 8px", borderRadius: 20, background: "rgba(129,140,248,0.12)",
+                      color: "#a5b4fc", fontSize: "0.72rem", fontWeight: 600 }}>{t}</span>
+                  ))}
+                  {searchMethod === "keyword_fallback" && (
+                    <span style={{ padding: "2px 8px", borderRadius: 20, background: "rgba(234,179,8,0.12)",
+                      color: "#fde047", fontSize: "0.72rem", fontWeight: 600 }}>Keyword fallback</span>
+                  )}
+                </motion.div>
+              )}
+
+              {!semanticResults && recommendations.length > 0 && (
                 <motion.div variants={itemVariants}>
                   <h3 style={{ marginBottom: "20px", color: "var(--text-secondary)", fontSize: "1.1rem", fontWeight: 700 }}>Recommended for you</h3>
                   <div className="ai-recs-grid">
@@ -373,7 +620,7 @@ export default function EnterpriseAIView({ user, showToast }) {
                         <div className="ai-rec-icon">{rec.icon}</div>
                         <h4 className="ai-rec-title">{rec.title}</h4>
                         <ul className="ai-rec-list">
-                          {rec.items.slice(0, 3).map((item, i) => <li key={i}>{item.name}</li>)}
+                          {(rec.items || []).slice(0, 3).map((item, i) => <li key={i}>{item.name || item}</li>)}
                         </ul>
                       </div>
                     ))}
@@ -381,51 +628,37 @@ export default function EnterpriseAIView({ user, showToast }) {
                 </motion.div>
               )}
 
-              {searchResults && (
+              {semanticResults && (
                 <motion.div variants={itemVariants} className="ai-cards-list">
-                  {searchResults.users && searchResults.users.length > 0 && (
-                    <div className="ai-search-results-section">
-                      <h3 className="ai-search-results-title">Users ({searchResults.users.length})</h3>
-                      <div style={{ display: "grid", gap: "8px" }}>
-                        {searchResults.users.map(u => (
-                          <div key={u._id} style={{ padding: "12px 16px", background: "var(--bg-secondary)", borderRadius: "8px", border: "1px solid var(--surface-border)" }}>
-                            <strong style={{ color: "var(--text-primary)" }}>{u.name || u.username}</strong>
-                            <span style={{ color: "var(--text-secondary)", fontSize: "0.85rem", marginLeft: "10px" }}>
-                              — {u.role} ({u.department || "No Dept"})
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {searchResults.knowledge && searchResults.knowledge.length > 0 && (
-                    <div className="ai-search-results-section">
-                      <h3 className="ai-search-results-title">Knowledge Base ({searchResults.knowledge.length})</h3>
-                      <div style={{ display: "grid", gap: "8px" }}>
-                        {searchResults.knowledge.map(k => (
-                          <div key={k._id} style={{ padding: "16px", background: "var(--bg-secondary)", borderRadius: "8px", border: "1px solid var(--surface-border)" }}>
-                            <span style={{ color: "#818cf8", fontSize: "0.8rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px" }}>{k.standardKey}</span>
-                            <div style={{ marginTop: "6px", color: "var(--text-primary)", fontSize: "0.95rem", lineHeight: 1.5 }}>{k.value}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {searchResults.modules && searchResults.modules.length > 0 && (
-                    <div className="ai-search-results-section">
-                      <h3 className="ai-search-results-title">Modules ({searchResults.modules.length})</h3>
-                      <div style={{ display: "grid", gap: "8px" }}>
-                        {searchResults.modules.map(m => (
-                          <div key={m._id} style={{ padding: "16px", background: "var(--bg-secondary)", borderRadius: "8px", border: "1px solid var(--surface-border)" }}>
-                            <strong style={{ color: "var(--text-primary)", fontSize: "1rem" }}>{m.icon} {m.name}</strong>
-                            <p style={{ margin: "6px 0 0 0", color: "var(--text-secondary)", fontSize: "0.88rem" }}>{m.description}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {(!searchResults.users?.length && !searchResults.knowledge?.length && !searchResults.modules?.length && !searchResults.submissions?.length) && (
+                  {semanticResults.length === 0 ? (
                     <p style={{ color: "var(--text-secondary)", textAlign: "center", padding: "40px" }}>No results found.</p>
+                  ) : (
+                    semanticResults.map((r, idx) => (
+                      <div key={r.id || idx}
+                        style={{ padding: "14px 16px", background: "var(--bg-secondary)",
+                          borderRadius: 10, border: "1px solid var(--surface-border)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                          <span style={{ fontSize: "0.7rem", fontWeight: 800, textTransform: "uppercase",
+                            letterSpacing: "0.7px", color: "#818cf8" }}>{r.type?.replace(/_/g, " ")}</span>
+                          <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)" }}>
+                            {Math.round((r.score || 0) * 100)}% match
+                          </span>
+                        </div>
+                        <p style={{ margin: "0 0 6px", fontWeight: 600, color: "var(--text-primary)", fontSize: "0.9rem" }}>
+                          {r.name}
+                        </p>
+                        {r.snippet && (
+                          <p style={{ margin: "0 0 6px", fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                            {r.snippet}
+                          </p>
+                        )}
+                        {r.relevance_explanation && (
+                          <p style={{ margin: 0, fontSize: "0.75rem", color: "#a5b4fc", fontStyle: "italic" }}>
+                            {r.relevance_explanation}
+                          </p>
+                        )}
+                      </div>
+                    ))
                   )}
                 </motion.div>
               )}

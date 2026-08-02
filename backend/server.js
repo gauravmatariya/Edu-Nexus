@@ -222,8 +222,10 @@ app.use("/api/assigned-modules", assignedModulesRoutes);
 
 // AI Manager (document analysis + module generation)
 const aiManagerRoutes = require("./routes/aiManager");
-const { analyticsProxy } = require("./routes/aiManager");
+const { analyticsProxy, intelligenceRouter } = require("./routes/aiManager");
 app.use("/api/ai", aiManagerRoutes);
+app.use("/api/ai", analyticsProxy);
+app.use("/api/ai", intelligenceRouter);
 app.use("/api/ai/analytics", analyticsProxy);
 
 // Document Lifecycle (Replaces disconnected uploads)

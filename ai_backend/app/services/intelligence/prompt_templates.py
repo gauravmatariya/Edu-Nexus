@@ -1,6 +1,15 @@
 """
-Domain-specific prompt templates for the Intelligence Engine.
+Domain-specific prompt templates for the Intelligence Engine — Phase 6.
+
+Added prompts:
+  - SEMANTIC_SEARCH_EXPANSION_PROMPT  → academic query expansion
+  - ACCREDITATION_GAP_ANALYSIS_PROMPT → criterion-specific gap analysis
+  - FIELD_SUGGESTION_PROMPT           → AI-powered form field value suggestions
+  - DOCUMENT_SUMMARY_PROMPT           → institutional document summary
+  - ANOMALY_TRIAGE_PROMPT             → severity classification & investigation guidance
 """
+
+# ── Existing Phase 5 Prompts ───────────────────────────────────────────────────
 
 CONTEXT_AWARE_RECOMMENDATION_PROMPT = """You are the EduNexus Intelligence Engine.
 Your task is to analyze the user's current institutional context and provide actionable, context-aware recommendations.
@@ -8,6 +17,8 @@ Your task is to analyze the user's current institutional context and provide act
 USER CONTEXT:
 Role: {role}
 Department: {department}
+Current View: {current_view}
+Document Category: {document_category}
 
 WORKSPACE CONTEXT (What the user is currently doing):
 {workspace_context}
@@ -18,14 +29,16 @@ INSTITUTIONAL ACCREDITATION STATE:
 RECENT HISTORY:
 {recent_history}
 
-Based on this context, generate 1-3 proactive recommendations. Each recommendation must include:
-1. Category (e.g., Missing Information, Process Improvement, Compliance Risk)
-2. Priority (Critical, High, Medium, Low)
-3. Confidence score (0-100)
-4. A clear explanation of WHY this is recommended (reason)
-5. A suggested action that can be executed in the platform
+Based on this context, generate 1-3 proactive recommendations specifically relevant to what the user is currently doing.
+Each recommendation must include:
+1. category: one of [Missing Information, Process Improvement, Compliance Risk, Data Quality, Accreditation Gap]
+2. priority: one of [Critical, High, Medium, Low]
+3. confidence: integer 0-100
+4. reason: WHY this is recommended (1-2 sentences, evidence-based)
+5. action: A specific action the user can take RIGHT NOW in the platform (1 sentence)
+6. impact: What will happen if this recommendation is accepted (1 sentence)
 
-Format the output as a JSON list of recommendation objects.
+Format the output as a JSON object with a "recommendations" key containing a list.
 """
 
 CONVERSATIONAL_QUERY_PROMPT = """You are EduNexus Copilot, an AI assistant for institutional intelligence and academic management.
@@ -36,13 +49,18 @@ User Role: {role}
 Department: {department}
 Current Workspace: {workspace_context}
 
-RELEVANT KNOWLEDGE SOURCES:
+RELEVANT KNOWLEDGE SOURCES (from institutional database):
 {sources}
 
 CONVERSATION HISTORY:
 {history}
 
-Respond professionally and clearly. If you use information from the sources, mention it naturally. If you don't know the answer, say so. Keep your answer concise but complete.
+Instructions:
+- Ground your answer in the provided knowledge sources when available.
+- If you cite institutional data, mention which source it came from.
+- If you don't have enough information, say so clearly and suggest what data might be needed.
+- Be professional, precise, and concise.
+- For accreditation questions, always relate to NAAC/NIRF/NBA criteria.
 """
 
 PREDICTIVE_ANALYSIS_PROMPT = """You are the EduNexus Predictive Engine.
@@ -57,20 +75,137 @@ DATA FOR ANALYSIS:
 Generate predictions for:
 1. Deadline risks (who is likely to miss upcoming deadlines)
 2. Quality trends (departments with improving/declining data quality)
+3. Accreditation gaps (criteria at risk of insufficient evidence)
 
-Return the output as a JSON list of prediction objects.
+For each prediction include: target, confidence (0-100), forecast, reasoning, evidence list, recommended_action.
+Return as a JSON object with a "predictions" list.
 """
 
 ANOMALY_EXPLANATION_PROMPT = """You are the EduNexus Anomaly Detection Engine.
-An statistical anomaly has been detected in the institutional data. Explain it in human-readable terms.
+A statistical or logical anomaly has been detected in institutional data. Explain it clearly.
 
 ANOMALY DETAILS:
 {anomaly_details}
 
-Provide:
-1. A clear description of what is unusual.
-2. A possible explanation for why this might have occurred (e.g., data entry error, real shift in metrics).
-3. Recommended steps for the user to investigate or resolve this.
+Provide a JSON response with:
+{{
+  "description": "Clear 1-2 sentence description of what is unusual.",
+  "explanation": "Possible explanation for why this occurred (data entry error, real shift, policy change, etc.).",
+  "severity_assessment": "Why this severity level was assigned.",
+  "investigation_steps": ["step 1", "step 2", "step 3"],
+  "estimated_impact": "What could happen if this is ignored."
+}}
+"""
 
-Format output as a JSON object with 'description', 'explanation', and 'investigation_steps' (list).
+# ── New Phase 6 Prompts ────────────────────────────────────────────────────────
+
+SEMANTIC_SEARCH_EXPANSION_PROMPT = """You are an academic institutional search assistant.
+Expand the following user search query into comprehensive academic search terms.
+
+Query: {query}
+User Role: {role}
+Institution Type: Higher Education (NAAC/NIRF/NBA accredited)
+
+Generate:
+1. "expanded_terms": 5-8 specific academic synonyms and related terms (e.g., "fdp" → "faculty development program", "training", "workshop")
+2. "semantic_concepts": 3-4 broader thematic concepts the query relates to
+3. "naac_criteria": List of relevant NAAC criteria this query maps to (e.g., "C3_Research_Innovation")
+4. "search_intent": One of [find_records, find_documents, find_modules, find_people, analytics]
+
+Return valid JSON only.
+"""
+
+ACCREDITATION_GAP_ANALYSIS_PROMPT = """You are an accreditation compliance analyst for Indian higher education.
+Analyze the institution's current evidence coverage and generate a prioritized gap report.
+
+INSTITUTION: {institute_id}
+ACCREDITATION FRAMEWORK: {framework}
+CYCLE: {cycle}
+
+CURRENT CRITERION SCORES:
+{criteria_scores}
+
+EVIDENCE COUNTS:
+- Total Modules: {total_modules}
+- Total Knowledge Records: {total_records}
+- Missing Criteria: {missing_criteria}
+
+Generate a comprehensive gap analysis with:
+1. "executive_summary": 2-3 sentence overview for institutional leadership
+2. "critical_gaps": Criteria with 0% coverage requiring immediate action
+3. "improvement_areas": Criteria with <50% coverage needing attention  
+4. "strengths": Criteria with >70% coverage to highlight
+5. "action_plan": Prioritized list of 5 specific actions with deadlines
+6. "readiness_forecast": Prediction of final score if gaps are addressed
+
+Return valid JSON only.
+"""
+
+FIELD_SUGGESTION_PROMPT = """You are an institutional data assistant.
+Suggest an appropriate value for the following form field based on institutional context.
+
+FIELD INFORMATION:
+Field Key: {field_key}
+Field Label: {field_label}
+Field Type: {field_type}
+Module Category: {module_category}
+
+HISTORICAL VALUES FOR THIS FIELD:
+{historical_values}
+
+INSTITUTIONAL CONTEXT:
+Department: {department}
+Academic Year: {academic_year}
+
+Suggest the most appropriate value and explain why.
+Return JSON:
+{{
+  "suggested_value": "...",
+  "confidence": 0-100,
+  "reasoning": "Why this value is appropriate based on context and history.",
+  "alternatives": ["alt1", "alt2"],
+  "validation_note": "Any validation constraint to be aware of."
+}}
+"""
+
+DOCUMENT_SUMMARY_PROMPT = """You are an institutional document analyst for higher education accreditation.
+Generate a structured summary of the following institutional document.
+
+DOCUMENT:
+File: {file_name}
+Category: {category}
+Department: {department}
+Extracted Content:
+{content}
+
+Generate:
+1. "title": Concise document title (if not already clear)
+2. "abstract": 2-3 sentence summary of the document's purpose
+3. "key_information": List of 5-8 most important facts extracted
+4. "naac_criteria_relevance": Which NAAC criteria this document supports
+5. "data_quality_flags": Any missing, inconsistent, or suspicious information
+6. "suggested_modules": Module categories this document could generate evidence for
+7. "document_type": classify as [policy, report, data_table, certificate, minutes, other]
+
+Return valid JSON only.
+"""
+
+ANOMALY_TRIAGE_PROMPT = """You are an institutional data quality analyst.
+Triage the following detected anomaly and provide investigation guidance.
+
+ANOMALY:
+Category: {category}
+Description: {description}
+Affected Records: {affected_records}
+Institute: {institute_id}
+
+Assess:
+1. "confirmed_severity": one of [Critical, High, Medium, Low, Info]
+2. "likely_cause": Most probable explanation (choose from: data_entry_error, system_bug, policy_change, legitimate_variation, fraud_indicator)
+3. "business_impact": Impact on accreditation, operations, or reporting (1-2 sentences)
+4. "immediate_action": What to do in the next 24 hours
+5. "investigation_priority": one of [immediate, this_week, this_month, monitor]
+6. "escalation_required": true/false and reason
+
+Return valid JSON only.
 """

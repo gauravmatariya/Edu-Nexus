@@ -19,6 +19,7 @@ from app.api.middleware.limit_middleware import PayloadLimitMiddleware
 from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot, export, chat, anomaly, audit, analytics, governance
 from app.api.routes.v1.ocr import router as ocr_router
 from app.api.routes.status import router as status_router
+from app.api.routes.v1.intelligence import router as intelligence_router
 
 # Setup structured logging
 setup_logging(log_level=settings.LOG_LEVEL, enable_json_logs=True)
@@ -85,6 +86,7 @@ app.include_router(audit.router, prefix=f"{settings.API_V1_STR}/audit", tags=["a
 app.include_router(analytics.router, prefix=f"{settings.API_V1_STR}/analytics", tags=["analytics"])
 app.include_router(export.router, prefix=f"{settings.API_V1_STR}/export", tags=["export"])
 app.include_router(governance.router, prefix=f"{settings.API_V1_STR}/governance", tags=["governance"])
+app.include_router(intelligence_router, prefix=f"{settings.API_V1_STR}/intelligence", tags=["intelligence"])
 
 # Status & Test routes (called by Node.js gateway for health checks)
 app.include_router(status_router, prefix=settings.API_V1_STR, tags=["status"])
