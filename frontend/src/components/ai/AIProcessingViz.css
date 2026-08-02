@@ -1,0 +1,265 @@
+/* ── AI Processing Visualization ─────────────────────────────── */
+
+.ai-viz-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 32px 24px;
+  background: var(--glass-bg);
+  border: var(--glass-border);
+  border-radius: var(--radius-4xl);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow), var(--shadow-ai);
+  overflow: hidden;
+}
+
+/* ── Ambient background glow ── */
+.ai-viz-container::before {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 320px; height: 320px;
+  background: radial-gradient(circle, var(--ai-glow-lg) 0%, transparent 70%);
+  pointer-events: none;
+  animation: neuralPulse 3s ease-in-out infinite;
+}
+
+/* ── 3D Canvas ── */
+.ai-viz-canvas {
+  width: 220px;
+  height: 220px;
+  position: relative;
+  z-index: 1;
+}
+
+.ai-viz-canvas.compact {
+  width: 140px;
+  height: 140px;
+}
+
+/* ── CSS 2D Fallback ── */
+.ai-viz-fallback {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ai-viz-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+.ai-viz-ring-1 {
+  width: 180px; height: 180px;
+  border-color: var(--ai-ring-1);
+  animation: orbitalSpin 3s linear infinite;
+}
+.ai-viz-ring-1::after {
+  content: '';
+  position: absolute;
+  top: -4px; left: 50%;
+  transform: translateX(-50%);
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--ai-primary);
+  box-shadow: 0 0 12px var(--ai-glow);
+}
+
+.ai-viz-ring-2 {
+  width: 130px; height: 130px;
+  border-color: var(--ai-ring-2);
+  animation: orbitalSpinReverse 2.2s linear infinite;
+}
+.ai-viz-ring-2::after {
+  content: '';
+  position: absolute;
+  top: -4px; left: 50%;
+  transform: translateX(-50%);
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--ai-secondary);
+  box-shadow: 0 0 8px var(--ai-glow);
+}
+
+.ai-viz-ring-3 {
+  width: 80px; height: 80px;
+  border-color: var(--ai-ring-3);
+  animation: orbitalSpin 1.6s linear infinite;
+}
+
+.ai-viz-core {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--ai-gradient);
+  box-shadow: 0 0 0 4px var(--ai-ring-1), 0 0 24px var(--ai-glow);
+  animation: neuralPulse 2s ease-in-out infinite;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ai-viz-core svg {
+  color: #fff;
+  opacity: 0.9;
+}
+
+/* ── Stage info ── */
+.ai-viz-info {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  width: 100%;
+}
+
+.ai-viz-stage-label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+  color: var(--ai-primary);
+  margin-bottom: 6px;
+  animation: fadeIn 0.3s ease;
+}
+
+.ai-viz-title {
+  font-family: var(--font-heading);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-primary);
+  letter-spacing: var(--tracking-tight);
+  margin-bottom: 4px;
+}
+
+.ai-viz-desc {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  line-height: var(--line-height-relaxed);
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+/* ── Progress bar ── */
+.ai-viz-progress {
+  width: 100%;
+  max-width: 300px;
+  position: relative;
+  z-index: 1;
+}
+
+.ai-viz-progress-track {
+  height: 4px;
+  background: var(--color-border-subtle);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.ai-viz-progress-fill {
+  height: 100%;
+  background: var(--ai-gradient);
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 8px var(--ai-glow);
+  transition: width 0.4s var(--easing-smooth);
+}
+
+/* ── Steps ── */
+.ai-viz-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+.ai-viz-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-2xl);
+  transition: var(--transition-fast);
+  opacity: 0.4;
+}
+
+.ai-viz-step.active {
+  opacity: 1;
+  background: rgba(99,102,241,0.1);
+  border: 1px solid rgba(99,102,241,0.2);
+}
+
+.ai-viz-step.completed {
+  opacity: 0.7;
+}
+
+.ai-viz-step-dot {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-subtle);
+  display: flex; align-items: center; justify-content: center;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+  transition: var(--transition);
+}
+
+.ai-viz-step.active .ai-viz-step-dot {
+  background: var(--ai-gradient);
+  border-color: transparent;
+  color: #fff;
+  animation: neuralPulse 1.5s ease-in-out infinite;
+  box-shadow: 0 0 12px var(--ai-glow);
+}
+
+.ai-viz-step.completed .ai-viz-step-dot {
+  background: var(--color-success);
+  border-color: transparent;
+  color: #fff;
+}
+
+.ai-viz-step-text {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.ai-viz-step.active .ai-viz-step-text { color: var(--color-text-primary); }
+
+/* ── Compact variant ── */
+.ai-viz-container.compact {
+  padding: 20px;
+  flex-direction: row;
+  gap: 16px;
+  border-radius: var(--radius-3xl);
+}
+
+.ai-viz-container.compact .ai-viz-fallback {
+  width: 80px; height: 80px; flex-shrink: 0;
+}
+.ai-viz-container.compact .ai-viz-ring-1 { width: 80px; height: 80px; }
+.ai-viz-container.compact .ai-viz-ring-2 { width: 56px; height: 56px; }
+.ai-viz-container.compact .ai-viz-ring-3 { width: 36px; height: 36px; }
+.ai-viz-container.compact .ai-viz-core   { width: 28px; height: 28px; }
+
+.ai-viz-container.compact .ai-viz-info { text-align: left; }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .ai-viz-ring-1, .ai-viz-ring-2, .ai-viz-ring-3 { animation: none; }
+  .ai-viz-core { animation: none; box-shadow: 0 0 0 4px var(--ai-ring-1); }
+  .ai-viz-container::before { animation: none; }
+  .ai-viz-step.active .ai-viz-step-dot { animation: none; }
+}

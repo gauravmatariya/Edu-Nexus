@@ -1,4 +1,4 @@
-import React, { useState, useCallback, memo } from "react";
+import React, { useState, useCallback, useRef, memo } from "react";
 
 // ── Premium Colored SVG Icons — defined once at module scope (never re-created) ──
 function DashboardIcon() {
@@ -158,81 +158,91 @@ function AuditIcon() {
   );
 }
 
+/* ── Grouped menu structure for admin roles ── */
+const ADMIN_MENU_GROUPS = [
+  {
+    label: "Core",
+    items: [
+      { view: "adminDashboard",          icon: <DashboardIcon />,    label: "Dashboard" },
+      { view: "institutionalIntelligence",icon: <IntelligenceIcon />, label: "Intelligence" },
+      { view: "aiCopilot",               icon: <SparkleIcon />,      label: "AI Copilot" },
+    ],
+  },
+  {
+    label: "Content",
+    items: [
+      { view: "moduleManager",  icon: <FormIcon />,     label: "Add New Module" },
+      { view: "userManagement", icon: <UsersIcon />,    label: "Manage Users" },
+      { view: "excelManager",   icon: <DatabaseIcon />, label: "Data Manager" },
+    ],
+  },
+  {
+    label: "Lifecycle",
+    items: [
+      { view: "documentVault",   icon: <VaultIcon />,   label: "Document Vault" },
+      { view: "exportCenter",    icon: <ExportIcon />,  label: "Export Center" },
+      { view: "archivalConsole", icon: <ArchiveIcon />, label: "Archival" },
+      { view: "auditTrail",      icon: <AuditIcon />,   label: "Audit Trail" },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
+    ],
+  },
+];
+
+/* Flatten groups into a flat list for roles that don't use grouping */
+const flattenGroups = (groups) => groups.flatMap(g => g.items);
+const ADMIN_MENU_FLAT = flattenGroups(ADMIN_MENU_GROUPS);
+
 const MENU = {
-  super_admin: [
-    { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
-    { view: "institutionalIntelligence", icon: <IntelligenceIcon />, label: "Intelligence" },
-    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
-    { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
-    { view: "userManagement", icon: <UsersIcon />, label: "Manage Users" },
-    { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
-    { view: "documentVault", icon: <VaultIcon />, label: "Document Vault" },
-    { view: "exportCenter", icon: <ExportIcon />, label: "Export Center" },
-    { view: "archivalConsole", icon: <ArchiveIcon />, label: "Archival" },
-    { view: "auditTrail", icon: <AuditIcon />, label: "Audit Trail" },
-    { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
-  ],
-  university_admin: [
-    { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
-    { view: "institutionalIntelligence", icon: <IntelligenceIcon />, label: "Intelligence" },
-    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
-    { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
-    { view: "userManagement", icon: <UsersIcon />, label: "Manage Users" },
-    { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
-    { view: "documentVault", icon: <VaultIcon />, label: "Document Vault" },
-    { view: "exportCenter", icon: <ExportIcon />, label: "Export Center" },
-    { view: "archivalConsole", icon: <ArchiveIcon />, label: "Archival" },
-    { view: "auditTrail", icon: <AuditIcon />, label: "Audit Trail" },
-    { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
-  ],
-  institute_admin: [
-    { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
-    { view: "institutionalIntelligence", icon: <IntelligenceIcon />, label: "Intelligence" },
-    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
-    { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
-    { view: "userManagement", icon: <UsersIcon />, label: "Manage Users" },
-    { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
-    { view: "documentVault", icon: <VaultIcon />, label: "Document Vault" },
-    { view: "exportCenter", icon: <ExportIcon />, label: "Export Center" },
-    { view: "archivalConsole", icon: <ArchiveIcon />, label: "Archival" },
-    { view: "auditTrail", icon: <AuditIcon />, label: "Audit Trail" },
-    { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
-  ],
-  admin: [
-    { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
-    { view: "institutionalIntelligence", icon: <IntelligenceIcon />, label: "Intelligence" },
-    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
-    { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
-    { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
-    { view: "documentVault", icon: <VaultIcon />, label: "Document Vault" },
-    { view: "exportCenter", icon: <ExportIcon />, label: "Export Center" },
-    { view: "auditTrail", icon: <AuditIcon />, label: "Audit Trail" },
-    { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
-  ],
+  super_admin:       ADMIN_MENU_FLAT,
+  __grouped_super_admin: ADMIN_MENU_GROUPS,
+  university_admin: ADMIN_MENU_FLAT,
+  __grouped_university_admin: ADMIN_MENU_GROUPS,
+  institute_admin: ADMIN_MENU_FLAT,
+  __grouped_institute_admin: ADMIN_MENU_GROUPS,
+  admin: ADMIN_MENU_FLAT,
+  __grouped_admin: ADMIN_MENU_GROUPS,
   faculty: [
     { view: "facultyDashboard", icon: <DashboardIcon />, label: "Dashboard" },
-    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
-    { view: "assignedModules", icon: <MyModulesIcon />, label: "My Modules" },
-    { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
-    { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
-    { view: "exportCenter", icon: <ExportIcon />, label: "Export" },
-    { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
+    { view: "aiCopilot",        icon: <SparkleIcon />,   label: "AI Copilot" },
+    { view: "assignedModules",  icon: <MyModulesIcon />, label: "My Modules" },
+    { view: "moduleManager",    icon: <FormIcon />,      label: "Add New Module" },
+    { view: "excelManager",     icon: <DatabaseIcon />,  label: "Data Manager" },
+    { view: "exportCenter",     icon: <ExportIcon />,    label: "Export" },
+    { view: "userProfile",      icon: <ProfileIcon />,   label: "Profile" },
   ],
   student: [
     { view: "studentDashboard", icon: <DashboardIcon />, label: "Dashboard" },
-    { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
-    { view: "assignedModules", icon: <MyModulesIcon />, label: "My Modules" },
-    { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
-    { view: "studentRecords", icon: <RecordsIcon />, label: "My Records" },
-    { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
+    { view: "aiCopilot",        icon: <SparkleIcon />,   label: "AI Copilot" },
+    { view: "assignedModules",  icon: <MyModulesIcon />, label: "My Modules" },
+    { view: "moduleManager",    icon: <FormIcon />,      label: "Add New Module" },
+    { view: "studentRecords",   icon: <RecordsIcon />,   label: "My Records" },
+    { view: "userProfile",      icon: <ProfileIcon />,   label: "Profile" },
   ],
 };
+
+// ── Admin roles that use grouped menu ──
+const GROUPED_ROLES = new Set(['super_admin','university_admin','institute_admin','admin']);
 
 // ── Sidebar — memoized to prevent re-render when unrelated App state changes ──
 const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLogout }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const items = MENU[role] || MENU.student;
+  const navRef = useRef(null);
+
+  /* Flat items for keyboard nav */
+  const flatItems = GROUPED_ROLES.has(role)
+    ? ADMIN_MENU_FLAT
+    : (MENU[role] || MENU.student);
+
+  /* Groups for grouped roles */
+  const groups = GROUPED_ROLES.has(role)
+    ? (MENU[`__grouped_${role}`] || ADMIN_MENU_GROUPS)
+    : null;
 
   const navigate = useCallback((view) => {
     setCurrentView(view);
@@ -243,56 +253,113 @@ const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLog
   const toggleMobile   = useCallback(() => setMobileOpen(v => !v), []);
   const closeMobile    = useCallback(() => setMobileOpen(false), []);
 
+  /* ── Keyboard navigation (arrow keys) ── */
+  const handleKeyDown = useCallback((e) => {
+    if (!navRef.current) return;
+    const btns = Array.from(navRef.current.querySelectorAll('.sidebar-link:not(.logout-link):not([disabled])'));
+    const idx   = btns.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); btns[(idx + 1) % btns.length]?.focus(); }
+    if (e.key === 'ArrowUp')   { e.preventDefault(); btns[(idx - 1 + btns.length) % btns.length]?.focus(); }
+    if (e.key === 'Home')      { e.preventDefault(); btns[0]?.focus(); }
+    if (e.key === 'End')       { e.preventDefault(); btns[btns.length - 1]?.focus(); }
+  }, []);
+
+  /* ── Render a single nav item ── */
+  const NavItem = ({ item, idx }) => (
+    <button
+      key={item.view}
+      className={`sidebar-link ${currentView === item.view ? 'active' : ''}`}
+      onClick={() => navigate(item.view)}
+      style={{ animationDelay: `${idx * 0.04}s` }}
+      title={collapsed ? item.label : undefined}
+      aria-current={currentView === item.view ? 'page' : undefined}
+      tabIndex={0}
+    >
+      <span className="link-icon">{item.icon}</span>
+      {!collapsed && <span className="link-label">{item.label}</span>}
+      {!collapsed && currentView === item.view && (
+        <span className="sidebar-active-dot" aria-hidden="true" />
+      )}
+    </button>
+  );
+
   return (
     <>
-      <button className="sidebar-mobile-toggle" onClick={toggleMobile}>
-        {mobileOpen ? "✕" : "☰"}
+      <button
+        className="sidebar-mobile-toggle"
+        onClick={toggleMobile}
+        aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+        aria-expanded={mobileOpen}
+      >
+        {mobileOpen ? '✕' : '☰'}
       </button>
 
-      {mobileOpen && <div className="sidebar-overlay active" onClick={closeMobile} />}
+      {mobileOpen && <div className="sidebar-overlay active" onClick={closeMobile} aria-hidden="true" />}
 
-      <aside className={`sidebar ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}>
+      <aside
+        className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}
+        aria-label="Main navigation"
+      >
         {/* Brand */}
         <div className="sidebar-brand">
-          <div className="brand-logo">
+          <div className="brand-logo" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
             </svg>
           </div>
           {!collapsed && (
             <span className="brand-name">
-              Edu<span style={{ color: "var(--color-primary-hover)" }}>Nexus</span>
+              Edu<span style={{ color: 'var(--color-accent-indigo)' }}>Nexus</span>
             </span>
           )}
         </div>
 
         {/* Nav */}
-        <nav className="sidebar-nav">
-          {!collapsed && <div className="sidebar-section-label">Navigation</div>}
-          {items.map((item, idx) => (
-            <button
-              key={item.view}
-              className={`sidebar-link ${currentView === item.view ? "active" : ""}`}
-              onClick={() => navigate(item.view)}
-              style={{ animationDelay: `${idx * 0.04}s` }}
-              title={collapsed ? item.label : undefined}
-            >
-              <span className="link-icon">{item.icon}</span>
-              {!collapsed && <span className="link-label">{item.label}</span>}
-              {!collapsed && currentView === item.view && (
-                <span className="sidebar-active-dot" />
-              )}
-            </button>
-          ))}
+        <nav
+          className="sidebar-nav"
+          ref={navRef}
+          onKeyDown={handleKeyDown}
+          aria-label="App navigation"
+          role="navigation"
+        >
+          {/* Grouped layout for admin roles */}
+          {groups && !collapsed ? (
+            groups.map((group, gi) => (
+              <div key={gi} className="sidebar-group">
+                <div className="sidebar-section-label">{group.label}</div>
+                {group.items.map((item, ii) => (
+                  <NavItem key={item.view} item={item} idx={gi * 10 + ii} />
+                ))}
+              </div>
+            ))
+          ) : (
+            /* Flat layout (collapsed or non-admin roles) */
+            <>
+              {!collapsed && !groups && <div className="sidebar-section-label">Navigation</div>}
+              {flatItems.map((item, idx) => (
+                <NavItem key={item.view} item={item} idx={idx} />
+              ))}
+            </>
+          )}
         </nav>
 
         {/* Footer */}
         <div className="sidebar-footer">
-          <button className="sidebar-link" onClick={toggleCollapse} title={collapsed ? "Expand" : "Collapse"}>
+          <button
+            className="sidebar-link"
+            onClick={toggleCollapse}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
             <span className="link-icon"><CollapseIcon collapsed={collapsed} /></span>
             {!collapsed && <span className="link-label">Collapse</span>}
           </button>
-          <button className="sidebar-link logout-link" onClick={onLogout} title="Logout">
+          <button
+            className="sidebar-link logout-link"
+            onClick={onLogout}
+            title="Logout"
+            aria-label="Logout"
+          >
             <span className="link-icon"><LogoutIcon /></span>
             {!collapsed && <span className="link-label">Logout</span>}
           </button>

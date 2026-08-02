@@ -4,6 +4,10 @@ import axios from 'axios';
 import App from './App';
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { IntelligenceProvider } from "./contexts/IntelligenceContext";
+import './styles/design-tokens.css';
+import './styles/animations.css';
+import './styles/accessibility.css';
+
 
 // Global error handler for all arbitrary axios calls in the project
 axios.interceptors.response.use(

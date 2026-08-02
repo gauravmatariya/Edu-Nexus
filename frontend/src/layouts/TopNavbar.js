@@ -61,6 +61,15 @@ const VIEW_TITLES = {
   facultyData:     "Faculty Data",
   userProfile:     "My Profile",
   assignedModules: "My Modules",
+  /* Lifecycle pages */
+  documentVault:          "Document Vault",
+  exportCenter:           "Export Center",
+  archivalConsole:        "Archival Console",
+  auditTrail:             "Audit Trail",
+  institutionalIntelligence: "Institutional Intelligence",
+  aiCopilot:              "AI Copilot",
+  institutionOnboarding:  "Institution Setup",
+  queueDashboard:         "Processing Queue",
 };
 
 const ROLE_DISPLAY = {
@@ -92,7 +101,7 @@ function timeAgo(dateStr) {
 const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLogout }) {
   const rd        = ROLE_DISPLAY[user?.role] || { label: "User", color: "#94a3b8" };
   const pageTitle = VIEW_TITLES[currentView] || "Portal";
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, isDark } = useTheme();
 
   // ── Drive state ────────────────────────────────────────────────────────
   const [connected, setConnected] = useState(false);

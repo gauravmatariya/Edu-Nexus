@@ -1,42 +1,80 @@
-import React from "react";
-import "./Card.css";
+import React from 'react';
+import { motion } from 'framer-motion';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
+import './Card.css';
 
+/**
+ * Card — Enterprise surface component.
+ *
+ * @param {string}  variant     - elevated | floating | glass | flat
+ * @param {number}  depth       - 0..5 (maps to --depth-N elevation token)
+ * @param {boolean} glass       - apply glassmorphism surface
+ * @param {boolean} interactive - enable hover lift + focus ring
+ * @param {boolean} animate     - entrance animation
+ * @param {node}    header      - card header content (above children)
+ * @param {node}    footer      - card footer content (below children)
+ * @param {node}    actions     - action row in footer
+ */
 const Card = ({
   children,
-  className = "",
-  variant = "elevated", // basic, elevated, floating, glass
-  imageSrc,
-  imageAlt,
-  title,
+  className = '',
+  variant    = 'elevated',
+  depth      = 2,
+  glass      = false,
+  interactive = false,
+  animate    = false,
+  header,
+  footer,
   actions,
+  onClick,
+  style,
   ...props
 }) => {
-  const baseClasses = "card";
-  const variantClasses = `card-${variant}`;
+  const reducedMotion = useReducedMotion();
+  const shouldAnimate = animate && !reducedMotion;
+
+  const classes = [
+    'card',
+    `card-${variant}`,
+    `card-depth-${Math.min(5, Math.max(0, depth))}`,
+    glass ? 'card-glass' : '',
+    interactive ? 'card-interactive' : '',
+    onClick ? 'card-clickable' : '',
+    className,
+  ].filter(Boolean).join(' ');
+
+  const motionProps = shouldAnimate
+    ? {
+        initial:    { opacity: 0, y: 14, scale: 0.97 },
+        animate:    { opacity: 1, y: 0,  scale: 1    },
+        exit:       { opacity: 0, y: 8,  scale: 0.98 },
+        transition: { duration: 0.25, ease: [0.16, 1, 0.3, 1] },
+      }
+    : {};
+
+  const Component = shouldAnimate ? motion.div : 'div';
 
   return (
-    <div
-      className={`${baseClasses} ${variantClasses} ${className}`}
+    <Component
+      className={classes}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => e.key === 'Enter' && onClick(e) : undefined}
+      style={{ '--card-depth': depth, ...style }}
+      {...(shouldAnimate ? motionProps : {})}
       {...props}
     >
-      {imageSrc && (
-        <div className="card-image">
-          <img src={imageSrc} alt={imageAlt} />
-        </div>
-      )}
-      {title && (
-        <div className="card-title">
-          <h3>{title}</h3>
-        </div>
-      )}
+      {header && <div className="card-header">{header}</div>}
       <div className="card-content">{children}</div>
-      {actions && (
-        <div className="card-actions">
-          {actions}
+      {(footer || actions) && (
+        <div className="card-footer">
+          {footer}
+          {actions && <div className="card-actions">{actions}</div>}
         </div>
       )}
-    </div>
+    </Component>
   );
 };
 
-export default Card;
+export default React.memo(Card);

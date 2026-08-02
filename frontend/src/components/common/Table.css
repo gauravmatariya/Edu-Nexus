@@ -1,84 +1,136 @@
+/* ── Table — Enterprise Design System ──────────────────────────── */
+
+.table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-3xl);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--depth-1);
+}
+
 .table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  background: var(--glass);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: var(--glass-border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
-/* Table head */
-.table-thead {
-  background: rgba(0,0,0,0.2);
-}
-
-.table-thead .table-th {
-  padding: 1.25rem 1.5rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--color-text-secondary);
-  border-bottom: 1px solid var(--color-surface-border);
-}
-
-/* Table body */
-.table-tbody .table-td {
-  padding: 1.25rem 1.5rem;
-  font-size: 0.95rem;
+  font-size: var(--font-size-sm);
   color: var(--color-text-primary);
-  border-bottom: 1px solid var(--color-surface-border);
+  font-family: var(--font-sans);
 }
 
-.table-tbody .table-tr:last-child .table-td {
+/* ── Header ── */
+.table-thead tr th,
+.table-thead th {
+  background: var(--color-bg-elevated);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+  padding: 0 var(--table-cell-px, 1rem);
+  height: var(--table-header-height, 44px);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-border-subtle);
+  text-align: left;
+  position: relative;
+  user-select: none;
+}
+
+/* Sticky header */
+.table-sticky-header .table-thead tr th {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-index-sticky, 1020);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Sort indicators */
+.table-th-sortable { cursor: pointer; }
+.table-th-sortable:hover { color: var(--color-text-primary); }
+.table-sort-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  opacity: 0.4;
+  vertical-align: middle;
+  transition: opacity var(--motion-fast) var(--easing-smooth);
+}
+.table-th-sortable:hover .table-sort-icon { opacity: 0.8; }
+.table-th-sorted .table-sort-icon { opacity: 1; color: var(--ai-primary); }
+
+/* ── Rows ── */
+.table-tbody tr,
+.table-tbody .table-tr {
+  transition: background-color var(--motion-fast) var(--easing-smooth);
+}
+
+.table-tbody td,
+.table-tbody .table-td {
+  padding: 0 var(--table-cell-px, 1rem);
+  height: var(--table-row-height, 48px);
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: middle;
+  color: var(--color-text-primary);
+}
+
+.table-tbody tr:last-child td,
+.table-tbody tr:last-child .table-td {
   border-bottom: none;
 }
 
-/* Hover state */
+/* ── Hover ── */
+.table-hover .table-tbody tr:hover,
 .table-hover .table-tbody .table-tr:hover {
-  background: var(--color-surface-hover);
+  background: var(--color-bg-hover);
 }
 
-/* Striped rows */
+/* ── Striped ── */
+.table-striped .table-tbody tr:nth-child(even),
 .table-striped .table-tbody .table-tr:nth-child(even) {
-  background: rgba(0,0,0,0.1);
+  background: rgba(255,255,255,0.02);
 }
 
-/* Sized tables */
-.table-sm .table-thead .table-th,
-.table-sm .table-tbody .table-td {
-  padding: 0.75rem 1rem;
-  font-size: 0.875rem;
-}
-
-.table-lg .table-thead .table-th,
-.table-lg .table-tbody .table-td {
-  padding: 1.5rem 2rem;
-  font-size: 1.125rem;
-}
-
-/* Responsive table wrapper */
-.table-responsive {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-/* Dark/light mode adjustments */
-body.light-theme .table-thead {
-  background: rgba(255,255,255,0.4);
-}
-
-body.light-theme .table-tbody .table-td {
-  color: var(--color-text-primary);
-}
-
-body.light-theme .table-hover .table-tbody .table-tr:hover {
-  background: rgba(0,0,0,0.03);
-}
-
+body.light-theme .table-striped .table-tbody tr:nth-child(even),
 body.light-theme .table-striped .table-tbody .table-tr:nth-child(even) {
-  background: rgba(0,0,0,0.02);
+  background: rgba(99,102,241,0.03);
+}
+
+/* ── Bordered ── */
+.table-bordered td,
+.table-bordered .table-td {
+  border-right: 1px solid var(--color-border-subtle);
+}
+.table-bordered td:last-child,
+.table-bordered .table-td:last-child {
+  border-right: none;
+}
+
+/* ── Compact ── */
+.table-compact .table-thead tr th { height: 36px; }
+.table-compact .table-tbody td    { height: 36px; }
+
+/* ── Selectable row ── */
+.table-row-selected {
+  background: rgba(99,102,241,0.08) !important;
+  border-left: 2px solid var(--ai-primary);
+}
+
+/* ── Light Theme ── */
+body.light-theme .table-thead tr th,
+body.light-theme .table-thead th {
+  background: var(--color-bg-tertiary);
+}
+body.light-theme .table-hover .table-tbody tr:hover {
+  background: rgba(99,102,241,0.04);
+}
+body.light-theme .table-row-selected {
+  background: rgba(79,70,229,0.06) !important;
+}
+
+/* ── Empty state ── */
+.table-empty {
+  text-align: center;
+  padding: 48px 24px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }

@@ -1,0 +1,130 @@
+/* ── Badge Component — Enterprise Design System ─────────────────── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  transition: var(--transition-fast);
+  vertical-align: middle;
+  letter-spacing: var(--tracking-wide);
+}
+
+/* ── Sizes ── */
+.badge-sm {
+  font-size: var(--font-size-2xs);
+  padding: 2px 7px;
+  gap: 3px;
+}
+.badge-md {
+  font-size: var(--font-size-xs);
+  padding: 3px 10px;
+  gap: 4px;
+}
+.badge-lg {
+  font-size: var(--font-size-sm);
+  padding: 4px 13px;
+  gap: 5px;
+}
+
+/* ── Variants (Dark) ── */
+.badge-default {
+  background: rgba(255,255,255,0.07);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border-subtle);
+}
+.badge-primary {
+  background: rgba(99,102,241,0.15);
+  color: var(--color-accent-indigo);
+  border-color: rgba(99,102,241,0.25);
+}
+.badge-success {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border-color: var(--color-success-border);
+}
+.badge-warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border-color: var(--color-warning-border);
+}
+.badge-danger {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  border-color: var(--color-error-border);
+}
+.badge-info {
+  background: var(--color-info-bg);
+  color: var(--color-info);
+  border-color: var(--color-info-border);
+}
+.badge-ai {
+  background: linear-gradient(135deg,
+    rgba(99,102,241,0.18) 0%,
+    rgba(139,92,246,0.18) 100%
+  );
+  color: var(--color-accent-violet);
+  border-color: rgba(99,102,241,0.3);
+}
+
+/* ── Light Theme Overrides ── */
+body.light-theme .badge-default {
+  background: rgba(15,23,42,0.05);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border-subtle);
+}
+body.light-theme .badge-primary {
+  background: rgba(79,70,229,0.1);
+  color: var(--color-accent-indigo);
+  border-color: rgba(79,70,229,0.2);
+}
+body.light-theme .badge-ai {
+  background: linear-gradient(135deg,
+    rgba(79,70,229,0.1) 0%,
+    rgba(124,58,237,0.1) 100%
+  );
+  color: var(--color-accent-violet);
+  border-color: rgba(79,70,229,0.2);
+}
+
+/* ── Dot indicator ── */
+.badge-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* ── Dismiss button ── */
+.badge-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 50%;
+  opacity: 0.6;
+  transition: opacity var(--motion-fast) var(--easing-smooth);
+  line-height: 1;
+  margin-left: 1px;
+}
+.badge-dismiss:hover { opacity: 1; }
+
+/* ── Pulsing dot (for live status) ── */
+.badge-dot-pulse {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: neuralPulse 1.5s ease-in-out infinite;
+}

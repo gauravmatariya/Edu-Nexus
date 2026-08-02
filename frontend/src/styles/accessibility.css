@@ -1,0 +1,173 @@
+/* =============================================
+   ACCESSIBILITY — Enterprise Design System
+   Global a11y standards for the EduNexus platform.
+   ============================================= */
+
+/* ── Skip Navigation ──────────────────────────────────────────── */
+.skip-nav {
+  position: fixed;
+  top: -100%;
+  left: 16px;
+  z-index: var(--z-index-tooltip, 1080);
+  padding: 12px 20px;
+  background: var(--color-accent-indigo);
+  color: #fff;
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-sm);
+  border-radius: 0 0 var(--radius-2xl) var(--radius-2xl);
+  text-decoration: none;
+  transition: top 0.2s var(--easing-smooth);
+  box-shadow: var(--depth-3);
+}
+.skip-nav:focus { top: 0; }
+
+/* ── Focus-Visible Ring ───────────────────────────────────────── */
+/* Global default — overrides browser defaults with a consistent design-token ring */
+*:focus { outline: none; }
+
+*:focus-visible {
+  outline: 2px solid var(--color-border-focus, #6366F1);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Buttons / links get a slightly larger ring */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible {
+  outline-width: 2px;
+  outline-offset: 3px;
+  border-radius: var(--radius-lg);
+}
+
+/* Input focus is handled per-component (focus-within ring) */
+
+/* ── Screen-Reader Only ───────────────────────────────────────── */
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* Allow sr-only elements to become visible on focus */
+.sr-only-focusable:focus,
+.sr-only-focusable:active {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  overflow: visible !important;
+  clip: auto !important;
+  white-space: normal !important;
+}
+
+/* ── Selection Color ──────────────────────────────────────────── */
+::selection {
+  background: rgba(99,102,241,0.3);
+  color: var(--color-text-primary);
+}
+
+body.light-theme ::selection {
+  background: rgba(79,70,229,0.15);
+  color: var(--color-text-primary);
+}
+
+/* ── High Contrast Mode ───────────────────────────────────────── */
+@media (prefers-contrast: more) {
+  :root {
+    --color-border-subtle:  rgba(255,255,255,0.25);
+    --color-border-default: rgba(255,255,255,0.4);
+    --color-text-secondary: #C4C9D4;
+    --color-text-muted:     #94A3B8;
+  }
+  body.light-theme {
+    --color-border-subtle:  rgba(15,23,42,0.25);
+    --color-border-default: rgba(15,23,42,0.4);
+    --color-text-secondary: #374151;
+    --color-text-muted:     #4B5563;
+  }
+  *:focus-visible {
+    outline-width: 3px;
+  }
+}
+
+/* ── Reduced Motion — global override ────────────────────────── */
+/* (component-level guards also in animations.css) */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  /* View transitions */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+}
+
+/* ── Pointer: coarse (touch devices) ─────────────────────────── */
+@media (pointer: coarse) {
+  /* Minimum touch target size */
+  button, a, [role="button"], [role="tab"] {
+    min-height: 44px;
+    min-width:  44px;
+  }
+  /* Slightly larger gaps in lists */
+  .sidebar-link { min-height: 48px; }
+}
+
+/* ── Scrollbar Styles ─────────────────────────────────────────── */
+/* Dark theme */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.12);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+/* Light theme */
+body.light-theme ::-webkit-scrollbar-thumb {
+  background: rgba(15,23,42,0.15);
+}
+body.light-theme ::-webkit-scrollbar-thumb:hover {
+  background: rgba(15,23,42,0.25);
+}
+
+/* ── Print Optimizations ──────────────────────────────────────── */
+@media print {
+  .sidebar,
+  .topbar,
+  .sidebar-mobile-toggle,
+  .skip-nav,
+  [role="dialog"],
+  [data-no-print] {
+    display: none !important;
+  }
+  body {
+    font-size: 12pt;
+    color: #000;
+    background: #fff;
+  }
+  a[href]::after {
+    content: " (" attr(href) ")";
+    font-size: 10pt;
+    color: #555;
+  }
+}
+
+/* ── Sidebar Group label (added by enterprise nav update) ─────── */
+.sidebar-group {
+  margin-bottom: 4px;
+}
+
+.sidebar-group + .sidebar-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border-subtle);
+}

@@ -1,0 +1,94 @@
+/* ── Skeleton Component — Enterprise Design System ──────────────── */
+.skeleton {
+  display: block;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    90deg,
+    var(--color-bg-tertiary)  0%,
+    var(--color-bg-elevated)  30%,
+    var(--color-bg-tertiary)  60%,
+    var(--color-bg-tertiary) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeletonWave 1.8s ease infinite;
+  position: relative;
+  overflow: hidden;
+}
+
+body.light-theme .skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-bg-secondary) 0%,
+    #FFFFFF                   30%,
+    var(--color-bg-secondary) 60%,
+    var(--color-bg-secondary) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeletonWave 1.8s ease infinite;
+}
+
+/* ── Variants ── */
+.skeleton-text {
+  height: 1em;
+  border-radius: var(--radius-full);
+  width: 100%;
+}
+.skeleton-text.short    { width: 60%; }
+.skeleton-text.medium   { width: 80%; }
+.skeleton-text.full     { width: 100%; }
+
+.skeleton-circle {
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.skeleton-rect {
+  border-radius: var(--radius-2xl);
+}
+
+.skeleton-card {
+  border-radius: var(--radius-3xl);
+  border: 1px solid var(--color-border-subtle);
+}
+
+/* ── Size presets ── */
+.skeleton-h-sm  { height: 14px; }
+.skeleton-h-md  { height: 20px; }
+.skeleton-h-lg  { height: 28px; }
+.skeleton-h-xl  { height: 40px; }
+.skeleton-h-2xl { height: 60px; }
+.skeleton-h-3xl { height: 100px; }
+.skeleton-h-4xl { height: 160px; }
+
+/* ── Skeleton group (stacked text lines) ── */
+.skeleton-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.skeleton-group .skeleton-text:last-child {
+  width: 55%;
+}
+
+/* ── Table row skeleton ── */
+.skeleton-table-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.skeleton-table-row .skeleton { flex: 1; height: 16px; }
+.skeleton-table-row .skeleton:first-child { flex: 0 0 40px; height: 40px; border-radius: var(--radius-full); }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+    background: var(--color-bg-tertiary);
+  }
+  body.light-theme .skeleton {
+    animation: none;
+    background: var(--color-bg-secondary);
+  }
+}

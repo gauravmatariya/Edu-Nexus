@@ -655,3 +655,283 @@
 .Alternate-reverse {
   animation-direction: alternate-reverse;
 }
+
+/* =============================================
+   ENTERPRISE ANIMATION SYSTEM — Phase 8
+   New keyframes for unified design language.
+   ============================================= */
+
+/* ── Surface / Panel Entrance ───────────────────────────────────── */
+@keyframes surfaceIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes surfaceInFast {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0);   }
+}
+
+/* ── Modal Entrance / Exit ──────────────────────────────────────── */
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(24px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes modalExit {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.94) translateY(12px);
+    filter: blur(2px);
+  }
+}
+
+/* ── Side Panel ─────────────────────────────────────────────────── */
+@keyframes panelSlideInRight {
+  from { opacity: 0; transform: translateX(40px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes panelSlideOutRight {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(40px); }
+}
+
+@keyframes panelSlideInLeft {
+  from { opacity: 0; transform: translateX(-40px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* ── Toast / Notification ───────────────────────────────────────── */
+@keyframes toastSlideIn {
+  from { opacity: 0; transform: translateX(100%) scale(0.9); }
+  to   { opacity: 1; transform: translateX(0)   scale(1);   }
+}
+
+@keyframes toastSlideOut {
+  from { opacity: 1; transform: translateX(0)   scale(1);   }
+  to   { opacity: 0; transform: translateX(120%) scale(0.9); }
+}
+
+/* ── AI / Processing Animations ────────────────────────────────── */
+@keyframes progressPulse {
+  0%, 100% { opacity: 0.5; box-shadow: 0 0 8px var(--ai-glow, rgba(99,102,241,0.4)); }
+  50%       { opacity: 1;   box-shadow: 0 0 24px var(--ai-glow, rgba(99,102,241,0.6)); }
+}
+
+@keyframes orbitalSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes orbitalSpinReverse {
+  from { transform: rotate(360deg); }
+  to   { transform: rotate(0deg); }
+}
+
+@keyframes particleDrift {
+  0%   { transform: translateY(0)    translateX(0)    scale(1);   opacity: 0.8; }
+  33%  { transform: translateY(-12px) translateX(6px)  scale(1.1); opacity: 1;   }
+  66%  { transform: translateY(-6px)  translateX(-8px) scale(0.9); opacity: 0.7; }
+  100% { transform: translateY(0)    translateX(0)    scale(1);   opacity: 0.8; }
+}
+
+@keyframes neuralPulse {
+  0%, 100% { transform: scale(1);    opacity: 0.9; }
+  50%       { transform: scale(1.08); opacity: 1;   }
+}
+
+@keyframes dataStream {
+  0%   { stroke-dashoffset: 100; opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { stroke-dashoffset: 0;   opacity: 0; }
+}
+
+@keyframes aiGlowRing {
+  0%, 100% { box-shadow: 0 0 0  4px var(--ai-ring-1), 0 0 0 12px var(--ai-ring-2), 0 0 0 24px var(--ai-ring-3); }
+  50%       { box-shadow: 0 0 0  8px var(--ai-ring-1), 0 0 0 20px var(--ai-ring-2), 0 0 0 36px var(--ai-ring-3); }
+}
+
+/* ── Skeleton / Loading ─────────────────────────────────────────── */
+@keyframes skeletonWave {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 1;   }
+  50%       { opacity: 0.5; }
+}
+
+/* ── Stagger Chain ──────────────────────────────────────────────── */
+@keyframes chainLink {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Page Transition ────────────────────────────────────────────── */
+@keyframes pageEnter {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pageExit {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+/* ── Number / Count Reveal ──────────────────────────────────────── */
+@keyframes countUp {
+  from { transform: translateY(20px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+/* ── Glow Pulse ─────────────────────────────────────────────────── */
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--color-primary-glow); }
+  50%       { box-shadow: 0 0 0 8px transparent; }
+}
+
+@keyframes aiBorderGlow {
+  0%, 100% { border-color: rgba(99,102,241,0.3); box-shadow: 0 0 8px rgba(99,102,241,0.2); }
+  50%       { border-color: rgba(139,92,246,0.6); box-shadow: 0 0 24px rgba(99,102,241,0.4); }
+}
+
+/* ── Utility Classes ────────────────────────────────────────────── */
+.animate-surface-in {
+  animation: surfaceIn var(--duration-300) var(--easing-smooth) both;
+}
+
+.animate-surface-in-fast {
+  animation: surfaceInFast var(--duration-200) var(--easing-smooth) both;
+}
+
+.animate-modal-enter {
+  animation: modalEnter var(--duration-300) var(--easing-smooth) both;
+}
+
+.animate-panel-slide-in {
+  animation: panelSlideInRight var(--duration-300) var(--easing-smooth) both;
+}
+
+.animate-toast-in  { animation: toastSlideIn  var(--duration-300) var(--easing-smooth) both; }
+.animate-toast-out { animation: toastSlideOut var(--duration-250) var(--easing-in) both; }
+
+.animate-orbital {
+  animation: orbitalSpin var(--duration-3000) linear infinite;
+}
+
+.animate-orbital-slow {
+  animation: orbitalSpin var(--duration-6000) linear infinite;
+}
+
+.animate-orbital-reverse {
+  animation: orbitalSpinReverse var(--duration-4000) linear infinite;
+}
+
+.animate-neural-pulse {
+  animation: neuralPulse 2s var(--easing-in-out) infinite;
+}
+
+.animate-glow-ring {
+  animation: aiGlowRing 2.5s var(--easing-in-out) infinite;
+}
+
+.animate-progress-pulse {
+  animation: progressPulse 1.5s var(--easing-in-out) infinite;
+}
+
+.animate-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-bg-tertiary) 0%,
+    var(--color-bg-elevated)  30%,
+    var(--color-bg-tertiary) 60%,
+    var(--color-bg-tertiary) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeletonWave 1.8s ease infinite;
+}
+
+body.light-theme .animate-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-bg-secondary) 0%,
+    #FFFFFF                   30%,
+    var(--color-bg-secondary) 60%,
+    var(--color-bg-secondary) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeletonWave 1.8s ease infinite;
+}
+
+.animate-chain {
+  animation: chainLink var(--duration-300) var(--easing-smooth) both;
+}
+
+.chain-stagger > * {
+  animation: chainLink var(--duration-300) var(--easing-smooth) both;
+}
+.chain-stagger > *:nth-child(1)  { animation-delay: calc(var(--motion-stagger, 40ms) * 0);  }
+.chain-stagger > *:nth-child(2)  { animation-delay: calc(var(--motion-stagger, 40ms) * 1);  }
+.chain-stagger > *:nth-child(3)  { animation-delay: calc(var(--motion-stagger, 40ms) * 2);  }
+.chain-stagger > *:nth-child(4)  { animation-delay: calc(var(--motion-stagger, 40ms) * 3);  }
+.chain-stagger > *:nth-child(5)  { animation-delay: calc(var(--motion-stagger, 40ms) * 4);  }
+.chain-stagger > *:nth-child(6)  { animation-delay: calc(var(--motion-stagger, 40ms) * 5);  }
+.chain-stagger > *:nth-child(7)  { animation-delay: calc(var(--motion-stagger, 40ms) * 6);  }
+.chain-stagger > *:nth-child(8)  { animation-delay: calc(var(--motion-stagger, 40ms) * 7);  }
+.chain-stagger > *:nth-child(9)  { animation-delay: calc(var(--motion-stagger, 40ms) * 8);  }
+.chain-stagger > *:nth-child(10) { animation-delay: calc(var(--motion-stagger, 40ms) * 9);  }
+
+/* ── Reduced Motion — override all infinite animations ──────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-skeleton {
+    background: var(--color-bg-tertiary);
+    animation: none;
+  }
+
+  .animate-orbital,
+  .animate-orbital-slow,
+  .animate-orbital-reverse,
+  .animate-neural-pulse,
+  .animate-glow-ring,
+  .animate-progress-pulse,
+  .spin,
+  .spin-slow,
+  .spin-fast,
+  .float,
+  .float-slow,
+  .pulse {
+    animation: none !important;
+  }
+}

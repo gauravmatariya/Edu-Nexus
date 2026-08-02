@@ -1,33 +1,87 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 
-const ThemeContext = createContext();
+const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
+  /* ── Initial theme from localStorage or system preference ── */
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem('app_theme');
-    if (saved) return saved;
-    const systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    return systemPrefersDark ? 'dark' : 'light';
+    if (saved === 'light' || saved === 'dark') return saved;
+    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    return prefersDark ? 'dark' : 'light';
   });
 
+  /* ── Reduced-motion detection ── */
+  const [reducedMotion, setReducedMotion] = useState(
+    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  );
+
+  /* ── Apply theme class to <body> ── */
   useEffect(() => {
     localStorage.setItem('app_theme', theme);
-    if (theme === 'light') {
-      document.body.classList.add('light-theme');
-      document.body.classList.remove('dark-theme');
+
+    // Use View Transitions API for a synchronized, instant theme switch when available
+    if (typeof document.startViewTransition === 'function') {
+      document.startViewTransition(() => {
+        document.body.classList.toggle('light-theme', theme === 'light');
+        document.body.classList.toggle('dark-theme',  theme === 'dark');
+      });
     } else {
-      document.body.classList.add('dark-theme');
-      document.body.classList.remove('light-theme');
+      document.body.classList.toggle('light-theme', theme === 'light');
+      document.body.classList.toggle('dark-theme',  theme === 'dark');
     }
   }, [theme]);
 
-  const toggleTheme = () => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
+  /* ── Sync with OS theme changes ── */
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e) => {
+      // Only auto-switch if user hasn't explicitly overridden
+      if (!localStorage.getItem('app_theme')) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    };
+    mq.addEventListener?.('change', handler);
+    return () => mq.removeEventListener?.('change', handler);
+  }, []);
+
+  /* ── Sync reduced-motion preference ── */
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handler = (e) => setReducedMotion(e.matches);
+    mq.addEventListener?.('change', handler);
+    return () => mq.removeEventListener?.('change', handler);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const setLightTheme = useCallback(() => setTheme('light'), []);
+  const setDarkTheme  = useCallback(() => setTheme('dark'),  []);
+
+  /* ── Memoized context value — prevents cascading re-renders ── */
+  const value = useMemo(() => ({
+    theme,
+    isDark:       theme === 'dark',
+    isLight:      theme === 'light',
+    reducedMotion,
+    toggleTheme,
+    setLightTheme,
+    setDarkTheme,
+  }), [theme, reducedMotion, toggleTheme, setLightTheme, setDarkTheme]);
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={value}>
       {children}
     </ThemeContext.Provider>
   );
 }
 
-export const useTheme = () => useContext(ThemeContext);
+export const useTheme = () => {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) throw new Error('useTheme must be used within a ThemeProvider');
+  return ctx;
+};
+
+export default ThemeContext;
