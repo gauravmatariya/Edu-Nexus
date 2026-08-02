@@ -213,8 +213,9 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
         {/* Theme toggle */}
         <button
           onClick={toggleTheme}
-          className="notif-bell-btn"
+          className="notif-bell-btn theme-toggle"
           title={`Switch to ${theme === "light" ? "Dark" : "Light"} Mode`}
+          aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
         >
           {theme === "light" ? "🌙" : "☀️"}
         </button>
@@ -222,8 +223,9 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
         <div className="notif-bell-wrap">
           <button
             onClick={() => setShowNotifDropdown(!showNotifDropdown)}
-            className={`notif-bell-btn${unreadCount > 0 ? " has-unread" : ""}`}
+            className={`notif-bell-btn notif-btn${unreadCount > 0 ? " has-unread" : ""}`}
             title="Notifications"
+            aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
           >
             🔔
             {unreadCount > 0 && (
@@ -234,7 +236,7 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
           {showNotifDropdown && (
             <>
               <div className="notif-overlay" onClick={() => setShowNotifDropdown(false)} />
-              <div className="notif-dropdown">
+              <div className="notif-dropdown notif-panel">
                 {/* Header */}
                 <div className="notif-dropdown-header">
                   <div className="notif-dropdown-title">

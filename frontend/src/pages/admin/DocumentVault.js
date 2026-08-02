@@ -34,10 +34,10 @@ const StatusBadge = memo(({ status }) => {
 // ── Integrity Badge ────────────────────────────────────────────────────────────
 
 const IntegrityBadge = memo(({ status }) => {
-  if (!status) return <span className="dv-integrity-badge unknown">— Unverified</span>;
-  const cls = status === "PASS" ? "pass" : status === "WARN" ? "warn" : "fail";
+  if (!status) return <span className="dv-integrity-badge integrity-badge unknown">— Unverified</span>;
+  const cls = status === "PASS" ? "pass badge-verified" : status === "WARN" ? "warn badge-warning" : "fail badge-critical";
   const icon = status === "PASS" ? "🛡️" : status === "WARN" ? "⚠️" : "🚨";
-  return <span className={`dv-integrity-badge ${cls}`}>{icon} {status}</span>;
+  return <span className={`dv-integrity-badge integrity-badge ${cls}`}>{icon} {status}</span>;
 });
 
 // ── Document Row ───────────────────────────────────────────────────────────────
@@ -493,13 +493,13 @@ export default function DocumentVault({ user, showToast }) {
               <p>Loading institutional documents…</p>
             </div>
           ) : documents.length === 0 ? (
-            <div className="dv-empty-state">
-              <span className="dv-empty-icon">🗄️</span>
-              <p>No documents found</p>
-              <span>Upload institutional documents via the AI Manager</span>
+            <div className="dv-empty-state empty-state">
+              <span className="dv-empty-icon empty-state-icon">🗄️</span>
+              <p className="empty-state-title">No documents found</p>
+              <span className="empty-state-desc">Upload institutional documents via the AI Manager</span>
             </div>
           ) : (
-            <table className="dv-table">
+            <table className="dv-table at-table">
               <thead>
                 <tr>
                   <th><input type="checkbox" onChange={e => {

@@ -1,5 +1,9 @@
-/* ── AI Processing Visualization ─────────────────────────────── */
+/* ════════════════════════════════════════════════════════════════════════════
+   AI PROCESSING VISUALIZATION — Phase 13 Cinematic Edition
+   Premium holographic rings · particle field · energy core · GPU-accelerated
+   ════════════════════════════════════════════════════════════════════════════ */
 
+/* ── Container ── */
 .ai-viz-container {
   position: relative;
   display: flex;
@@ -8,112 +12,215 @@
   justify-content: center;
   gap: 24px;
   padding: 32px 24px;
-  background: var(--glass-bg);
-  border: var(--glass-border);
-  border-radius: var(--radius-4xl);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow), var(--shadow-ai);
+  background: var(--glass-bg, rgba(13,17,23,0.65));
+  border: var(--glass-border, 1px solid rgba(255,255,255,0.09));
+  border-radius: var(--radius-4xl, 28px);
+  backdrop-filter: var(--glass-blur, blur(16px) saturate(180%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(16px) saturate(180%));
+  box-shadow: 0 8px 32px rgba(0,0,0,0.45), 0 0 0 1px rgba(99,102,241,0.08);
   overflow: hidden;
 }
 
-/* ── Ambient background glow ── */
+/* Ambient background glow */
 .ai-viz-container::before {
   content: '';
   position: absolute;
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
-  width: 320px; height: 320px;
-  background: radial-gradient(circle, var(--ai-glow-lg) 0%, transparent 70%);
+  width: 380px; height: 380px;
+  background: radial-gradient(circle, rgba(99,102,241,0.12) 0%, rgba(139,92,246,0.06) 40%, transparent 70%);
   pointer-events: none;
-  animation: neuralPulse 3s ease-in-out infinite;
+  animation: ai-viz-breathe 4s ease-in-out infinite;
+}
+@keyframes ai-viz-breathe {
+  0%, 100% { transform: translate(-50%,-50%) scale(1); opacity: 0.8; }
+  50%       { transform: translate(-50%,-50%) scale(1.15); opacity: 1; }
 }
 
-/* ── 3D Canvas ── */
+/* Rotating conic ambient ring */
+.ai-viz-container::after {
+  content: '';
+  position: absolute;
+  width: 500px; height: 500px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(99,102,241,0.0) 0deg,
+    rgba(99,102,241,0.06) 60deg,
+    rgba(139,92,246,0.08) 120deg,
+    rgba(6,182,212,0.05) 180deg,
+    rgba(99,102,241,0.0) 240deg,
+    rgba(99,102,241,0.0) 360deg
+  );
+  top: 50%; left: 50%;
+  transform: translate(-50%,-50%);
+  animation: ai-viz-conic-spin 16s linear infinite;
+  pointer-events: none;
+}
+@keyframes ai-viz-conic-spin {
+  from { transform: translate(-50%,-50%) rotate(0deg); }
+  to   { transform: translate(-50%,-50%) rotate(360deg); }
+}
+
+/* ── Canvas ── */
 .ai-viz-canvas {
   width: 220px;
   height: 220px;
   position: relative;
   z-index: 1;
 }
+.ai-viz-canvas.compact { width: 100px; height: 100px; }
 
-.ai-viz-canvas.compact {
-  width: 140px;
-  height: 140px;
-}
-
-/* ── CSS 2D Fallback ── */
+/* ══════════════════════════════════════════════
+   PREMIUM HOLOGRAPHIC FALLBACK (CSS-only 2D/3D)
+   ══════════════════════════════════════════════ */
 .ai-viz-fallback {
   position: relative;
-  width: 180px;
-  height: 180px;
+  width: 200px;
+  height: 200px;
   display: flex;
   align-items: center;
   justify-content: center;
+  perspective: 600px;
 }
 
+/* ── RING ANIMATIONS ── */
+@keyframes ring-orbit-cw  { from { transform: rotateZ(0deg);   } to { transform: rotateZ(360deg);  } }
+@keyframes ring-orbit-ccw { from { transform: rotateZ(0deg);   } to { transform: rotateZ(-360deg); } }
+@keyframes ring-tilt-cw   { from { transform: rotateX(65deg) rotateZ(0deg);  } to { transform: rotateX(65deg) rotateZ(360deg);  } }
+@keyframes ring-tilt-ccw  { from { transform: rotateX(65deg) rotateZ(0deg);  } to { transform: rotateX(65deg) rotateZ(-360deg); } }
+@keyframes ring-orbit-y   { from { transform: rotateY(70deg) rotateZ(0deg);  } to { transform: rotateY(70deg) rotateZ(360deg);  } }
+@keyframes ai-core-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(99,102,241,0), 0 0 24px rgba(99,102,241,0.6), 0 0 48px rgba(139,92,246,0.3); transform: scale(1); }
+  50%       { box-shadow: 0 0 0 8px rgba(99,102,241,0), 0 0 40px rgba(99,102,241,0.9), 0 0 72px rgba(139,92,246,0.5); transform: scale(1.08); }
+}
+@keyframes particle-orbit {
+  from { transform: rotate(var(--p-start, 0deg)) translateX(var(--p-r, 72px)) rotate(calc(-1 * var(--p-start, 0deg))); opacity: var(--p-op0, 0.9); }
+  50%  { opacity: var(--p-op1, 0.5); }
+  to   { transform: rotate(calc(var(--p-start, 0deg) + 360deg)) translateX(var(--p-r, 72px)) rotate(calc(-1 * (var(--p-start, 0deg) + 360deg))); opacity: var(--p-op0, 0.9); }
+}
+@keyframes energy-arc-pulse {
+  0%, 100% { opacity: 0.3; stroke-dashoffset: 0; }
+  50%       { opacity: 0.8; stroke-dashoffset: 20; }
+}
+
+/* Outer holographic ring — flat XY plane */
 .ai-viz-ring {
   position: absolute;
   border-radius: 50%;
-  border: 2px solid transparent;
+  top: 50%; left: 50%;
 }
 
 .ai-viz-ring-1 {
-  width: 180px; height: 180px;
-  border-color: var(--ai-ring-1);
-  animation: orbitalSpin 3s linear infinite;
+  width: 196px; height: 196px;
+  margin: -98px 0 0 -98px;
+  border: 1.5px solid rgba(99,102,241,0.45);
+  box-shadow: 0 0 12px rgba(99,102,241,0.15), inset 0 0 12px rgba(99,102,241,0.05);
+  animation: ring-orbit-cw 8s linear infinite;
 }
+/* Orbiting dot on ring 1 */
+.ai-viz-ring-1::before {
+  content: '';
+  position: absolute;
+  top: -5px; left: 50%;
+  transform: translateX(-50%);
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: #6366F1;
+  box-shadow: 0 0 10px 3px rgba(99,102,241,0.7), 0 0 20px rgba(99,102,241,0.4);
+}
+/* Second dot on ring 1 */
 .ai-viz-ring-1::after {
+  content: '';
+  position: absolute;
+  bottom: -4px; left: 50%;
+  transform: translateX(-50%);
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #A855F7;
+  box-shadow: 0 0 8px 2px rgba(168,85,247,0.6);
+}
+
+/* Middle tilted ring — perspective */
+.ai-viz-ring-2 {
+  width: 140px; height: 140px;
+  margin: -70px 0 0 -70px;
+  border: 1.5px solid rgba(139,92,246,0.5);
+  box-shadow: 0 0 10px rgba(139,92,246,0.12);
+  animation: ring-tilt-ccw 5.5s linear infinite;
+}
+.ai-viz-ring-2::before {
   content: '';
   position: absolute;
   top: -4px; left: 50%;
   transform: translateX(-50%);
-  width: 8px; height: 8px;
+  width: 7px; height: 7px;
   border-radius: 50%;
-  background: var(--ai-primary);
-  box-shadow: 0 0 12px var(--ai-glow);
+  background: #8B5CF6;
+  box-shadow: 0 0 8px 2px rgba(139,92,246,0.8);
 }
 
-.ai-viz-ring-2 {
-  width: 130px; height: 130px;
-  border-color: var(--ai-ring-2);
-  animation: orbitalSpinReverse 2.2s linear infinite;
+/* Inner Y-axis ring */
+.ai-viz-ring-3 {
+  width: 86px; height: 86px;
+  margin: -43px 0 0 -43px;
+  border: 1px solid rgba(6,182,212,0.55);
+  box-shadow: 0 0 8px rgba(6,182,212,0.12);
+  animation: ring-orbit-y 3.8s linear infinite;
 }
-.ai-viz-ring-2::after {
+.ai-viz-ring-3::before {
   content: '';
   position: absolute;
   top: -4px; left: 50%;
   transform: translateX(-50%);
   width: 6px; height: 6px;
   border-radius: 50%;
-  background: var(--ai-secondary);
-  box-shadow: 0 0 8px var(--ai-glow);
+  background: #06B6D4;
+  box-shadow: 0 0 8px 2px rgba(6,182,212,0.8);
 }
 
-.ai-viz-ring-3 {
-  width: 80px; height: 80px;
-  border-color: var(--ai-ring-3);
-  animation: orbitalSpin 1.6s linear infinite;
-}
-
-.ai-viz-core {
-  width: 48px;
-  height: 48px;
+/* ── PARTICLE FIELD ── */
+.ai-viz-particle {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 4px; height: 4px;
   border-radius: 50%;
-  background: var(--ai-gradient);
-  box-shadow: 0 0 0 4px var(--ai-ring-1), 0 0 24px var(--ai-glow);
-  animation: neuralPulse 2s ease-in-out infinite;
-  position: relative;
-  z-index: 2;
+  background: rgba(139,92,246,0.8);
+  transform-origin: 0 0;
+  margin: -2px 0 0 -2px;
+}
+.ai-viz-particle:nth-child(1) { --p-r: 90px; --p-start: 0deg;   --p-op0: 0.9; --p-op1: 0.5; animation: particle-orbit 6s linear infinite 0s; background: rgba(99,102,241,0.9); }
+.ai-viz-particle:nth-child(2) { --p-r: 76px; --p-start: 60deg;  --p-op0: 0.7; --p-op1: 0.3; animation: particle-orbit 7.5s linear infinite 0.8s; width:3px; height:3px; background: rgba(168,85,247,0.8); }
+.ai-viz-particle:nth-child(3) { --p-r: 96px; --p-start: 120deg; --p-op0: 0.8; --p-op1: 0.4; animation: particle-orbit 5.2s linear infinite 1.5s; background: rgba(6,182,212,0.9); }
+.ai-viz-particle:nth-child(4) { --p-r: 82px; --p-start: 200deg; --p-op0: 0.6; --p-op1: 0.2; animation: particle-orbit 8.8s linear infinite 0.3s; width:3px; height:3px; }
+.ai-viz-particle:nth-child(5) { --p-r: 70px; --p-start: 270deg; --p-op0: 0.9; --p-op1: 0.5; animation: particle-orbit 4.7s linear infinite 2.1s; background: rgba(236,72,153,0.8); }
+.ai-viz-particle:nth-child(6) { --p-r: 100px;--p-start: 330deg; --p-op0: 0.7; --p-op1: 0.3; animation: particle-orbit 9.3s linear infinite 0.6s; width:2.5px; height:2.5px; }
+
+/* ── ENERGY CORE ── */
+.ai-viz-core {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  background: var(--ai-gradient, linear-gradient(135deg,#6366F1,#8B5CF6,#A855F7));
+  transform: translate(-50%, -50%);
+  animation: ai-core-pulse 2.5s ease-in-out infinite;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
+  will-change: transform, box-shadow;
 }
-
-.ai-viz-core svg {
-  color: #fff;
-  opacity: 0.9;
+/* Inner shine overlay on core */
+.ai-viz-core::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(255,255,255,0.25) 0%, transparent 60%);
+  pointer-events: none;
 }
+.ai-viz-core svg { color: #fff; opacity: 0.92; position: relative; z-index: 1; }
 
 /* ── Stage info ── */
 .ai-viz-info {
@@ -124,60 +231,77 @@
 }
 
 .ai-viz-stage-label {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-wider);
+  font-size: var(--font-size-xs, 0.7rem);
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--ai-primary);
+  color: var(--ai-primary, #6366F1);
   margin-bottom: 6px;
   animation: fadeIn 0.3s ease;
 }
 
 .ai-viz-title {
-  font-family: var(--font-heading);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 1.1rem;
+  font-weight: 700;
   color: var(--color-text-primary);
-  letter-spacing: var(--tracking-tight);
+  letter-spacing: -0.02em;
   margin-bottom: 4px;
 }
 
 .ai-viz-desc {
-  font-size: var(--font-size-sm);
+  font-size: 0.85rem;
   color: var(--color-text-secondary);
-  line-height: var(--line-height-relaxed);
+  line-height: 1.6;
   max-width: 320px;
   margin: 0 auto;
 }
 
-/* ── Progress bar ── */
+/* ── Progress bar — shimmer ── */
 .ai-viz-progress {
   width: 100%;
   max-width: 300px;
   position: relative;
   z-index: 1;
 }
-
 .ai-viz-progress-track {
   height: 4px;
-  background: var(--color-border-subtle);
-  border-radius: var(--radius-full);
+  background: rgba(255,255,255,0.08);
+  border-radius: 4px;
   overflow: hidden;
 }
-
 .ai-viz-progress-fill {
   height: 100%;
-  background: var(--ai-gradient);
-  border-radius: var(--radius-full);
-  box-shadow: 0 0 8px var(--ai-glow);
-  transition: width 0.4s var(--easing-smooth);
+  background: linear-gradient(90deg,#6366F1,#8B5CF6,#06B6D4);
+  background-size: 200% 100%;
+  border-radius: 4px;
+  box-shadow: 0 0 8px rgba(99,102,241,0.5);
+  transition: width 0.5s cubic-bezier(0.16,1,0.3,1);
+  position: relative;
+  animation: progress-gradient-shift 3s ease infinite;
+}
+@keyframes progress-gradient-shift {
+  0%,100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+.ai-viz-progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.4) 50%, transparent 100%);
+  background-size: 50% 100%;
+  animation: shimmer-sweep 1.8s ease-in-out infinite;
+}
+@keyframes shimmer-sweep {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
 }
 
 /* ── Steps ── */
 .ai-viz-steps {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   position: relative;
   z-index: 1;
@@ -188,9 +312,9 @@
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
-  border-radius: var(--radius-2xl);
-  transition: var(--transition-fast);
-  opacity: 0.4;
+  border-radius: 12px;
+  transition: background 0.2s ease, opacity 0.2s ease;
+  opacity: 0.35;
 }
 
 .ai-viz-step.active {
@@ -200,66 +324,75 @@
 }
 
 .ai-viz-step.completed {
-  opacity: 0.7;
+  opacity: 0.65;
 }
 
 .ai-viz-step-dot {
   width: 28px; height: 28px;
   border-radius: 50%;
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated, #1C2333);
+  border: 1px solid rgba(255,255,255,0.1);
   display: flex; align-items: center; justify-content: center;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
+  font-size: 0.7rem;
+  font-weight: 700;
   color: var(--color-text-muted);
   flex-shrink: 0;
-  transition: var(--transition);
+  transition: all 0.2s ease;
 }
 
 .ai-viz-step.active .ai-viz-step-dot {
-  background: var(--ai-gradient);
+  background: var(--ai-gradient, linear-gradient(135deg,#6366F1,#8B5CF6));
   border-color: transparent;
   color: #fff;
-  animation: neuralPulse 1.5s ease-in-out infinite;
-  box-shadow: 0 0 12px var(--ai-glow);
+  box-shadow: 0 0 12px rgba(99,102,241,0.5);
 }
 
 .ai-viz-step.completed .ai-viz-step-dot {
-  background: var(--color-success);
+  background: var(--color-success, #10B981);
   border-color: transparent;
   color: #fff;
 }
 
 .ai-viz-step-text {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
+  font-size: 0.85rem;
+  font-weight: 500;
   color: var(--color-text-secondary);
 }
-
-.ai-viz-step.active .ai-viz-step-text { color: var(--color-text-primary); }
+.ai-viz-step.active .ai-viz-step-text { color: var(--color-text-primary); font-weight: 600; }
 
 /* ── Compact variant ── */
 .ai-viz-container.compact {
   padding: 20px;
   flex-direction: row;
   gap: 16px;
-  border-radius: var(--radius-3xl);
+  border-radius: 20px;
 }
-
-.ai-viz-container.compact .ai-viz-fallback {
-  width: 80px; height: 80px; flex-shrink: 0;
-}
-.ai-viz-container.compact .ai-viz-ring-1 { width: 80px; height: 80px; }
-.ai-viz-container.compact .ai-viz-ring-2 { width: 56px; height: 56px; }
-.ai-viz-container.compact .ai-viz-ring-3 { width: 36px; height: 36px; }
-.ai-viz-container.compact .ai-viz-core   { width: 28px; height: 28px; }
-
+.ai-viz-container.compact .ai-viz-fallback { width: 80px; height: 80px; flex-shrink: 0; }
+.ai-viz-container.compact .ai-viz-ring-1 { width: 78px; height: 78px; margin: -39px 0 0 -39px; }
+.ai-viz-container.compact .ai-viz-ring-2 { width: 56px; height: 56px; margin: -28px 0 0 -28px; }
+.ai-viz-container.compact .ai-viz-ring-3 { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
+.ai-viz-container.compact .ai-viz-core   { width: 24px; height: 24px; }
 .ai-viz-container.compact .ai-viz-info { text-align: left; }
 
-/* Reduced motion */
+/* Light theme */
+body.light-theme .ai-viz-container {
+  background: rgba(255,255,255,0.85);
+  box-shadow: 0 8px 32px rgba(15,23,42,0.12), 0 0 0 1px rgba(79,70,229,0.08);
+}
+body.light-theme .ai-viz-container::before {
+  background: radial-gradient(circle, rgba(79,70,229,0.08) 0%, rgba(124,58,237,0.04) 40%, transparent 70%);
+}
+body.light-theme .ai-viz-progress-track { background: rgba(15,23,42,0.08); }
+
+/* ── Reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
-  .ai-viz-ring-1, .ai-viz-ring-2, .ai-viz-ring-3 { animation: none; }
-  .ai-viz-core { animation: none; box-shadow: 0 0 0 4px var(--ai-ring-1); }
-  .ai-viz-container::before { animation: none; }
-  .ai-viz-step.active .ai-viz-step-dot { animation: none; }
+  .ai-viz-ring-1, .ai-viz-ring-2, .ai-viz-ring-3,
+  .ai-viz-particle, .ai-viz-container::before, .ai-viz-container::after {
+    animation: none !important;
+  }
+  .ai-viz-core {
+    animation: none !important;
+    box-shadow: 0 0 24px rgba(99,102,241,0.5);
+  }
+  .ai-viz-progress-fill::after { animation: none; }
 }

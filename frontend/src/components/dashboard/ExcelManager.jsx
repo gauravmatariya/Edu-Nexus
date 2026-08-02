@@ -102,6 +102,7 @@ function ExcelManager({ onRefresh, showToast }) {
   const [dateFrom,      setDateFrom]      = useState("");
   const [dateTo,        setDateTo]        = useState("");
   const [totalRecords,  setTotalRecords]  = useState(0);
+  const [statusFacets,  setStatusFacets]  = useState({});
   const [rejectModal,   setRejectModal]   = useState(null);
   const [auditModal,    setAuditModal]    = useState(null);
   const [historyModal,  setHistoryModal]  = useState(null); // revision history

@@ -217,7 +217,7 @@ export default function InstitutionalIntelligence({ user, onBack }) {
             <button className="ii-back-btn" onClick={onBack}>← Back</button>
           )}
           <div>
-            <h1 className="ii-title">Institutional Intelligence</h1>
+            <h1 className="ii-title ii-executive-header ii-page-title">Institutional Intelligence</h1>
             <p className="ii-subtitle">
               {user?.instituteName || "Your Institution"} · Last updated {new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
             </p>

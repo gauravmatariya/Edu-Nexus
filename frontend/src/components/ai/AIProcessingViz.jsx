@@ -11,14 +11,24 @@ const isLowPower = () => {
   } catch { return false; }
 };
 
-/* ── 2D CSS Fallback (always available) ── */
+/* ── Premium Cinematic 2D/CSS-3D Holographic Fallback ── */
 const AIProcessingFallback = ({ stage, stages, progress, compact, label }) => {
-  const currentStage = stages?.[stage] || {};
   return (
-    <div className={`ai-viz-fallback`}>
+    <div className="ai-viz-fallback">
+      {/* Holographic tilted rings */}
       <div className="ai-viz-ring ai-viz-ring-1" />
       <div className="ai-viz-ring ai-viz-ring-2" />
       <div className="ai-viz-ring ai-viz-ring-3" />
+
+      {/* Orbiting particle field */}
+      <div className="ai-viz-particle" aria-hidden="true" />
+      <div className="ai-viz-particle" aria-hidden="true" />
+      <div className="ai-viz-particle" aria-hidden="true" />
+      <div className="ai-viz-particle" aria-hidden="true" />
+      <div className="ai-viz-particle" aria-hidden="true" />
+      <div className="ai-viz-particle" aria-hidden="true" />
+
+      {/* Energy core */}
       <div className="ai-viz-core" aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/>

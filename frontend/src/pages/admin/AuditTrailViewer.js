@@ -153,7 +153,7 @@ export default function AuditTrailViewer({ user, showToast }) {
         ) : events.length === 0 ? (
           <div className="at-empty">No audit events found for the selected filters</div>
         ) : (
-          <table className="at-table">
+          <table className="at-table audit-table">
             <thead>
               <tr>
                 <th>Event</th>
@@ -165,35 +165,47 @@ export default function AuditTrailViewer({ user, showToast }) {
               </tr>
             </thead>
             <tbody>
-              {events.map((e, i) => (
-                <tr
-                  key={e._id || i}
-                  className={`at-row ${!e.success ? "failed" : ""} ${selectedEvent?._id === e._id ? "selected" : ""}`}
-                  onClick={() => setSelected(selectedEvent?._id === e._id ? null : e)}
-                >
-                  <td>
-                    <span className="at-event-icon">{getActionIcon(e.action)}</span>
-                  </td>
-                  <td>
-                    <span className="at-action-label">{e.action?.replace(/_/g, " ")}</span>
-                  </td>
-                  <td>
-                    <span className="at-user">{e.username || e.userId}</span>
-                    {e.role && <span className="at-role">{e.role}</span>}
-                  </td>
-                  <td className="at-desc">{e.description}</td>
-                  <td>
-                    <span className={`at-result-badge ${e.success ? "success" : "fail"}`}>
-                      {e.success ? "✅" : "❌"}
-                    </span>
-                  </td>
-                  <td className="at-time">{new Date(e.createdAt).toLocaleString("en-IN")}</td>
-                </tr>
-              ))}
+              {events.map((e, i) => {
+                // Determine semantic action class
+                const actionClass = e.action?.includes('create') ? 'audit-action-create'
+                  : e.action?.includes('update') || e.action?.includes('edit') ? 'audit-action-update'
+                  : e.action?.includes('delete') || e.action?.includes('purge') ? 'audit-action-delete'
+                  : e.action?.includes('export') ? 'audit-action-export'
+                  : e.action?.includes('login') ? 'audit-action-login'
+                  : '';
+                return (
+                  <tr
+                    key={e._id || i}
+                    className={`at-row ${!e.success ? "failed" : ""} ${selectedEvent?._id === e._id ? "selected" : ""}`}
+                    onClick={() => setSelected(selectedEvent?._id === e._id ? null : e)}
+                  >
+                    <td>
+                      <span className="at-event-icon at-timeline-dot" style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:28,height:28,borderRadius:'50%',background:'rgba(99,102,241,0.08)',fontSize:'0.85rem'}}>
+                        {getActionIcon(e.action)}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`at-action-label ${actionClass}`}>{e.action?.replace(/_/g, " ")}</span>
+                    </td>
+                    <td>
+                      <span className="at-user">{e.username || e.userId}</span>
+                      {e.role && <span className="at-role">{e.role}</span>}
+                    </td>
+                    <td className="at-desc">{e.description}</td>
+                    <td>
+                      <span className={`at-result-badge ${e.success ? "success at-verified" : "fail"}`}>
+                        {e.success ? "✅" : "❌"}
+                      </span>
+                    </td>
+                    <td className="at-time">{new Date(e.createdAt).toLocaleString("en-IN")}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
       </div>
+
 
       {/* Event Detail Modal */}
       {selectedEvent && (

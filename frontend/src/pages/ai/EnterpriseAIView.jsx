@@ -291,7 +291,7 @@ export default function EnterpriseAIView({ user, showToast }) {
           return (
             <button
               key={tab}
-              onClick={() => { setActiveTab(tab); setSearchResults(null); }}
+              onClick={() => { setActiveTab(tab); }}
               className={`ai-tab-btn ${activeTab === tab ? "active" : ""}`}
             >
               {tab}

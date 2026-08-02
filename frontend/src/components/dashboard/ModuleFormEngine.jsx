@@ -199,7 +199,7 @@ export default function ModuleFormEngine({
   const moduleId = module?.moduleId || module?.name;
 
   // Derive status + workflow history from existingRecord
-  const [recordStatus]  = useState(existingRecord?.status   || "Draft");
+  const [recordStatus, setRecordStatus]  = useState(existingRecord?.status   || "Draft");
   const [workflowHistory] = useState(existingRecord?._workflowHistory || []);
   const [showHistory,   setShowHistory]   = useState(false);
 
