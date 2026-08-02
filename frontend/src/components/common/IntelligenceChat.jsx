@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import "./IntelligenceChat.css";
+import backendApi from "../../services/api";
 
 /**
  * IntelligenceChat — Premium AI Copilot floating chat panel.
@@ -30,21 +31,13 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
     setIsLoading(true);
 
     try {
-      const token = localStorage.getItem("auth_token") || localStorage.getItem("token") || "";
-      const res = await fetch("http://localhost:5000/api/chat/message", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          message: userMsg.content,
-          sessionId: null,
-          workspaceContext: contextData?.workspace_state
-        })
+      const res = await backendApi.post("/api/chat/message", {
+        message: userMsg.content,
+        sessionId: null,
+        workspaceContext: contextData?.workspace_state
       });
 
-      const data = await res.json();
+      const data = res.data;
 
       if (data.message) {
         setMessages((prev) => [...prev, data.message]);
@@ -55,6 +48,7 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
         }]);
       }
     } catch (err) {
+      console.error("Copilot API Error:", err);
       setMessages((prev) => [...prev, {
         role: "assistant",
         content: "I'm having trouble connecting right now. Please check the server and try again.",
