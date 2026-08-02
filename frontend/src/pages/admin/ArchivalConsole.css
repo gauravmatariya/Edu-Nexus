@@ -1,0 +1,55 @@
+/* ArchivalConsole.css */
+.ac-container { min-height: 100vh; background: #0F1117; color: #F1F5F9; font-family: "Inter", system-ui, sans-serif; padding: 28px 32px; display: flex; flex-direction: column; gap: 24px; }
+.ac-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.ac-title { font-size: 1.9rem; font-weight: 800; letter-spacing: -.03em; margin: 0 0 6px; background: linear-gradient(135deg, #FB923C 0%, #FBBF24 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+.ac-subtitle { color: #94A3B8; margin: 0; font-size: .9rem; }
+.ac-header-stats { display: flex; gap: 20px; }
+.ac-stat { display: flex; flex-direction: column; align-items: center; background: #1A1D27; border: 1px solid rgba(255,255,255,.06); border-radius: 12px; padding: 12px 20px; min-width: 80px; }
+.ac-stat-num { font-size: 1.8rem; font-weight: 800; line-height: 1; }
+.ac-stat-label { font-size: .72rem; color: #94A3B8; text-transform: uppercase; letter-spacing: .07em; margin-top: 2px; }
+.ac-tabs { display: flex; gap: 4px; background: #1A1D27; border-radius: 12px; padding: 5px; border: 1px solid rgba(255,255,255,.06); align-self: flex-start; }
+.ac-tab { background: none; border: none; color: #94A3B8; padding: 9px 18px; border-radius: 9px; cursor: pointer; font-size: .88rem; font-weight: 600; display: flex; align-items: center; gap: 6px; transition: all .2s; }
+.ac-tab:hover { color: #F1F5F9; background: rgba(255,255,255,.04); }
+.ac-tab.active { background: #6366F1; color: #fff; }
+.ac-tab-badge { background: rgba(255,255,255,.15); color: inherit; padding: 1px 7px; border-radius: 10px; font-size: .72rem; font-weight: 700; }
+.ac-body { flex: 1; }
+.ac-section-title { font-size: .9rem; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: .07em; margin: 0 0 16px; }
+.ac-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 300px; color: #94A3B8; }
+.ac-spinner { width: 36px; height: 36px; border: 3px solid rgba(255,255,255,.06); border-top-color: #F97316; border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.ac-empty { text-align: center; padding: 60px; color: #94A3B8; font-size: .95rem; }
+.ac-retention-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.ac-retention-card { background: #1A1D27; border: 1px solid rgba(255,255,255,.06); border-radius: 13px; padding: 14px; }
+.ac-retention-card.overdue { border-color: rgba(239,68,68,.4); background: rgba(239,68,68,.05); }
+.ac-retention-card.critical { border-color: rgba(245,158,11,.3); background: rgba(245,158,11,.04); }
+.ac-rc-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.ac-rc-icon { font-size: 1.3rem; flex-shrink: 0; }
+.ac-rc-info { flex: 1; min-width: 0; }
+.ac-rc-name { font-weight: 600; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-rc-cat { font-size: .75rem; color: #94A3B8; }
+.ac-rc-days { font-size: 1.1rem; font-weight: 800; flex-shrink: 0; color: #10B981; }
+.ac-rc-days.overdue { color: #EF4444; }
+.ac-rc-days.critical { color: #F59E0B; }
+.ac-rc-date { font-size: .78rem; color: #94A3B8; }
+.ac-pkg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.ac-pkg-card { background: #1A1D27; border: 1px solid rgba(255,255,255,.06); border-radius: 13px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.ac-pkg-header { display: flex; align-items: center; gap: 10px; }
+.ac-pkg-icon { font-size: 1.4rem; }
+.ac-pkg-info { flex: 1; }
+.ac-pkg-entity { font-weight: 700; font-size: .85rem; }
+.ac-pkg-id { font-size: .75rem; color: #94A3B8; font-family: monospace; }
+.ac-pkg-status { padding: 3px 10px; border-radius: 6px; font-size: .75rem; font-weight: 700; }
+.ac-pkg-status.sealed { background: rgba(16,185,129,.12); color: #10B981; }
+.ac-pkg-status.unsealed { background: rgba(245,158,11,.12); color: #F59E0B; }
+.ac-pkg-status.corrupted { background: rgba(239,68,68,.12); color: #EF4444; }
+.ac-pkg-meta { display: flex; gap: 12px; font-size: .77rem; color: #94A3B8; flex-wrap: wrap; }
+.ac-pkg-reason { font-size: .8rem; color: #94A3B8; font-style: italic; }
+.ac-restore-btn { background: rgba(99,102,241,.1); border: 1px solid rgba(99,102,241,.25); color: #818CF8; padding: 8px 14px; border-radius: 9px; cursor: pointer; font-size: .84rem; font-weight: 600; transition: background .2s; align-self: flex-start; }
+.ac-restore-btn:hover { background: rgba(99,102,241,.2); }
+.ac-archived-list { display: flex; flex-direction: column; gap: 10px; }
+.ac-archived-row { background: #1A1D27; border: 1px solid rgba(255,255,255,.06); border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; }
+.ac-doc-icon { font-size: 1.4rem; flex-shrink: 0; }
+.ac-archived-info { flex: 1; min-width: 0; }
+.ac-archived-name { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-archived-meta { font-size: .77rem; color: #94A3B8; margin-top: 2px; }
+.ac-archived-reason { font-size: .78rem; color: #94A3B8; font-style: italic; max-width: 200px; text-align: right; }

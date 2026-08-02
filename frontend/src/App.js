@@ -66,6 +66,12 @@ const EnterpriseAIView = React.lazy(() => import("./pages/ai/EnterpriseAIView"))
 // Institutional Intelligence Dashboard (Lazy loaded)
 const InstitutionalIntelligence = React.lazy(() => import("./pages/analytics/InstitutionalIntelligence"));
 
+// ── Enterprise Document Lifecycle Management (Lazy loaded) ─────────────────────
+const DocumentVault    = React.lazy(() => import("./pages/admin/DocumentVault"));
+const ExportCenter     = React.lazy(() => import("./pages/admin/ExportCenter"));
+const ArchivalConsole  = React.lazy(() => import("./pages/admin/ArchivalConsole"));
+const AuditTrailViewer = React.lazy(() => import("./pages/admin/AuditTrailViewer"));
+
 function getDefaultView(role) {
   if (role === "super_admin" || role === "admin" || role === "university_admin" || role === "institute_admin") return "adminDashboard";
   if (role === "faculty") return "facultyDashboard";
@@ -74,11 +80,11 @@ function getDefaultView(role) {
 }
 
 const ALLOWED_VIEWS = {
-  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "institutionalIntelligence"],
-  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "institutionalIntelligence"],
-  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "institutionalIntelligence"],
-  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "institutionalIntelligence"],
-  faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "aiCopilot"],
+  super_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "institutionalIntelligence", "documentVault", "exportCenter", "archivalConsole", "auditTrail"],
+  university_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "institutionalIntelligence", "documentVault", "exportCenter", "archivalConsole", "auditTrail"],
+  institute_admin: ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "institutionalIntelligence", "documentVault", "exportCenter", "archivalConsole", "auditTrail"],
+  admin:       ["adminDashboard", "userManagement", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "queueDashboard", "aiCopilot", "institutionalIntelligence", "documentVault", "exportCenter", "auditTrail"],
+  faculty:     ["facultyDashboard", "facultyData", "excelManager", "addData", "moduleManager", "userProfile", "assignedModules", "aiCopilot", "exportCenter"],
   student:     ["studentDashboard", "studentRecords", "moduleManager", "userProfile", "assignedModules", "aiCopilot"],
 };
 
@@ -387,6 +393,44 @@ function App() {
                   <InstitutionalIntelligence
                     user={loggedInUser}
                     onBack={() => safeSetCurrentView(getDashboardView())}
+                    showToast={showToast}
+                  />
+                </motion.div>
+              )}
+
+              {/* ── Enterprise Document Lifecycle Management ── */}
+
+              {currentView === "documentVault" && (
+                <motion.div key="documentVault" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
+                  <DocumentVault
+                    user={loggedInUser}
+                    showToast={showToast}
+                  />
+                </motion.div>
+              )}
+
+              {currentView === "exportCenter" && (
+                <motion.div key="exportCenter" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
+                  <ExportCenter
+                    user={loggedInUser}
+                    showToast={showToast}
+                  />
+                </motion.div>
+              )}
+
+              {currentView === "archivalConsole" && (
+                <motion.div key="archivalConsole" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
+                  <ArchivalConsole
+                    user={loggedInUser}
+                    showToast={showToast}
+                  />
+                </motion.div>
+              )}
+
+              {currentView === "auditTrail" && (
+                <motion.div key="auditTrail" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>
+                  <AuditTrailViewer
+                    user={loggedInUser}
                     showToast={showToast}
                   />
                 </motion.div>

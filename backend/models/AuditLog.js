@@ -1,15 +1,18 @@
 /**
- * models/AuditLog.js — Enterprise tamper-evident audit trail.
+ * models/AuditLog.js — Enterprise Tamper-Evident Audit Trail.
  *
- * Phase 10 additions:
- *  - Expanded action enum covering all security & operational events
- *  - SHA-256 chain hashing (tamper-evident append-only log)
- *  - traceId, sessionId, method, path, userAgent fields
+ * Phase: Enterprise Document Lifecycle Management
+ *
+ * Expanded action enum covers the complete document lifecycle including:
+ *   - Document lifecycle management (archival, integrity, export)
+ *   - Version control operations (restore, diff)
+ *   - Governance policy changes
+ *   - Encryption and security events
+ *   - All original actions (preserved for BC)
  *
  * Append-only by design — records are never updated or deleted.
  * Chain hash: each record hashes its own content + previous record's hash.
  */
-
 const mongoose = require("mongoose");
 const crypto   = require("crypto");
 
@@ -37,7 +40,7 @@ const auditLogSchema = new mongoose.Schema(
       required: true,
       index:    true,
       enum: [
-        // ── Data Operations ──────────────────────────────────────────────
+        // ── Data Operations ───────────────────────────────────────────────
         "upload",
         "auto_fill",
         "manual_fill",
@@ -53,18 +56,18 @@ const auditLogSchema = new mongoose.Schema(
         "document_archived",
         "document_purged",
 
-        // ── Knowledge Base ───────────────────────────────────────────────
+        // ── Knowledge Base ────────────────────────────────────────────────
         "knowledge_created",
         "knowledge_updated",
         "knowledge_deleted",
 
-        // ── Queue & Jobs ─────────────────────────────────────────────────
+        // ── Queue & Jobs ──────────────────────────────────────────────────
         "queue_processed",
         "queue_failed",
         "queue_retry",
         "queue_cancelled",
 
-        // ── Security Events (Phase 10) ────────────────────────────────────
+        // ── Security Events ───────────────────────────────────────────────
         "login",
         "logout",
         "login_failed",
@@ -79,7 +82,7 @@ const auditLogSchema = new mongoose.Schema(
         "mfa_enabled",
         "mfa_disabled",
 
-        // ── Administration (Phase 10) ─────────────────────────────────────
+        // ── Administration ────────────────────────────────────────────────
         "user_created",
         "user_updated",
         "user_deleted",
@@ -88,7 +91,7 @@ const auditLogSchema = new mongoose.Schema(
         "permission_revoked",
         "config_changed",
 
-        // ── Backup & Recovery (Phase 10) ──────────────────────────────────
+        // ── Backup & Recovery ─────────────────────────────────────────────
         "backup_created",
         "backup_verified",
         "backup_restored",
@@ -101,11 +104,53 @@ const auditLogSchema = new mongoose.Schema(
         "migration_run",
         "index_validated",
 
-        // ── Phase 4: Workflow & Lifecycle ─────────────────────────────────
-        "record_workflow_transition",   // covers submit/approve/reject/resubmit/publish
-        "module_lifecycle_changed",     // Active/Archived/Deprecated transitions
-        "validation_failed",            // field or cross-field validation failure
-        "draft_autosaved",              // autosave event (sampled — not every 30s)
+        // ── Workflow & Lifecycle ──────────────────────────────────────────
+        "record_workflow_transition",
+        "module_lifecycle_changed",
+        "validation_failed",
+        "draft_autosaved",
+
+        // ── Document Lifecycle (Enterprise Phase) ─────────────────────────
+        "document_lifecycle_changed",     // status transitions (ARCHIVED, PURGED, etc.)
+        "document_metadata_updated",      // institutional metadata changes
+        "document_version_restored",      // restore to previous version
+        "document_integrity_verified",    // integrity check passed
+        "document_integrity_failed",      // integrity check detected corruption
+
+        // ── Export Operations (Enterprise Phase) ──────────────────────────
+        "export_requested",               // user requests an export job
+        "export_authorized",              // admin approves export request
+        "export_completed",               // export file generated successfully
+        "export_failed",                  // export generation error
+        "export_validation_failed",       // pre-export integrity check failed
+        "export_downloaded",              // user downloads export file
+
+        // ── Archival Operations (Enterprise Phase) ────────────────────────
+        "archival_initiated",             // archival process started
+        "archival_completed",             // archival package sealed
+        "archival_restored",              // document restored from archive
+        "archival_scheduled",             // future archival date set
+        "retention_policy_applied",       // automated retention policy ran
+        "purge_executed",                 // permanent deletion
+
+        // ── Governance (Enterprise Phase) ─────────────────────────────────
+        "governance_policy_created",
+        "governance_policy_updated",
+        "naming_standard_violation",      // document name failed naming check
+        "audit_chain_verified",           // audit log chain verified intact
+        "audit_chain_broken",             // tamper detected in audit chain
+        "compliance_report_generated",
+
+        // ── Version Control (Enterprise Phase) ───────────────────────────
+        "revision_created",               // new revision history entry
+        "revision_diff_viewed",           // user viewed diff between versions
+        "revision_restored",              // entity restored to previous version
+
+        // ── Security & Encryption (Enterprise Phase) ──────────────────────
+        "encryption_key_rotated",
+        "tamper_detected",                // checksum mismatch on document
+        "access_denied_document",         // unauthorized document access attempt
+        "integrity_report_generated",     // IntegrityReport created
       ],
     },
 
@@ -116,8 +161,6 @@ const auditLogSchema = new mongoose.Schema(
     durationMs:  { type: Number, default: 0 },
 
     // ── Tamper Detection ──────────────────────────────────────────────────
-    // SHA-256 of (userId + action + description + metadata + previousHash)
-    // previousHash links this record to the previous one forming a chain.
     hash:         { type: String, default: "" },
     previousHash: { type: String, default: "" },
   },
@@ -126,24 +169,33 @@ const auditLogSchema = new mongoose.Schema(
   }
 );
 
-// ── Indexes ───────────────────────────────────────────────────────────────
+// ── Indexes ────────────────────────────────────────────────────────────────────
+
 auditLogSchema.index({ instituteId: 1, action: 1, createdAt: -1 });
 auditLogSchema.index({ userId: 1, createdAt: -1 });
 auditLogSchema.index({ action: 1, success: 1, createdAt: -1 });
 auditLogSchema.index({ traceId: 1 }, { sparse: true });
 auditLogSchema.index({ sessionId: 1 }, { sparse: true });
+// New: support document-specific audit queries
+auditLogSchema.index(
+  { "metadata.documentId": 1, createdAt: -1 },
+  { sparse: true, name: "document_audit" }
+);
+auditLogSchema.index(
+  { "metadata.entityId": 1, createdAt: -1 },
+  { sparse: true, name: "entity_audit" }
+);
 
-// ── Chain hash generation ─────────────────────────────────────────────────
+// ── Chain hash generation ──────────────────────────────────────────────────────
+
 auditLogSchema.pre("save", async function () {
   if (this.hash) return; // Already hashed (e.g. in testing)
 
   try {
-    // Get the hash of the previous record for chaining
     const AuditLog = this.constructor;
     const prev = await AuditLog.findOne({}).sort({ createdAt: -1 }).select("hash").lean();
     this.previousHash = prev?.hash || "GENESIS";
 
-    // Hash this record's content
     const content = [
       this.userId,
       this.action,
@@ -154,8 +206,7 @@ auditLogSchema.pre("save", async function () {
 
     this.hash = crypto.createHash("sha256").update(content).digest("hex");
   } catch {
-    // Never let hash calculation break the audit write
-    this.hash = crypto.randomUUID();
+    this.hash = crypto.randomUUID().replace(/-/g, "");
   }
 });
 

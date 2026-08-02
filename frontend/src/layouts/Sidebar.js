@@ -114,8 +114,50 @@ function IntelligenceIcon() {
     </span>
   );
 }
+function VaultIcon() {
+  return (
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#6366f1,#a78bfa)", "--icon-glow": "rgba(99,102,241,0.35)"}}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2"/>
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M12 9v-2M12 17v-2M9 12H7M17 12h-2"/>
+      </svg>
+    </span>
+  );
+}
+function ExportIcon() {
+  return (
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#059669,#34d399)", "--icon-glow": "rgba(5,150,105,0.35)"}}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </span>
+  );
+}
+function ArchiveIcon() {
+  return (
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#f97316,#fb923c)", "--icon-glow": "rgba(249,115,22,0.35)"}}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="21 8 21 21 3 21 3 8"/>
+        <rect x="1" y="3" width="22" height="5" rx="1"/>
+        <line x1="10" y1="12" x2="14" y2="12"/>
+      </svg>
+    </span>
+  );
+}
+function AuditIcon() {
+  return (
+    <span className="sidebar-icon-pill" style={{"--icon-grad": "linear-gradient(135deg,#38bdf8,#818cf8)", "--icon-glow": "rgba(56,189,248,0.35)"}}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M11 17l-5-5 1.5-1.5L11 14l7.5-7.5L20 8z"/>
+        <path d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"/>
+      </svg>
+    </span>
+  );
+}
 
-// MENU items defined once at module scope — icon elements are stable references
 const MENU = {
   super_admin: [
     { view: "adminDashboard", icon: <DashboardIcon />, label: "Dashboard" },
@@ -124,6 +166,10 @@ const MENU = {
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "userManagement", icon: <UsersIcon />, label: "Manage Users" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
+    { view: "documentVault", icon: <VaultIcon />, label: "Document Vault" },
+    { view: "exportCenter", icon: <ExportIcon />, label: "Export Center" },
+    { view: "archivalConsole", icon: <ArchiveIcon />, label: "Archival" },
+    { view: "auditTrail", icon: <AuditIcon />, label: "Audit Trail" },
     { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
   ],
   university_admin: [
@@ -133,6 +179,10 @@ const MENU = {
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "userManagement", icon: <UsersIcon />, label: "Manage Users" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
+    { view: "documentVault", icon: <VaultIcon />, label: "Document Vault" },
+    { view: "exportCenter", icon: <ExportIcon />, label: "Export Center" },
+    { view: "archivalConsole", icon: <ArchiveIcon />, label: "Archival" },
+    { view: "auditTrail", icon: <AuditIcon />, label: "Audit Trail" },
     { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
   ],
   institute_admin: [
@@ -142,6 +192,10 @@ const MENU = {
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "userManagement", icon: <UsersIcon />, label: "Manage Users" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
+    { view: "documentVault", icon: <VaultIcon />, label: "Document Vault" },
+    { view: "exportCenter", icon: <ExportIcon />, label: "Export Center" },
+    { view: "archivalConsole", icon: <ArchiveIcon />, label: "Archival" },
+    { view: "auditTrail", icon: <AuditIcon />, label: "Audit Trail" },
     { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
   ],
   admin: [
@@ -150,6 +204,9 @@ const MENU = {
     { view: "aiCopilot", icon: <SparkleIcon />, label: "AI Copilot" },
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
+    { view: "documentVault", icon: <VaultIcon />, label: "Document Vault" },
+    { view: "exportCenter", icon: <ExportIcon />, label: "Export Center" },
+    { view: "auditTrail", icon: <AuditIcon />, label: "Audit Trail" },
     { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
   ],
   faculty: [
@@ -158,6 +215,7 @@ const MENU = {
     { view: "assignedModules", icon: <MyModulesIcon />, label: "My Modules" },
     { view: "moduleManager", icon: <FormIcon />, label: "Add New Module" },
     { view: "excelManager", icon: <DatabaseIcon />, label: "Data Manager" },
+    { view: "exportCenter", icon: <ExportIcon />, label: "Export" },
     { view: "userProfile", icon: <ProfileIcon />, label: "Profile" },
   ],
   student: [

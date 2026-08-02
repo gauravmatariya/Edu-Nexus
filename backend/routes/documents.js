@@ -702,4 +702,307 @@ router.post(
   }
 );
 
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ENTERPRISE LIFECYCLE ENDPOINTS (Phase: Document Lifecycle Management)
+// ═══════════════════════════════════════════════════════════════════════════
+
+const VersionControlService = require("../services/versionControlService");
+const IntegrityVerification = require("../services/integrityVerificationService");
+const ArchivalEngine        = require("../services/archivalEngine");
+const GovernancePolicy      = require("../models/GovernancePolicy");
+const ExportRecord_         = require("../models/ExportRecord");
+
+// ── GET /api/documents/:documentId/metadata ───────────────────────────────────
+// Returns full institutional metadata for a document.
+
+router.get("/:documentId/metadata", authenticateToken, async (req, res) => {
+  try {
+    const doc = await SourceDocument.findOne({
+      $or: [{ documentId: req.params.documentId }, { _id: req.params.documentId }],
+      instituteName: req.user.instituteName || "",
+    })
+      .select("-fileData")
+      .lean();
+
+    if (!doc) return res.status(404).json({ error: "Document not found" });
+
+    return res.json({ success: true, data: doc });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ── PATCH /api/documents/:documentId/metadata ─────────────────────────────────
+// Update institutional metadata fields.
+
+router.patch("/:documentId/metadata", authenticateToken, async (req, res) => {
+  try {
+    const { institutionalMetadata = {}, lifecycle = {}, storagePolicy = {}, tags } = req.body;
+
+    const doc = await SourceDocument.findOne({
+      $or: [{ documentId: req.params.documentId }, { _id: req.params.documentId }],
+      instituteName: req.user.instituteName || "",
+    });
+
+    if (!doc) return res.status(404).json({ error: "Document not found" });
+
+    // Capture snapshot for version control before update
+    const previousSnapshot = doc.toObject();
+
+    // Apply updates
+    if (institutionalMetadata && Object.keys(institutionalMetadata).length > 0) {
+      Object.assign(doc.institutionalMetadata, institutionalMetadata);
+    }
+    if (lifecycle && Object.keys(lifecycle).length > 0) {
+      Object.assign(doc.lifecycle, lifecycle);
+    }
+    if (storagePolicy && Object.keys(storagePolicy).length > 0) {
+      Object.assign(doc.storagePolicy, storagePolicy);
+    }
+    if (tags && Array.isArray(tags)) {
+      doc.institutionalMetadata.tags = tags;
+    }
+
+    doc.currentVersion = (doc.currentVersion || 1) + 1;
+    doc.revisionCount  = (doc.revisionCount || 0) + 1;
+    await doc.save();
+
+    // Create revision snapshot (non-fatal)
+    const actor = { userId: req.user.userId, username: req.user.username || "", instituteName: doc.instituteName };
+    VersionControlService.snapshot("SourceDocument", doc, actor,
+      "Institutional metadata updated", { previousSnapshot, changeSource: "admin_edit" }).catch(() => {});
+
+    const docResponse = doc.toObject();
+    delete docResponse.fileData;
+    return res.json({ success: true, data: docResponse });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ── GET /api/documents/:documentId/history ────────────────────────────────────
+// Paginated revision history for a document.
+
+router.get("/:documentId/history", authenticateToken, async (req, res) => {
+  try {
+    const { page = 1, limit = 20, includeSnapshot = "false" } = req.query;
+
+    const doc = await SourceDocument.findOne({
+      $or: [{ documentId: req.params.documentId }, { _id: req.params.documentId }],
+    }).select("_id instituteName").lean();
+
+    if (!doc) return res.status(404).json({ error: "Document not found" });
+
+    // Institute scoping
+    if (doc.instituteName && doc.instituteName !== req.user.instituteName &&
+        !["super_admin", "university_admin"].includes(req.user.role)) {
+      return res.status(403).json({ error: "Access denied" });
+    }
+
+    const result = await VersionControlService.history(
+      "SourceDocument",
+      String(doc._id),
+      { page: parseInt(page), limit: parseInt(limit), includeSnapshot: includeSnapshot === "true" }
+    );
+
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ── GET /api/documents/:documentId/diff ───────────────────────────────────────
+// Field-level diff between two versions.
+// Query: ?versionA=1&versionB=3
+
+router.get("/:documentId/diff", authenticateToken, async (req, res) => {
+  try {
+    const { versionA, versionB } = req.query;
+    if (!versionA || !versionB) {
+      return res.status(400).json({ error: "Both versionA and versionB query params are required" });
+    }
+
+    const doc = await SourceDocument.findOne({
+      $or: [{ documentId: req.params.documentId }, { _id: req.params.documentId }],
+    }).select("_id instituteName").lean();
+
+    if (!doc) return res.status(404).json({ error: "Document not found" });
+
+    const result = await VersionControlService.diff(
+      "SourceDocument",
+      String(doc._id),
+      parseInt(versionA),
+      parseInt(versionB)
+    );
+
+    return res.json({ success: true, data: result });
+  } catch (err) {
+    if (err.statusCode === 404) return res.status(404).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ── POST /api/documents/:documentId/restore/:version ─────────────────────────
+// Restore a document to a previous version.
+
+router.post("/:documentId/restore/:version", authenticateToken, async (req, res) => {
+  try {
+    const { documentId, version } = req.params;
+
+    const doc = await SourceDocument.findOne({
+      $or: [{ documentId }, { _id: documentId }],
+      instituteName: req.user.instituteName || "",
+    });
+
+    if (!doc) return res.status(404).json({ error: "Document not found" });
+
+    const actor = {
+      userId:        req.user.userId,
+      username:      req.user.username || "",
+      instituteName: req.user.instituteName || "",
+    };
+
+    const restored = await VersionControlService.restore(
+      "SourceDocument",
+      String(doc._id),
+      parseInt(version),
+      actor,
+      SourceDocument
+    );
+
+    logAuditAsync("document_version_restored", req.user.userId, req.user.instituteName,
+      `Document restored to version ${version}`,
+      { documentId, version, restoredBy: req.user.userId }
+    );
+
+    const docResponse = restored.toObject ? restored.toObject() : restored;
+    delete docResponse.fileData;
+
+    return res.json({
+      success: true,
+      message: `Document restored to version ${version}`,
+      data:    docResponse,
+    });
+  } catch (err) {
+    if (err.statusCode === 404) return res.status(404).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ── POST /api/documents/:documentId/archive ───────────────────────────────────
+// Initiate archival of a document.
+
+router.post("/:documentId/archive", authenticateToken, async (req, res) => {
+  try {
+    const allowedRoles = ["super_admin", "university_admin", "institute_admin", "admin"];
+    if (!allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({ error: "Insufficient permissions to archive documents" });
+    }
+
+    const { reason = "Manual archival" } = req.body;
+    const actor = {
+      userId:        req.user.userId,
+      username:      req.user.username || "",
+      role:          req.user.role,
+      instituteName: req.user.instituteName || "",
+    };
+
+    const pkg = await ArchivalEngine.archiveDocument(
+      req.params.documentId, "SourceDocument", actor, reason, { archivalType: "MANUAL" }
+    );
+
+    return res.json({
+      success:  true,
+      message:  "Document archived successfully",
+      packageId: pkg.packageId,
+      sealedAt:  pkg.sealedAt,
+    });
+  } catch (err) {
+    if (err.statusCode === 404) return res.status(404).json({ error: err.message });
+    if (err.statusCode === 409) return res.status(409).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ── POST /api/documents/:documentId/verify-integrity ─────────────────────────
+// On-demand integrity verification (SHA-256 checksum + metadata checks).
+
+router.post("/:documentId/verify-integrity", authenticateToken, async (req, res) => {
+  try {
+    const actor = {
+      userId:        req.user.userId,
+      username:      req.user.username || "",
+      instituteName: req.user.instituteName || "",
+    };
+
+    const report = await IntegrityVerification.verifyDocument(req.params.documentId, actor);
+
+    return res.json({ success: true, data: report });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ── GET /api/documents/:documentId/export-history ────────────────────────────
+// List all exports of a specific document.
+
+router.get("/:documentId/export-history", authenticateToken, async (req, res) => {
+  try {
+    const doc = await SourceDocument.findOne({
+      $or: [{ documentId: req.params.documentId }, { _id: req.params.documentId }],
+      instituteName: req.user.instituteName || "",
+    })
+      .select("exportHistory relationships.linkedExports documentId originalName")
+      .lean();
+
+    if (!doc) return res.status(404).json({ error: "Document not found" });
+
+    // Also fetch ExportRecord details for full context
+    const exportIds = doc.exportHistory?.map(e => e.exportId) || [];
+    const exportRecords = exportIds.length > 0
+      ? await ExportRecord_.find({ exportId: { $in: exportIds } })
+          .select("-fileKey -downloadToken")
+          .lean()
+      : [];
+
+    return res.json({
+      success: true,
+      data: {
+        documentId:    doc.documentId,
+        originalName:  doc.originalName,
+        exportHistory: doc.exportHistory || [],
+        exportRecords,
+        totalExports:  (doc.exportHistory || []).length,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ── GET /api/documents/governance/validate-name ───────────────────────────────
+// Validate a document name against a governance policy naming standard.
+// Query: ?name=...&category=...
+
+router.get("/governance/validate-name", authenticateToken, async (req, res) => {
+  try {
+    const { name, category = "General" } = req.query;
+    if (!name) return res.status(400).json({ error: "name query parameter is required" });
+
+    const policy = await GovernancePolicy.findOne({
+      instituteId:      req.user.instituteName || "",
+      documentCategory: category,
+    });
+
+    if (!policy) return res.json({ success: true, compliant: true, message: "No policy found for category" });
+
+    const result = policy.validateName(name);
+    return res.json({ success: true, ...result, category, enforcementMode: policy.namingStandard?.enforcementMode });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;
+

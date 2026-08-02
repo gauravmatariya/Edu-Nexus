@@ -309,6 +309,20 @@ app.use("/api/features", featureFlagsRoutes);
 const onboardingRoutes = require("./routes/onboarding");
 app.use("/api/onboarding", onboardingRoutes);
 
+// ── Phase: Enterprise Document Lifecycle Management ────────────────────────
+
+// Unified Export Engine (multi-strategy: TEMPLATE_REPLICA, ACCREDITATION_PACK, etc.)
+const exportsRoutes = require("./routes/exports");
+app.use("/api/exports", exportsRoutes);
+
+// Intelligent Archival Management (archive, restore, retention, packages)
+const archivalRoutes = require("./routes/archival");
+app.use("/api/archival", archivalRoutes);
+
+// Data Integrity Verification (on-demand + batch + audit chain)
+const integrityRoutes = require("./routes/integrity");
+app.use("/api/integrity", integrityRoutes);
+
 
 // ── Metrics endpoint (admin-only) ─────────────────────────────────────────
 const { authenticateToken, authorizeRoles } = require("./middleware/auth");
@@ -330,6 +344,7 @@ const { startBackgroundService }            = require("./services/backgroundServ
 const { startScheduledBackups }             = require("./services/backupService");
 const { startDetector: startAnomalyDetector } = require("./services/anomalyDetector");
 const { runAnalysis: runMaintenanceAnalysis } = require("./services/maintenanceAnalyzer");
+const { scheduleCron: scheduleArchivalCron } = require("./services/archivalEngine");
 
 if (env.NODE_ENV !== "test") {
   // Start listening FIRST — Render/cloud sees a running process immediately.
@@ -377,6 +392,9 @@ if (env.NODE_ENV !== "test") {
 
       // Phase 11: Start anomaly detection
       startAnomalyDetector();
+
+      // Enterprise Document Lifecycle: Register nightly archival cron (02:00 AM)
+      scheduleArchivalCron();
 
       // Phase 11: Run initial maintenance analysis after 2 min warm-up
       setTimeout(() => {
