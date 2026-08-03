@@ -15,7 +15,13 @@ const { authenticateToken } = require("../middleware/auth");
 const PYTHON_AI_URL  = process.env.PYTHON_AI_URL  || "http://127.0.0.1:8000/api/v1";
 const CHAT_AI_URL    = `${PYTHON_AI_URL}/chat`;
 
+// ── Startup diagnostic — visible in logs immediately on require() ──────────
+console.log(`[chat.js] PYTHON_AI_URL  = "${PYTHON_AI_URL}"`);
+console.log(`[chat.js] CHAT_AI_URL    = "${CHAT_AI_URL}"`);
+console.log(`[chat.js] AI_ENGINE_API_KEY present = ${!!process.env.AI_ENGINE_API_KEY}`);
+
 router.post("/message", authenticateToken, async (req, res) => {
+  const targetUrl = `${CHAT_AI_URL}/message`;
   try {
     const { message, sessionId, workspaceContext } = req.body;
     const userId = req.user.userId;
@@ -33,14 +39,25 @@ router.post("/message", authenticateToken, async (req, res) => {
       }
     };
 
-    const response = await axios.post(`${CHAT_AI_URL}/message`, payload, {
+    console.log(`[chat.js] → POST ${targetUrl} | user=${userId} | institute=${instituteId}`);
+
+    const response = await axios.post(targetUrl, payload, {
       headers: { "x-api-key": process.env.AI_ENGINE_API_KEY },
       timeout: 30000
     });
 
+    console.log(`[chat.js] ← ${response.status} from ${targetUrl}`);
     res.json(response.data);
   } catch (err) {
-    console.error("POST /api/chat/message error:", err.response?.data || err.message);
+    const status   = err.response?.status;
+    const body     = err.response?.data;
+    const isAxios  = !!err.response;
+    console.error(`[chat.js] POST ${targetUrl} FAILED`);
+    console.error(`  isAxiosError  : ${isAxios}`);
+    console.error(`  httpStatus    : ${status ?? "NO_RESPONSE (network/timeout)"}`);
+    console.error(`  responseBody  : ${JSON.stringify(body ?? null)}`);
+    console.error(`  message       : ${err.message}`);
+    console.error(`  stack         : ${err.stack}`);
     res.status(500).json({ success: false, error: "Failed to connect to AI Engine." });
   }
 });

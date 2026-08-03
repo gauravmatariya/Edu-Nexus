@@ -24,15 +24,14 @@ class GovernanceEngine:
         
         # We need an AI model or a specific string for 'model_used'. 
         # Defaulting to openrouter or the proxy.
+        # AuditEntry schema uses 'action_type' (not 'action') — match the field name
+        # Only pass fields defined in the schema: audit_id, action_type, user_id, institute_id, details, confidence
         entry = AuditEntry(
             audit_id=str(uuid.uuid4()),
-            action=action,
+            action_type=action,
             user_id=user_id,
             institute_id=institute_id,
-            resource_id=resource_id,
-            details=details,
-            severity=severity,
-            model_used="openrouter-default",
+            details=details or {},
         )
         
         try:
