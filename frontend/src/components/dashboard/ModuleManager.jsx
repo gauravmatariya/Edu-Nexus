@@ -1073,14 +1073,16 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
 
   if (autoFillPhase === "dialog") {
     return (
-      <AutoFillDialog
-        moduleName={module.name}
-        moduleIcon={module.icon}
-        fieldCount={fields.length}
-        onAutoFill={handleAutoFill}
-        onManual={() => setAutoFillPhase("form")}
-        onClose={onCancel}
-      />
+      <Portal>
+        <AutoFillDialog
+          moduleName={module.name}
+          moduleIcon={module.icon}
+          fieldCount={fields.length}
+          onAutoFill={handleAutoFill}
+          onManual={() => setAutoFillPhase("form")}
+          onClose={onCancel}
+        />
+      </Portal>
     );
   }
 
@@ -1355,21 +1357,25 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
       </div>
 
       {showMissing && autoFillData?.missing?.length > 0 && (
-        <MissingFieldsPopup
-          missingFields={autoFillData.missing}
-          values={values}
-          onValueChange={(fieldName, val) => setValues(prev => ({...prev, [fieldName]: val}))}
-          onClose={() => setShowMissing(false)}
-          onDone={() => setShowMissing(false)}
-        />
+        <Portal>
+          <MissingFieldsPopup
+            missingFields={autoFillData.missing}
+            values={values}
+            onValueChange={(fieldName, val) => setValues(prev => ({...prev, [fieldName]: val}))}
+            onClose={() => setShowMissing(false)}
+            onDone={() => setShowMissing(false)}
+          />
+        </Portal>
       )}
 
       {showConflicts && autoFillData?.conflicts?.length > 0 && (
-        <ConflictResolver
-          conflicts={autoFillData.conflicts}
-          onResolve={handleResolveConflict}
-          onClose={() => setShowConflicts(false)}
-        />
+        <Portal>
+          <ConflictResolver
+            conflicts={autoFillData.conflicts}
+            onResolve={handleResolveConflict}
+            onClose={() => setShowConflicts(false)}
+          />
+        </Portal>
       )}
     </form>
   );

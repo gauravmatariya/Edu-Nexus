@@ -29,6 +29,7 @@ import AutoFillPreview   from "./AutoFillPreview";
 import MissingFieldsPopup from "./MissingFieldsPopup";
 import ConflictResolver  from "./ConflictResolver";
 import { analyzeAutoFill, learnAutoFill } from "../../services/api";
+import Portal from "../common/Portal";
 
 // ── Icons ──────────────────────────────────────────────────────────────────
 function BackIcon()    { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>; }
@@ -281,14 +282,16 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
   // ── Auto Fill Dialog Phase ────────────────────────────────────────
   if (autoFillPhase === "dialog") {
     return (
-      <AutoFillDialog
-        moduleName={assignment.moduleName}
-        moduleIcon={assignment.moduleIcon}
-        fieldCount={fields.length}
-        onAutoFill={handleAutoFill}
-        onManual={() => setAutoFillPhase("form")}
-        onClose={onBack}
-      />
+      <Portal>
+        <AutoFillDialog
+          moduleName={assignment.moduleName}
+          moduleIcon={assignment.moduleIcon}
+          fieldCount={fields.length}
+          onAutoFill={handleAutoFill}
+          onManual={() => setAutoFillPhase("form")}
+          onClose={onBack}
+        />
+      </Portal>
     );
   }
 
@@ -487,22 +490,26 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
 
       {/* Missing Fields Popup */}
       {showMissing && autoFillData?.missing?.length > 0 && (
-        <MissingFieldsPopup
-          missingFields={autoFillData.missing}
-          values={values}
-          onValueChange={handleMissingValueChange}
-          onClose={() => setShowMissing(false)}
-          onDone={() => setShowMissing(false)}
-        />
+        <Portal>
+          <MissingFieldsPopup
+            missingFields={autoFillData.missing}
+            values={values}
+            onValueChange={handleMissingValueChange}
+            onClose={() => setShowMissing(false)}
+            onDone={() => setShowMissing(false)}
+          />
+        </Portal>
       )}
 
       {/* Conflict Resolver */}
       {showConflicts && autoFillData?.conflicts?.length > 0 && (
-        <ConflictResolver
-          conflicts={autoFillData.conflicts}
-          onResolve={handleResolveConflict}
-          onClose={() => setShowConflicts(false)}
-        />
+        <Portal>
+          <ConflictResolver
+            conflicts={autoFillData.conflicts}
+            onResolve={handleResolveConflict}
+            onClose={() => setShowConflicts(false)}
+          />
+        </Portal>
       )}
     </div>
   );
