@@ -14,30 +14,30 @@
 require("dotenv").config();
 const { z } = require("zod");
 
-// ── Schema ────────────────────────────────────────────────────────────────
-const envSchema = z.object({
-  // ── Server ──────────────────────────────────────────────────────────────
-  NODE_ENV:   z.enum(["development", "production", "test"]).default("development"),
-  PORT:       z.coerce.number().int().positive().default(5000),
+  const isProd = process.env.NODE_ENV === "production";
+  const envSchema = z.object({
+    // ── Server ──────────────────────────────────────────────────────────────
+    NODE_ENV:   z.enum(["development", "production", "test"]).default("development"),
+    PORT:       z.coerce.number().int().positive().default(5000),
 
-  // ── Database (REQUIRED) ──────────────────────────────────────────────────
-  MONGODB_URI: z.string().min(10, "MONGODB_URI must be a valid MongoDB connection string"),
+    // ── Database (REQUIRED) ──────────────────────────────────────────────────
+    MONGODB_URI: z.string().min(10, "MONGODB_URI must be a valid MongoDB connection string"),
 
-  // ── JWT (REQUIRED) ───────────────────────────────────────────────────────
-  JWT_SECRET:         z.string().min(20, "JWT_SECRET must be at least 20 characters"),
-  JWT_REFRESH_SECRET: z.string().min(20).default("EduNexus_Refresh_SecretKey_2026!"),
-  JWT_EXPIRES_IN:     z.string().default("15m"),
-  JWT_REFRESH_EXPIRES_IN: z.string().default("7d"),
+    // ── JWT (REQUIRED) ───────────────────────────────────────────────────────
+    JWT_SECRET:         z.string().min(20, "JWT_SECRET must be at least 20 characters"),
+    JWT_REFRESH_SECRET: z.string().min(20).default("EduNexus_Refresh_SecretKey_2026!"),
+    JWT_EXPIRES_IN:     z.string().default("15m"),
+    JWT_REFRESH_EXPIRES_IN: z.string().default("7d"),
 
-  // ── CORS ─────────────────────────────────────────────────────────────────
-  ALLOWED_ORIGINS: z.string().default("http://localhost:3000,http://127.0.0.1:3000"),
-  FRONTEND_URL:    z.string().default("http://localhost:3000"),
+    // ── CORS ─────────────────────────────────────────────────────────────────
+    ALLOWED_ORIGINS: z.string().default("http://localhost:3000,http://127.0.0.1:3000"),
+    FRONTEND_URL:    z.string().default("http://localhost:3000"),
 
-  // ── AI Backend ───────────────────────────────────────────────────────────
-  PYTHON_AI_URL:       z.string().url().default("http://127.0.0.1:8000/api/v1"),
-  KNOWLEDGE_AI_URL:    z.string().default("http://127.0.0.1:8000/api/v1/knowledge"),
-  COPILOT_AI_URL:      z.string().default("http://127.0.0.1:8000/api/v1/copilot"),
-  AI_BACKEND_API_KEY:  z.string().default(""),
+    // ── AI Backend ───────────────────────────────────────────────────────────
+    PYTHON_AI_URL:       isProd ? z.string().url() : z.string().url().default("http://127.0.0.1:8000/api/v1"),
+    KNOWLEDGE_AI_URL:    isProd ? z.string().url() : z.string().url().default("http://127.0.0.1:8000/api/v1/knowledge"),
+    COPILOT_AI_URL:      isProd ? z.string().url() : z.string().url().default("http://127.0.0.1:8000/api/v1/copilot"),
+    AI_BACKEND_API_KEY:  z.string().default(""),
 
   // ── Queue & Background Jobs ───────────────────────────────────────────────
   MAX_CONCURRENT_JOBS:  z.coerce.number().int().min(1).max(20).default(3),

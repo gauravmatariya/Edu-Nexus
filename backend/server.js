@@ -357,6 +357,7 @@ if (env.NODE_ENV !== "test") {
       port:        PORT,
       environment: env.NODE_ENV,
       frontend:    env.FRONTEND_URL,
+      aiBackend:   env.PYTHON_AI_URL,
     });
 
     // Render keep-alive ping (prevents spin-down on free tier)

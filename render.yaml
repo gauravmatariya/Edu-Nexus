@@ -22,3 +22,9 @@ services:
         sync: false
       - key: GOOGLE_REDIRECT_URI
         value: https://edu-nexus-backend.onrender.com/auth/google/callback
+      - key: PYTHON_AI_URL
+        value: http://ai-backend:8000/api/v1
+      - key: KNOWLEDGE_AI_URL
+        value: http://ai-backend:8000/api/v1/knowledge
+      - key: COPILOT_AI_URL
+        value: http://ai-backend:8000/api/v1/copilot
