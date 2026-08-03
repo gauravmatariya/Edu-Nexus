@@ -80,14 +80,20 @@
 /* ── Tabs ────────────────────────────────────────────────────────────────── */
 .ii-tabs {
   display: flex;
-  gap: 8px;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: var(--radius-xl);
-  padding: 6px;
+  gap: 4px;
+  background: rgba(10, 10, 20, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 6px 8px;
   overflow-x: auto;
   scrollbar-width: none;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  margin-bottom: 4px;
+  position: relative;
 }
 
 .ii-tabs::-webkit-scrollbar { display: none; }
@@ -95,28 +101,58 @@
 .ii-tab {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
-  border-radius: var(--radius-lg);
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 12px;
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 14px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition:
+    color 0.25s ease,
+    background 0.25s ease,
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.25s ease;
   white-space: nowrap;
+  letter-spacing: 0.01em;
+  position: relative;
+  z-index: 1;
 }
 
-.ii-tab:hover { color: rgba(255, 255, 255, 0.9); background: rgba(255, 255, 255, 0.03); }
+.ii-tab:hover {
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.05);
+  transform: translateY(-1px);
+}
+
+.ii-tab:hover .tab-icon {
+  transform: scale(1.2) rotate(-5deg);
+}
+
 .ii-tab.active {
-  background: rgba(255, 255, 255, 0.1);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.25) 0%, rgba(139, 92, 246, 0.15) 100%);
   color: #ffffff;
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  font-weight: 650;
+  box-shadow:
+    0 0 0 1px rgba(99, 102, 241, 0.35),
+    0 4px 16px rgba(99, 102, 241, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transform: translateY(-1px);
 }
 
-.tab-icon { font-size: 16px; }
+.ii-tab.active .tab-icon {
+  transform: scale(1.15);
+  filter: drop-shadow(0 0 6px rgba(139, 92, 246, 0.7));
+}
+
+.tab-icon {
+  font-size: 15px;
+  line-height: 1;
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease;
+  display: inline-flex;
+}
 
 /* ── Content area ────────────────────────────────────────────────────────── */
 .ii-content { display: flex; flex-direction: column; gap: var(--spacing-6); }
@@ -664,29 +700,40 @@ body.light-theme .ii-title {
   animation: ii-gradient-shift 8s ease infinite !important;
 }
 
-/* ── Premium tab underline indicator ── */
+/* ── Premium tab – refined overrides ── */
 .ii-tab {
   position: relative;
-  transition: color 0.2s ease, background 0.2s ease !important;
-  font-weight: 500 !important;
-  border-radius: 10px !important;
+  border-radius: 12px !important;
 }
+
+/* Glowing dot indicator at bottom of active tab */
 .ii-tab::after {
   content: '';
   position: absolute;
-  bottom: -5px; left: 8px; right: 8px;
-  height: 2px;
-  background: linear-gradient(90deg, var(--color-accent-indigo, #6366F1), var(--color-accent-violet, #8B5CF6));
-  border-radius: 1px;
-  transform: scaleX(0);
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%) scaleX(0);
+  width: 20px;
+  height: 3px;
+  background: linear-gradient(90deg, #6366F1, #8B5CF6, #a78bfa);
+  border-radius: 100px;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+  opacity: 0;
 }
-.ii-tab.active::after { transform: scaleX(1); }
+
+.ii-tab.active::after {
+  transform: translateX(-50%) scaleX(1);
+  opacity: 1;
+}
+
 .ii-tab.active {
-  background: linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(139,92,246,0.08) 100%) !important;
-  color: var(--color-accent-indigo, #6366F1) !important;
+  background: linear-gradient(135deg, rgba(99,102,241,0.22) 0%, rgba(139,92,246,0.12) 100%) !important;
+  color: #c4b5fd !important;
   font-weight: 700 !important;
-  box-shadow: 0 0 0 1px rgba(99,102,241,0.2) !important;
+  box-shadow:
+    0 0 0 1px rgba(99,102,241,0.3),
+    0 4px 20px rgba(99,102,241,0.18),
+    inset 0 1px 0 rgba(255,255,255,0.08) !important;
 }
 
 /* ── Metric card enterprise depth ── */

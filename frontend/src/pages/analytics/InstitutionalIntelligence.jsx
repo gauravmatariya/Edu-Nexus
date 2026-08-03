@@ -237,18 +237,28 @@ export default function InstitutionalIntelligence({ user, onBack }) {
       </div>
 
       {/* Tab navigation */}
-      <div className="ii-tabs">
-        {TABS.map(tab => (
-          <button
+      <motion.div
+        className="ii-tabs"
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: "easeOut" }}
+      >
+        {TABS.map((tab, i) => (
+          <motion.button
             key={tab}
             className={`ii-tab ${activeTab === tab ? "active" : ""}`}
             onClick={() => setActiveTab(tab)}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: i * 0.05, ease: "easeOut" }}
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.95 }}
           >
             <span className="tab-icon">{TAB_ICONS[tab]}</span>
             {tab}
-          </button>
+          </motion.button>
         ))}
-      </div>
+      </motion.div>
 
       {/* Tab content */}
       <AnimatePresence mode="wait">
