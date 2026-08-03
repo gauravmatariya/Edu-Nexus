@@ -115,7 +115,7 @@ router.post(
       const response = await axios.post(`${PYTHON_AI_URL}/document/analyze`, form, {
         headers: { 
             ...form.getHeaders(),
-            "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key"
+            "x-api-key": process.env.AI_ENGINE_API_KEY
         },
         maxBodyLength: Infinity,
         timeout: 180000, // 3 minutes timeout for multi-pass large document analysis
@@ -228,7 +228,7 @@ router.post(
       const response = await axios.post(`${PYTHON_AI_URL}/document/analyze`, form, {
         headers: { 
             ...form.getHeaders(),
-            "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key"
+            "x-api-key": process.env.AI_ENGINE_API_KEY
         },
         maxBodyLength: Infinity,
         timeout: 90000, // 90 seconds timeout for large documents
@@ -341,7 +341,7 @@ router.get(
   async (req, res) => {
     try {
       const response = await axios.get(`${PYTHON_AI_URL}/status`, {
-        headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+        headers: { "x-api-key": process.env.AI_ENGINE_API_KEY }
       });
       return res.json(response.data);
     } catch (err) {
@@ -365,7 +365,7 @@ router.get(
   async (req, res) => {
     try {
       const response = await axios.get(`${PYTHON_AI_URL}/test`, {
-        headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+        headers: { "x-api-key": process.env.AI_ENGINE_API_KEY }
       });
       return res.json(response.data);
     } catch (err) {
@@ -433,7 +433,7 @@ module.exports.analyticsProxy = analyticsProxyRouter;
 // ── Phase 6 Intelligence Router ─────────────────────────────────────────────
 
 const intelligenceRouter = express.Router();
-const AI_API_KEY = process.env.AI_ENGINE_API_KEY || "super_secret_internal_key";
+const AI_API_KEY = process.env.AI_ENGINE_API_KEY;
 
 const aiHeaders = () => ({
   "Content-Type": "application/json",

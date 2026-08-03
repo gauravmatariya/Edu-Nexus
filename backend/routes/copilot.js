@@ -26,7 +26,7 @@ router.post("/recommendations", authenticateToken, async (req, res) => {
       section_id: sectionId || null,
       recent_changes: recentChanges || null
     }, {
-      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY },
       timeout: 10000
     });
 
@@ -52,7 +52,7 @@ router.post("/analyze", authenticateToken, async (req, res) => {
       section_id: sectionId || null,
       recent_changes: recentChanges || null
     }, {
-      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY },
       timeout: 10000
     });
 
@@ -66,7 +66,7 @@ router.post("/analyze", authenticateToken, async (req, res) => {
 router.get("/status", authenticateToken, async (req, res) => {
   try {
     const response = await axios.get(`${COPILOT_AI_URL}/status`, {
-      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY },
       timeout: 5000
     });
     res.json(response.data);

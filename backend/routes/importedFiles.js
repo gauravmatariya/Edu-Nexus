@@ -268,7 +268,7 @@ router.post("/upload", authenticateToken, (req, res, next) => {
         headers: cleanedHeaders,
         rows: cleanedRows.slice(0, 5)
       }, {
-        headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+        headers: { "x-api-key": process.env.AI_ENGINE_API_KEY }
       });
       
       const aiModules = response.data.modules;

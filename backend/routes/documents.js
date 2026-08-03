@@ -249,7 +249,7 @@ router.post("/:documentId/analyze", authenticateToken, async (req, res) => {
       const response = await axios.post(`${PYTHON_AI_URL}/document/analyze`, form, {
         headers: {
           ...form.getHeaders(),
-          "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key",
+          "x-api-key": process.env.AI_ENGINE_API_KEY,
         },
         maxBodyLength: Infinity,
         timeout: 180000,

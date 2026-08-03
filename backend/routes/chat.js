@@ -28,7 +28,7 @@ router.post("/message", authenticateToken, async (req, res) => {
     };
 
     const response = await axios.post(`${COPILOT_AI_URL}/message`, payload, {
-      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" },
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY },
       timeout: 30000
     });
 
@@ -59,7 +59,7 @@ router.get("/stream", authenticateToken, async (req, res) => {
 
         const response = await axios.post(`${COPILOT_AI_URL}/stream`, payload, {
             headers: { 
-                "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key",
+                "x-api-key": process.env.AI_ENGINE_API_KEY,
                 "Accept": "text/event-stream"
             },
             responseType: 'stream'

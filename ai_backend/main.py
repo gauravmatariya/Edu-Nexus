@@ -30,6 +30,12 @@ setup_logging(log_level=settings.LOG_LEVEL, enable_json_logs=True)
 def validate_ai_providers():
     logger = logging.getLogger("ai_backend.startup")
     
+    # --- Auth Diagnostics ---
+    ai_engine_key = settings.AI_ENGINE_API_KEY
+    masked_key = f"{ai_engine_key[:4]}...{ai_engine_key[-4:]}" if ai_engine_key and len(ai_engine_key) > 8 else "***"
+    logger.info(f"AI_ENGINE_API_KEY loaded: {masked_key} (Source: Environment Variables)")
+    # ------------------------
+    
     groq_key = settings.GROQ_API_KEY
     or_key = settings.OPENROUTER_API_KEY
 

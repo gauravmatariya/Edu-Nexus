@@ -50,10 +50,8 @@ class Settings(BaseSettings):
     LLM_CACHE_TTL_SECONDS: int = 3600  # Cache LLM responses for 1 hour
 
     # Security/Environment
-    API_KEY: str = "super_secret_internal_key"  # Replace in prod
-    AI_ENGINE_API_KEY: str = (
-        "super_secret_internal_key"  # Keeping for backward compatibility
-    )
+    API_KEY: str
+    AI_ENGINE_API_KEY: str
     FRONTEND_URL: str = "http://localhost:3000"
     MAX_UPLOAD_SIZE: int = 52428800  # 50 MB
     MAX_FILE_SIZE_MB: int = 50

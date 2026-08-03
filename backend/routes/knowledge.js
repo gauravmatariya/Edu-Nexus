@@ -292,7 +292,7 @@ router.post("/merge", authenticateToken, authorizeRoles("super_admin", "universi
       user_id: userId,
       institute_id: instituteId
     }, {
-      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY }
     });
 
     res.json(response.data);
@@ -314,7 +314,7 @@ router.post("/rollback", authenticateToken, authorizeRoles("super_admin", "unive
       user_id: userId,
       institute_id: instituteId
     }, {
-      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY }
     });
 
     res.json(response.data);
@@ -329,7 +329,7 @@ router.get("/history", authenticateToken, async (req, res) => {
     const { recordId } = req.query;
     const response = await axios.get(`${KNOWLEDGE_AI_URL}/history`, {
       params: { record_id: recordId },
-      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY }
     });
     res.json(response.data);
   } catch (err) {
@@ -343,7 +343,7 @@ router.get("/statistics", authenticateToken, authorizeRoles("super_admin", "univ
     const instituteId = req.user.instituteName;
     const response = await axios.get(`${KNOWLEDGE_AI_URL}/statistics`, {
       params: { institute_id: instituteId },
-      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY || "super_secret_internal_key" }
+      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY }
     });
     res.json(response.data);
   } catch (err) {

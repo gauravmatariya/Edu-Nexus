@@ -4,7 +4,10 @@ import os
 import sys
 
 BASE_URL = "http://127.0.0.1:8099/api/v1"
-API_KEY = "super_secret_internal_key"
+import os
+from dotenv import load_dotenv
+load_dotenv()
+API_KEY = os.getenv("AI_ENGINE_API_KEY", "")
 
 # Create a simple test file
 test_content = """Student Registration Form
