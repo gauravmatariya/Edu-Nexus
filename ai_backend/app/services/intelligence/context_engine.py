@@ -170,12 +170,13 @@ class InstitutionalContextEngine:
                     completion_pct = round(filled_fields / total_fields * 100, 1)
 
             # Collect validation issues from history
+            # NOTE: validation_issues is typed List[Dict[str, Any]] — wrap strings in dicts
             history = assigned.get("history", [])
             for entry in history[-5:]:
                 if entry.get("action") == "validation_failed":
                     issue = entry.get("reason", "")
                     if issue:
-                        validation_issues.append(issue)
+                        validation_issues.append({"message": issue})
 
         return ModuleContext(
             module_id=module_id,

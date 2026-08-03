@@ -27,6 +27,8 @@ class ReasoningEngine:
         system_prompt = CONTEXT_AWARE_RECOMMENDATION_PROMPT.format(
             role=context.role,
             department=context.department or "Not specified",
+            current_view=context.current_view or "Not specified",
+            document_category=context.document_category or "Not specified",
             workspace_context=self._format_workspace(context),
             accreditation_state=self._format_accreditation(context),
             recent_history=self._format_history(context),

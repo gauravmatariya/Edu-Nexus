@@ -37,7 +37,9 @@ const { z } = require("zod");
     PYTHON_AI_URL:       isProd ? z.string().url() : z.string().url().default("http://127.0.0.1:8000/api/v1"),
     KNOWLEDGE_AI_URL:    isProd ? z.string().url() : z.string().url().default("http://127.0.0.1:8000/api/v1/knowledge"),
     COPILOT_AI_URL:      isProd ? z.string().url() : z.string().url().default("http://127.0.0.1:8000/api/v1/copilot"),
-    AI_BACKEND_API_KEY:  z.string().default(""),
+    // AI_ENGINE_API_KEY is the shared secret used by ALL proxy routes (chat, copilot, knowledge, autofill, etc.)
+    // AI_BACKEND_API_KEY was a duplicate alias — now replaced by the canonical name.
+    AI_ENGINE_API_KEY:   z.string().min(16, "AI_ENGINE_API_KEY must be at least 16 characters — set it in your .env file"),
 
   // ── Queue & Background Jobs ───────────────────────────────────────────────
   MAX_CONCURRENT_JOBS:  z.coerce.number().int().min(1).max(20).default(3),

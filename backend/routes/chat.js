@@ -1,5 +1,9 @@
 /**
  * routes/chat.js — AI Conversational Interface Proxy
+ *
+ * NOTE: This proxy routes to the Python /api/v1/chat endpoint, NOT /api/v1/copilot.
+ * PYTHON_AI_URL is the correct base (e.g. https://host/api/v1).
+ * COPILOT_AI_URL points to /api/v1/copilot and is used by the copilot.js route only.
  */
 
 const express = require("express");
@@ -7,7 +11,9 @@ const axios   = require("axios");
 const router  = express.Router();
 const { authenticateToken } = require("../middleware/auth");
 
-const COPILOT_AI_URL = process.env.COPILOT_AI_URL || "http://127.0.0.1:8000/api/v1/chat";
+// Derive chat URL from PYTHON_AI_URL base — the Python chat router lives at /api/v1/chat
+const PYTHON_AI_URL  = process.env.PYTHON_AI_URL  || "http://127.0.0.1:8000/api/v1";
+const CHAT_AI_URL    = `${PYTHON_AI_URL}/chat`;
 
 router.post("/message", authenticateToken, async (req, res) => {
   try {
@@ -27,7 +33,7 @@ router.post("/message", authenticateToken, async (req, res) => {
       }
     };
 
-    const response = await axios.post(`${COPILOT_AI_URL}/message`, payload, {
+    const response = await axios.post(`${CHAT_AI_URL}/message`, payload, {
       headers: { "x-api-key": process.env.AI_ENGINE_API_KEY },
       timeout: 30000
     });
@@ -57,7 +63,7 @@ router.get("/stream", authenticateToken, async (req, res) => {
             }
         };
 
-        const response = await axios.post(`${COPILOT_AI_URL}/stream`, payload, {
+        const response = await axios.post(`${CHAT_AI_URL}/stream`, payload, {
             headers: { 
                 "x-api-key": process.env.AI_ENGINE_API_KEY,
                 "Accept": "text/event-stream"
