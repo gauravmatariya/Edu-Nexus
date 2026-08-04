@@ -1205,6 +1205,78 @@ function ExcelManager({ onRefresh, showToast }) {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
+  // LEVEL 1b — Recycle Bin View
+  // ─────────────────────────────────────────────────────────────────────────
+  if (view === VIEW_BIN) {
+    return (
+      <div className="animate-fade-in" style={{ padding: "1.5rem 0" }}>
+        <button
+          onClick={() => setView(VIEW_LIST)}
+          style={{
+            background: "none", border: "none", color: "var(--text-secondary)",
+            cursor: "pointer", fontSize: "0.9rem", marginBottom: "1.5rem",
+            display: "flex", alignItems: "center", gap: "6px",
+          }}
+        >
+          ← Back to Data Manager
+        </button>
+        <h2 style={{ marginBottom: "1rem", color: "var(--text-primary)", fontSize: "1.2rem" }}>
+          🗑️ Recycle Bin
+        </h2>
+        {binLoading && <p style={{ color: "var(--text-secondary)" }}>Loading...</p>}
+        {!binLoading && binEntries.length === 0 && (
+          <div style={{
+            padding: "3rem", textAlign: "center", color: "var(--text-secondary)",
+            border: "1px dashed var(--surface-border)", borderRadius: "var(--radius-lg)",
+          }}>
+            <div style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>✅</div>
+            Recycle Bin is empty
+          </div>
+        )}
+        {!binLoading && binEntries.map(entry => (
+          <div key={entry.binId} style={{
+            display: "flex", alignItems: "center", justifyContent: "space-between",
+            padding: "1rem 1.25rem", borderRadius: "var(--radius-md)",
+            border: "1px solid rgba(239,68,68,0.2)",
+            background: "rgba(239,68,68,0.04)", marginBottom: "0.75rem",
+          }}>
+            <div>
+              <strong style={{ color: "var(--text-primary)", fontSize: "0.95rem" }}>
+                {entry.icon || "📁"} {entry.name}
+              </strong>
+              <div style={{ color: "var(--text-secondary)", fontSize: "0.8rem", marginTop: "3px" }}>
+                {entry.moduleIds?.length || 0} modules • Deleted {new Date(entry.deletedAt).toLocaleDateString()}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <button
+                onClick={() => handleRestoreFromBin(entry.binId, entry.name)}
+                style={{
+                  background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.3)",
+                  color: "#10b981", padding: "5px 12px", borderRadius: "var(--radius-sm)",
+                  cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
+                }}
+              >
+                ↶ Restore
+              </button>
+              <button
+                onClick={() => handlePurgeFromBin(entry.binId, entry.name)}
+                style={{
+                  background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)",
+                  color: "#ef4444", padding: "5px 12px", borderRadius: "var(--radius-sm)",
+                  cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
+                }}
+              >
+                Delete Forever
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
   // LEVEL 1 — Data Manager (bundle list)
   // ─────────────────────────────────────────────────────────────────────────
   return (
@@ -1325,75 +1397,6 @@ function ExcelManager({ onRefresh, showToast }) {
               </div>
             );
           })}
-        </div>
-      )}
-    </div>
-
-      {/* ── Recycle Bin view ────────────────────────────────────────────────────── */}
-      {view === VIEW_BIN && (
-        <div style={{ padding: "1.5rem 0" }}>
-          <button
-            onClick={() => setView(VIEW_LIST)}
-            style={{
-              background: "none", border: "none", color: "var(--text-secondary)",
-              cursor: "pointer", fontSize: "0.9rem", marginBottom: "1.5rem",
-              display: "flex", alignItems: "center", gap: "6px",
-            }}
-          >
-            ← Back to Data Manager
-          </button>
-          <h2 style={{ marginBottom: "1rem", color: "var(--text-primary)", fontSize: "1.2rem" }}>
-            🗑️ Recycle Bin
-          </h2>
-          {binLoading && <p style={{ color: "var(--text-secondary)" }}>Loading...</p>}
-          {!binLoading && binEntries.length === 0 && (
-            <div style={{
-              padding: "3rem", textAlign: "center", color: "var(--text-secondary)",
-              border: "1px dashed var(--surface-border)", borderRadius: "var(--radius-lg)",
-            }}>
-              <div style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>✅</div>
-              Recycle Bin is empty
-            </div>
-          )}
-          {!binLoading && binEntries.map(entry => (
-            <div key={entry.binId} style={{
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-              padding: "1rem 1.25rem", borderRadius: "var(--radius-md)",
-              border: "1px solid rgba(239,68,68,0.2)",
-              background: "rgba(239,68,68,0.04)", marginBottom: "0.75rem",
-            }}>
-              <div>
-                <strong style={{ color: "var(--text-primary)", fontSize: "0.95rem" }}>
-                  {entry.icon || "📁"} {entry.name}
-                </strong>
-                <div style={{ color: "var(--text-secondary)", fontSize: "0.8rem", marginTop: "3px" }}>
-                  {entry.moduleIds?.length || 0} modules • Deleted {new Date(entry.deletedAt).toLocaleDateString()}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: "0.5rem" }}>
-                <button
-                  onClick={() => handleRestoreFromBin(entry.binId, entry.name)}
-                  style={{
-                    background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.3)",
-                    color: "#10b981", padding: "5px 12px", borderRadius: "var(--radius-sm)",
-                    cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
-                  }}
-                >
-                  ↶ Restore
-                </button>
-                <button
-                  onClick={() => handlePurgeFromBin(entry.binId, entry.name)}
-                  style={{
-                    background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)",
-                    color: "#ef4444", padding: "5px 12px", borderRadius: "var(--radius-sm)",
-                    cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
-                  }}
-                >
-                  Delete Forever
-                </button>
-              </div>
-            </div>
-          ))}
         </div>
       )}
     </div>
