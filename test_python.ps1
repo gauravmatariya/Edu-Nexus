@@ -1,0 +1,3 @@
+Start-Process -FilePath 'uvicorn' -ArgumentList 'main:app','--port','8001' -WorkingDirectory 'c:\Users\PC\OneDrive\Desktop\Edunexus\ai_backend' -RedirectStandardOutput 'c:\Users\PC\OneDrive\Desktop\Edunexus\py_test_out.log' -RedirectStandardError 'c:\Users\PC\OneDrive\Desktop\Edunexus\py_test_err.log'
+Start-Sleep -Seconds 5
+curl.exe -s -X POST http://127.0.0.1:8001/api/v1/chat/message -H "Content-Type: application/json" -H "x-api-key: 4f9dd662a43ef1530f3db303076c12259bb16db34965702fd99abe5bed92d599" -d "{\"message\": \"hello\", \"context\": {\"user_id\": \"u1\", \"institute_id\": \"i1\", \"role\": \"admin\"}}"
