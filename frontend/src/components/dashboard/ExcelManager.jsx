@@ -2,9 +2,10 @@ import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
-import { fetchRecords, fetchModules, fetchBundles, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail } from "../../services/api";
+import { fetchRecords, fetchModules, fetchBundles, fetchBin, restoreFromBin, permanentlyDeleteFromBin, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail } from "../../services/api";
 import { useSSE } from "../../hooks/useSSE";
 import * as XLSX from "xlsx";
+
 
 /**
  * ExcelManager — "Data Manager" — three-level navigation:
@@ -56,6 +57,7 @@ const SECTION_HEADERS = {
 const VIEW_LIST    = "list";    // Level 1 — bundle list
 const VIEW_BUNDLE  = "bundle";  // Level 2 — bundle detail (module grid)
 const VIEW_MODULE  = "module";  // Level 3 — read-only module form
+const VIEW_BIN     = "bin";     // Level 1b — Recycle Bin
 
 function ExcelManager({ onRefresh, showToast }) {
   // ── Navigation state ─────────────────────────────────────────────────────
@@ -66,6 +68,9 @@ function ExcelManager({ onRefresh, showToast }) {
 
   const [selectedBundleId, setSelectedBundleId] = useState(null);
   const [selectedModuleId, setSelectedModuleId] = useState(null);
+  // ── Recycle Bin state ─────────────────────────────────────────────────────
+  const [binEntries,  setBinEntries]  = useState([]);
+  const [binLoading,  setBinLoading]  = useState(false);
 
   useEffect(() => {
     const handleGlobalClick = (e) => {
@@ -523,6 +528,47 @@ function ExcelManager({ onRefresh, showToast }) {
     setView(VIEW_BUNDLE);
     setExpandedModule(null);
   };
+  // ── Recycle Bin handlers ──────────────────────────────────────────────────
+  const openBinView = async () => {
+    setView(VIEW_BIN);
+    setBinLoading(true);
+    try {
+      const res = await fetchBin();
+      setBinEntries(res.data || []);
+    } catch (err) {
+      console.error("Bin fetch error:", err);
+      showToast?.("Failed to load Recycle Bin", "error");
+    } finally {
+      setBinLoading(false);
+    }
+  };
+
+  const handleRestoreFromBin = async (binId, name) => {
+    try {
+      await restoreFromBin(binId);
+      showToast?.(`✅ "${name}" restored to Data Manager`, "success");
+      // Remove from bin list and refresh main data
+      setBinEntries(prev => prev.filter(e => e.binId !== binId));
+      loadBundles();
+      loadModules();
+    } catch (err) {
+      console.error("Restore error:", err);
+      showToast?.("Failed to restore collection", "error");
+    }
+  };
+
+  const handlePurgeFromBin = async (binId, name) => {
+    if (!window.confirm(`Permanently delete "${name}"? This cannot be undone.`)) return;
+    try {
+      await permanentlyDeleteFromBin(binId, false);
+      showToast?.(`🗑 "${name}" permanently deleted`, "success");
+      setBinEntries(prev => prev.filter(e => e.binId !== binId));
+    } catch (err) {
+      console.error("Purge error:", err);
+      showToast?.("Failed to permanently delete collection", "error");
+    }
+  };
+
 
   // ── Knowledge History state ──────────────────────────────────────────────
   const [knowledgeData,   setKnowledgeData]   = useState(null);   // knowledge records for current record
@@ -1189,7 +1235,20 @@ function ExcelManager({ onRefresh, showToast }) {
         >
           ↻ Refresh
         </button>
+        <button
+          title="Recycle Bin"
+          onClick={openBinView}
+          style={{
+            background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)",
+            color: "#ef4444", padding: "6px 12px",
+            borderRadius: "var(--radius-sm)", fontSize: "0.85rem",
+            cursor: "pointer", display: "flex", alignItems: "center", gap: "5px",
+          }}
+        >
+          🗑️ Recycle Bin
+        </button>
       </PageHeader>
+
 
       {/* Empty state */}
       {visibleModules.length === 0 && (
@@ -1266,6 +1325,75 @@ function ExcelManager({ onRefresh, showToast }) {
               </div>
             );
           })}
+        </div>
+      )}
+    </div>
+
+      {/* ── Recycle Bin view ────────────────────────────────────────────────────── */}
+      {view === VIEW_BIN && (
+        <div style={{ padding: "1.5rem 0" }}>
+          <button
+            onClick={() => setView(VIEW_LIST)}
+            style={{
+              background: "none", border: "none", color: "var(--text-secondary)",
+              cursor: "pointer", fontSize: "0.9rem", marginBottom: "1.5rem",
+              display: "flex", alignItems: "center", gap: "6px",
+            }}
+          >
+            ← Back to Data Manager
+          </button>
+          <h2 style={{ marginBottom: "1rem", color: "var(--text-primary)", fontSize: "1.2rem" }}>
+            🗑️ Recycle Bin
+          </h2>
+          {binLoading && <p style={{ color: "var(--text-secondary)" }}>Loading...</p>}
+          {!binLoading && binEntries.length === 0 && (
+            <div style={{
+              padding: "3rem", textAlign: "center", color: "var(--text-secondary)",
+              border: "1px dashed var(--surface-border)", borderRadius: "var(--radius-lg)",
+            }}>
+              <div style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>✅</div>
+              Recycle Bin is empty
+            </div>
+          )}
+          {!binLoading && binEntries.map(entry => (
+            <div key={entry.binId} style={{
+              display: "flex", alignItems: "center", justifyContent: "space-between",
+              padding: "1rem 1.25rem", borderRadius: "var(--radius-md)",
+              border: "1px solid rgba(239,68,68,0.2)",
+              background: "rgba(239,68,68,0.04)", marginBottom: "0.75rem",
+            }}>
+              <div>
+                <strong style={{ color: "var(--text-primary)", fontSize: "0.95rem" }}>
+                  {entry.icon || "📁"} {entry.name}
+                </strong>
+                <div style={{ color: "var(--text-secondary)", fontSize: "0.8rem", marginTop: "3px" }}>
+                  {entry.moduleIds?.length || 0} modules • Deleted {new Date(entry.deletedAt).toLocaleDateString()}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                <button
+                  onClick={() => handleRestoreFromBin(entry.binId, entry.name)}
+                  style={{
+                    background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.3)",
+                    color: "#10b981", padding: "5px 12px", borderRadius: "var(--radius-sm)",
+                    cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
+                  }}
+                >
+                  ↶ Restore
+                </button>
+                <button
+                  onClick={() => handlePurgeFromBin(entry.binId, entry.name)}
+                  style={{
+                    background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)",
+                    color: "#ef4444", padding: "5px 12px", borderRadius: "var(--radius-sm)",
+                    cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
+                  }}
+                >
+                  Delete Forever
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

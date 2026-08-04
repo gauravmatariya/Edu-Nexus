@@ -67,6 +67,10 @@ const moduleSchema = new mongoose.Schema({
   hasTemplate:  { type: Boolean, default: false },
   templateVersion: { type: Number, default: 0 },
   bundleId:     { type: String, default: "", index: true },
+  // Permanent immutable collection ID — copied from parent Bundle.immutableCollId
+  // at creation time. Never changes. Used for Recycle Bin isolation.
+  immutableCollId: { type: String, default: null, index: true },
+
   // Phase 7: Versioning and Knowledge Base Integration
   version:          { type: Number, default: 1 },
   parentModuleId:   { type: String, default: null },

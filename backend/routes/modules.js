@@ -953,30 +953,95 @@ router.put("/:id/role-access", authenticateToken, authorizeRoles("super_admin"),
 
 // ── DELETE custom module (super_admin or institute_admin for own modules) ────
 router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institute_admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
   try {
-    const mod = await Module.findById(req.params.id);
-    if (!mod) return res.status(404).json({ error: "Module not found" });
-    if (mod.isDefault) return res.status(403).json({ error: "Cannot delete default modules" });
+    const mod = await Module.findById(req.params.id).session(session);
+    if (!mod) {
+      await session.abortTransaction();
+      session.endSession();
+      return res.status(404).json({ error: "Module not found" });
+    }
+    if (mod.isDefault) {
+      await session.abortTransaction();
+      session.endSession();
+      return res.status(403).json({ error: "Cannot delete default modules" });
+    }
 
     // institute_admin can only delete modules that belong to their own institute
     if (req.user.role === "institute_admin" && mod.instituteName !== req.user.instituteName) {
+      await session.abortTransaction();
+      session.endSession();
       return res.status(403).json({ error: "You can only delete modules belonging to your institute." });
     }
 
+    const parentBundleId = mod.bundleId || null;
+
+    // Delete module dependents
     await Promise.all([
-      ModuleTemplate.deleteOne({ moduleId: mod.moduleId }),
-      ActivityRecord.deleteMany({ moduleName: mod.name }),
-      AssignedModule.deleteMany({ moduleId: mod.moduleId }),
-      Notification.deleteMany({ moduleId: mod.moduleId }),
+      ModuleTemplate.deleteOne({ moduleId: mod.moduleId }).session(session),
+      ActivityRecord.deleteMany({ moduleName: mod.name }).session(session),
+      AssignedModule.deleteMany({ moduleId: mod.moduleId }).session(session),
+      Notification.deleteMany({ moduleId: mod.moduleId }).session(session),
     ]);
 
-    await Module.findByIdAndDelete(req.params.id);
+    // Remove from parent SourceDocument.linkedModules
+    if (mod.sourceDocumentId) {
+      const SourceDocument = require("../models/SourceDocument");
+      await SourceDocument.updateOne(
+        { documentId: mod.sourceDocumentId },
+        { $pull: { linkedModules: mod.moduleId } }
+      ).session(session);
+    }
+
+    // Hard-delete the module itself
+    await Module.findByIdAndDelete(req.params.id).session(session);
+
+    // If this was the last module in its bundle, move bundle to Recycle Bin
+    if (parentBundleId && mongoose.Types.ObjectId.isValid(parentBundleId)) {
+      const remaining = await Module.countDocuments({ bundleId: parentBundleId }).session(session);
+      if (remaining === 0) {
+        const Bundle        = require("../models/Bundle");
+        const CollectionBin = require("../models/CollectionBin");
+        const bundle = await Bundle.findById(parentBundleId).session(session);
+        if (bundle) {
+          await CollectionBin.create(
+            [{
+              originalBundleId:  parentBundleId,
+              immutableCollId:   bundle.immutableCollId || null,
+              name:              bundle.name,
+              icon:              bundle.icon || "📁",
+              subtitle:          bundle.subtitle || "",
+              accentGrad:        bundle.accentGrad || "",
+              accentColor:       bundle.accentColor || "",
+              instituteName:     bundle.instituteName || req.user.instituteName || "",
+              moduleSnapshots:   [],
+              moduleIds:         [mod.moduleId],
+              sourceDocumentIds: mod.sourceDocumentId ? [mod.sourceDocumentId] : [],
+              deletedAt:         new Date(),
+              deletedBy:         req.user.userId || "",
+              deleteReason:      "Last module in collection deleted",
+              status:            "SOFT_DELETED",
+            }],
+            { session }
+          );
+          await Bundle.findByIdAndDelete(parentBundleId).session(session);
+        }
+      }
+    }
+
+    await session.commitTransaction();
     invalidateDataCaches();
     res.json({ message: "Module deleted" });
   } catch (err) {
-    res.status(500).json({ error: "Failed to delete module" });
+    await session.abortTransaction();
+    res.status(500).json({ error: "Failed to delete module: " + err.message });
+  } finally {
+    session.endSession();
   }
 });
+
 
 // ── PUT /:id/lifecycle — Transition module lifecycle status (Phase 4) ────────
 router.put("/:id/lifecycle", authenticateToken, authorizeRoles("institute_admin", "admin", "super_admin"), async (req, res) => {

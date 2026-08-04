@@ -369,6 +369,9 @@ router.post(
         req.body.bundleName ||
         (doc.originalName ? doc.originalName.replace(/\.[^/.]+$/, "") : "AI Generated Bundle");
 
+      // Generate a permanent, immutable collection ID for this generation run
+      const immutableCollId = Bundle.generateImmutableCollId();
+
       const [newBundle] = await Bundle.create(
         [
           {
@@ -379,6 +382,7 @@ router.post(
             accentColor: gradPick.color,
             createdByUserId: (req.user._id || req.user.userId || "").toString(),
             instituteName: req.user.instituteName || "",
+            immutableCollId,
           },
         ],
         { session }
@@ -466,6 +470,7 @@ router.post(
 
           existingMod.sourceDocumentId = documentId;
           existingMod.bundleId = newBundle._id.toString();
+          existingMod.immutableCollId = immutableCollId;
           existingMod.aiConfidence = modDef.metadata?.confidence ?? modDef.confidence ?? 100;
           existingMod.qualityScore = modDef.qualityScore ?? 100;
           existingMod.category = modDef.category || existingMod.category;
@@ -480,29 +485,30 @@ router.post(
           const [newMod] = await Module.create(
             [
               {
-                moduleId: safeId,
-                name: modName,
-                icon: modDef.icon || "📋",
-                sheetSection: modName,
+                moduleId:           safeId,
+                name:               modName,
+                icon:               modDef.icon || "📋",
+                sheetSection:       modName,
                 // Phase 3: Full semantic field schema
-                fields: (modDef.fields || []).map(_mapField),
-                isDefault: false,
-                createdBy: req.user._id || null,
-                instituteName: req.user.instituteName || "",
-                role_access: modDef.roleAccess || ["faculty", "student"],
-                hasTemplate: true,
-                version: 1,
-                sourceDocumentId: documentId,
-                bundleId: newBundle._id.toString(),
-                aiConfidence: modDef.metadata?.confidence ?? modDef.confidence ?? 100,
-                isKnowledgeBase: true,
+                fields:             (modDef.fields || []).map(_mapField),
+                isDefault:          false,
+                createdBy:          req.user._id || null,
+                instituteName:      req.user.instituteName || "",
+                role_access:        modDef.roleAccess || ["faculty", "student"],
+                hasTemplate:        true,
+                version:            1,
+                sourceDocumentId:   documentId,
+                bundleId:           newBundle._id.toString(),
+                immutableCollId,
+                aiConfidence:       modDef.metadata?.confidence ?? modDef.confidence ?? 100,
+                isKnowledgeBase:    true,
                 // Phase 3: Semantic classification
-                category: modDef.category || "unknown",
-                semanticTags: modDef.semanticTags || [],
-                sourceRef: modDef.sourceRef || {},
-                qualityScore: modDef.qualityScore ?? 100,
-                generatedByPipeline: modDef.metadata?.generatedByPipeline || "enterprise_p3",
-                crossReferences: [],  // Populated below after all IDs are known
+                category:           modDef.category || "unknown",
+                semanticTags:       modDef.semanticTags || [],
+                sourceRef:          modDef.sourceRef || {},
+                qualityScore:       modDef.qualityScore ?? 100,
+                generatedByPipeline:modDef.metadata?.generatedByPipeline || "enterprise_p3",
+                crossReferences:    [],  // Populated below after all IDs are known
               },
             ],
             { session }

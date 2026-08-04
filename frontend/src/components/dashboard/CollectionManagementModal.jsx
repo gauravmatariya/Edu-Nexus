@@ -1,4 +1,6 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { fetchBin, restoreFromBin, permanentlyDeleteFromBin } from '../../services/api';
+
 // Icons
 const SearchIcon = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>;
 const TimesIcon = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>;
@@ -26,6 +28,41 @@ export default function CollectionManagementModal({
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState('');
+  const [showBin, setShowBin] = useState(false);
+  const [binEntries, setBinEntries] = useState([]);
+  const [binLoading, setBinLoading] = useState(false);
+
+  const loadBin = useCallback(async () => {
+    setBinLoading(true);
+    try {
+      const res = await fetchBin();
+      setBinEntries(res.data || []);
+    } catch (_) {
+      setBinEntries([]);
+    } finally {
+      setBinLoading(false);
+    }
+  }, []);
+
+  const handleRestoreBin = async (binId, name) => {
+    try {
+      await restoreFromBin(binId);
+      setBinEntries(prev => prev.filter(e => e.binId !== binId));
+    } catch (err) {
+      alert('Restore failed: ' + err.message);
+    }
+  };
+
+  const handlePurgeBin = async (binId, name) => {
+    if (!window.confirm(`Permanently delete "${name}"? This cannot be undone.`)) return;
+    try {
+      await permanentlyDeleteFromBin(binId, false);
+      setBinEntries(prev => prev.filter(e => e.binId !== binId));
+    } catch (err) {
+      alert('Delete failed: ' + err.message);
+    }
+  };
+
 
   // Prevent background scrolling
   useEffect(() => {
@@ -119,7 +156,32 @@ export default function CollectionManagementModal({
               <span className="cmm-title-icon"><FolderIcon /></span>
               Collection Management
             </h2>
-            <button className="cmm-close-btn" onClick={onClose}><TimesIcon /></button>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <button
+                onClick={() => { setShowBin(false); }}
+                style={{
+                  padding: '5px 12px', borderRadius: '6px', fontSize: '0.8rem',
+                  border: 'none', cursor: 'pointer', fontWeight: 600,
+                  background: !showBin ? 'rgba(99,102,241,0.2)' : 'transparent',
+                  color: !showBin ? '#a78bfa' : '#94a3b8',
+                }}
+              >
+                Active
+              </button>
+              <button
+                onClick={() => { setShowBin(true); loadBin(); }}
+                style={{
+                  padding: '5px 12px', borderRadius: '6px', fontSize: '0.8rem',
+                  border: 'none', cursor: 'pointer', fontWeight: 600,
+                  background: showBin ? 'rgba(239,68,68,0.15)' : 'transparent',
+                  color: showBin ? '#ef4444' : '#94a3b8',
+                }}
+              >
+                🗑️ Recycle Bin
+              </button>
+              <button className="cmm-close-btn" onClick={onClose}><TimesIcon /></button>
+            </div>
+
           </div>
           
           <div className="cmm-toolbar">
@@ -166,7 +228,57 @@ export default function CollectionManagementModal({
           </div>
         )}
 
-        <div className="cmm-body">
+        {showBin ? (
+          <div className="cmm-body">
+            {binLoading && <p style={{ color: '#94a3b8', padding: '2rem', textAlign: 'center' }}>Loading...</p>}
+            {!binLoading && binEntries.length === 0 && (
+              <div className="cmm-empty-state">
+                <div className="cmm-empty-icon">✅</div>
+                <h3>Recycle Bin is empty</h3>
+                <p>Deleted collections will appear here</p>
+              </div>
+            )}
+            {!binLoading && binEntries.map(entry => (
+              <div key={entry.binId} style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: '0.9rem 1rem', borderRadius: '8px', marginBottom: '0.6rem',
+                border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.04)',
+              }}>
+                <div>
+                  <strong style={{ color: '#f8fafc', fontSize: '0.9rem' }}>
+                    {entry.icon || '📁'} {entry.name}
+                  </strong>
+                  <div style={{ color: '#94a3b8', fontSize: '0.78rem', marginTop: '2px' }}>
+                    {entry.moduleIds?.length || 0} modules • Deleted {new Date(entry.deletedAt).toLocaleDateString()}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button
+                    onClick={() => handleRestoreBin(entry.binId, entry.name)}
+                    style={{
+                      padding: '5px 10px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 600,
+                      border: '1px solid rgba(16,185,129,0.3)', background: 'rgba(16,185,129,0.1)',
+                      color: '#10b981', cursor: 'pointer',
+                    }}
+                  >
+                    ↶ Restore
+                  </button>
+                  <button
+                    onClick={() => handlePurgeBin(entry.binId, entry.name)}
+                    style={{
+                      padding: '5px 10px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 600,
+                      border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.1)',
+                      color: '#ef4444', cursor: 'pointer',
+                    }}
+                  >
+                    Delete Forever
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="cmm-body">
           {filteredBundles.length === 0 ? (
             <div className="cmm-empty-state">
               <div className="cmm-empty-icon"><FolderIcon /></div>
@@ -262,7 +374,8 @@ export default function CollectionManagementModal({
               )
             })
           )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

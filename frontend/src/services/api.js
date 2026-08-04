@@ -324,6 +324,28 @@ export const updateBundle = (bundleId, bundleData) =>
 export const deleteBundle = (bundleId) =>
   backendApi.delete(`/api/bundles/${bundleId}`).then((r) => r.data);
 
+// ── Recycle Bin API ──────────────────────────────────────────────────────────
+
+/** List all soft-deleted collections in the Recycle Bin for the institute. */
+export const fetchBin = () =>
+  backendApi.get("/api/bundles/bin").then((r) => r.data);
+
+/** Restore a soft-deleted collection from the Recycle Bin. */
+export const restoreFromBin = (binId) =>
+  backendApi.post(`/api/bundles/bin/${binId}/restore`).then((r) => r.data);
+
+/**
+ * Permanently purge a collection from the Recycle Bin.
+ * @param {string} binId
+ * @param {boolean} [deleteRecords=false] - also delete associated ActivityRecords
+ */
+export const permanentlyDeleteFromBin = (binId, deleteRecords = false) =>
+  backendApi
+    .delete(`/api/bundles/bin/${binId}?deleteRecords=${deleteRecords}`)
+    .then((r) => r.data);
+
+
+
 export const checkAIStatus = () =>
   backendApi.get("/api/ai/status").then((r) => r.data);
 
