@@ -34,8 +34,6 @@ const recordLifecycle  = require("../services/recordLifecycle");
 const { validateRecord } = require("../services/validationEngine");
 const crypto           = require("crypto");
 
-const IS_DEV = process.env.NODE_ENV !== "production";
-
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/records — Paginated record list with filters and facets
 // ─────────────────────────────────────────────────────────────────────────────
@@ -278,7 +276,9 @@ router.put("/api/records/:id/validate", authenticateToken, async (req, res) => {
           { _id: record._id },
           { $set: { "validationState.isValid": result.isValid, "validationState.errors": result.errors, "validationState.lastValidated": new Date() } }
         );
-      } catch (_) {}
+      } catch (_) {
+        // Ignore non-critical background validation state update errors
+      }
     });
 
     return res.json({ success: true, ...result });
@@ -298,7 +298,7 @@ router.post("/submit", authenticateToken, async (req, res) => {
     const record = await ActivityRecord.findById(recordId);
     if (!record) return res.status(404).json({ success: false, message: "Record not found." });
 
-    if (record.userUUID !== req.user.userId && req.user.role !== "institute_admin") {
+    if (record.userUUID !== req.user.userId && !["institute_admin", "super_admin", "admin"].includes(req.user.role)) {
       return res.status(403).json({ success: false, message: "Unauthorized." });
     }
 
@@ -333,7 +333,9 @@ router.post("/submit", authenticateToken, async (req, res) => {
             metadata:    { recordId: String(record._id), errors: validation.errors },
             success:     false,
           });
-        } catch (_) {}
+        } catch (_) {
+          // Ignore non-critical background log save errors
+        }
       });
 
       return res.status(400).json({
@@ -441,7 +443,7 @@ router.post("/api/records/:id/resubmit", authenticateToken, async (req, res) => 
     const record = await ActivityRecord.findById(req.params.id);
     if (!record) return res.status(404).json({ success: false, message: "Record not found." });
 
-    if (record.userUUID !== req.user.userId && req.user.role !== "institute_admin") {
+    if (record.userUUID !== req.user.userId && !["institute_admin", "super_admin", "admin"].includes(req.user.role)) {
       return res.status(403).json({ success: false, message: "Unauthorized." });
     }
 
@@ -624,7 +626,9 @@ router.delete("/data/:idOrModuleId", authenticateToken, async (req, res) => {
           username:    req.user.username || "",
           moduleId:    idOrModuleId,
         }, req);
-      } catch (_) {}
+      } catch (_) {
+        // Ignore non-critical archiving errors
+      }
     });
 
     let result;
