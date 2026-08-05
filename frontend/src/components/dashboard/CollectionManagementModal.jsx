@@ -362,7 +362,9 @@ export default function CollectionManagementModal({
                         <DownloadIcon />
                       </button>
                       {!b.isDefault && (
-                        <button className="cmm-action-btn delete" title="Delete Collection" onClick={() => {
+                        <button className="cmm-action-btn delete" title="Delete Collection" onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
                           if(window.confirm(`Delete collection "${b.name}"?`)) deleteBundle(b.id);
                         }}>
                           <TrashIcon />

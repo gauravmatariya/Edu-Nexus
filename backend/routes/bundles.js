@@ -179,6 +179,10 @@ router.put("/:id", authenticateToken, async (req, res) => {
 // Result: Zero orphaned modules. "Other Modules" bucket stays clean.
 // ─────────────────────────────────────────────────────────────────────────────
 router.delete("/:id", authenticateToken, async (req, res) => {
+  // Ensure the CollectionBin collection exists before starting a transaction
+  // This prevents 'Cannot create namespace in multi-document transaction' errors in some MongoDB setups
+  await CollectionBin.createCollection().catch(() => {});
+  
   const session = await mongoose.startSession();
   session.startTransaction();
 

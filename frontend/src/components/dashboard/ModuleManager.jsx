@@ -93,6 +93,11 @@ function useBundleRegistry(modules) {
       setModuleBundleMap(newMap);
     } catch (err) {
       console.error("Delete bundle error:", err);
+      if (showToast) {
+        showToast(err.response?.data?.error || err.message || "Failed to delete collection", "error");
+      } else {
+        alert(err.response?.data?.error || err.message || "Failed to delete collection");
+      }
     }
   };
 
