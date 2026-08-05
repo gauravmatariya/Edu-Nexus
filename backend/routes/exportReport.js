@@ -68,7 +68,7 @@ router.get(
     try {
       // 1. Fetch modules from DB — scoped to caller's institute for institute_admin
       const userRole = req.user.role;
-      let moduleQuery = {};
+      let moduleQuery = { inRecycleBin: { $ne: true } };
       if (userRole === "institute_admin" && req.user.instituteName) {
         moduleQuery = {
           $or: [
@@ -91,7 +91,7 @@ router.get(
       const userName = (user?.name || "User").replace(/[^a-zA-Z0-9]/g, "_");
 
       // 4. Fetch ALL records for this user (fresh — no cache)
-      const allRecords = await ActivityRecord.find({ userUUID: req.user.userId })
+      const allRecords = await ActivityRecord.find({ userUUID: req.user.userId, inRecycleBin: { $ne: true } })
         .sort({ createdAt: 1 })
         .lean();
 

@@ -18,6 +18,7 @@ const Bundle     = require("../models/Bundle");
 const { Module } = require("../models/Module");
 const CollectionBin = require("../models/CollectionBin");
 const { authenticateToken } = require("../middleware/auth");
+const sseEmitter = require("../services/sseEmitter");
 
 const getUploadedByUserId = (req) => {
   return (req.user?.userId || req.user?._id || "").toString();
@@ -42,13 +43,13 @@ router.get("/", authenticateToken, async (req, res) => {
     const { role, instituteName } = req.user;
     const currentUserId = getUploadedByUserId(req);
 
-    let query = {};
+    let query = { inRecycleBin: { $ne: true } };
     if (role === "super_admin" || role === "admin") {
-      query = {};
+      // base query handles recycle bin isolation
     } else if (role === "institute_admin" || instituteName) {
-      query = { instituteName: instituteName || "" };
+      query.instituteName = instituteName || "";
     } else {
-      query = { createdByUserId: currentUserId };
+      query.createdByUserId = currentUserId;
     }
 
     const bundles = await Bundle.find(query).sort({ createdAt: -1 }).lean();
@@ -98,6 +99,16 @@ router.post("/", authenticateToken, async (req, res) => {
     });
 
     await newBundle.save();
+
+    // Broadcast to all SSE clients so Data Manager refreshes immediately
+    setImmediate(() => {
+      sseEmitter.emit("bundle_created", {
+        bundleId:      newBundle._id.toString(),
+        bundleName:    newBundle.name,
+        instituteName: newBundle.instituteName || "",
+        timestamp:     new Date().toISOString(),
+      });
+    });
 
     res.status(201).json({
       id:          newBundle._id.toString(),
@@ -152,6 +163,16 @@ router.put("/:id", authenticateToken, async (req, res) => {
       return res.status(404).json({ error: "Bundle not found." });
     }
 
+    // Broadcast to SSE clients
+    setImmediate(() => {
+      sseEmitter.emit("bundle_updated", {
+        bundleId:      updated._id.toString(),
+        bundleName:    updated.name,
+        instituteName: updated.instituteName || "",
+        timestamp:     new Date().toISOString(),
+      });
+    });
+
     res.json({
       id:        updated._id.toString(),
       name:      updated.name,
@@ -205,32 +226,26 @@ router.delete("/:id", authenticateToken, async (req, res) => {
 
     // 2. Load all child modules belonging to this bundle
     const childModules = await Module.find({ bundleId: bundleId }).session(session).lean();
+    const moduleIds = childModules.map(m => m.moduleId);
+    const sourceDocumentIds = [...new Set(childModules.map(m => m.sourceDocumentId).filter(Boolean))];
 
-    // 3. Build CollectionBin snapshot ─────────────────────────────────────────
-    const moduleSnapshots = childModules.map(m => ({
-      moduleId:         m.moduleId,
-      immutableCollId:  m.immutableCollId || bundle.immutableCollId || null,
-      name:             m.name,
-      icon:             m.icon || "📋",
-      sheetSection:     m.sheetSection || m.name,
-      fields:           m.fields || [],
-      role_access:      m.role_access || ["faculty", "student"],
-      instituteName:    m.instituteName || "",
-      category:         m.category || "unknown",
-      semanticTags:     m.semanticTags || [],
-      hasTemplate:      m.hasTemplate || false,
-      templateVersion:  m.templateVersion || 0,
-      bundleId:         bundleId,
-      version:          m.version || 1,
-      sourceDocumentId: m.sourceDocumentId || null,
-      aiConfidence:     m.aiConfidence || 100,
-      qualityScore:     m.qualityScore || 100,
-      createdAt:        m.createdAt || null,
-    }));
+    // 3. Count dependencies for the UI
+    const ActivityRecord = require("../models/ActivityRecord");
+    const recordCount = await ActivityRecord.countDocuments({ moduleId: { $in: moduleIds } }).session(session);
 
-    const moduleIds        = childModules.map(m => m.moduleId);
-    const sourceDocumentIds= [...new Set(childModules.map(m => m.sourceDocumentId).filter(Boolean))];
+    let templateCount = 0;
+    try {
+      const ModuleTemplate = require("../models/ModuleTemplate");
+      templateCount = await ModuleTemplate.countDocuments({ moduleId: { $in: moduleIds } }).session(session);
+    } catch (_) {}
 
+    let assignmentCount = 0;
+    try {
+      const AssignedModule = require("../models/AssignedModule");
+      assignmentCount = await AssignedModule.countDocuments({ moduleId: { $in: moduleIds } }).session(session);
+    } catch (_) {}
+
+    // 4. Create CollectionBin orchestrator entry
     const [binEntry] = await CollectionBin.create(
       [{
         originalBundleId:  bundleId,
@@ -241,7 +256,10 @@ router.delete("/:id", authenticateToken, async (req, res) => {
         accentGrad:        bundle.accentGrad || "",
         accentColor:       bundle.accentColor || "",
         instituteName:     bundle.instituteName || req.user.instituteName || "",
-        moduleSnapshots,
+        moduleCount:       moduleIds.length,
+        recordCount:       recordCount,
+        templateCount:     templateCount,
+        assignmentCount:   assignmentCount,
         moduleIds,
         sourceDocumentIds,
         deletedAt:         new Date(),
@@ -251,26 +269,26 @@ router.delete("/:id", authenticateToken, async (req, res) => {
       { session }
     );
 
-    // 4. Hard-delete all child modules (and their dependents) ─────────────────
+    const binId = binEntry.binId;
+    const softDeleteUpdate = { inRecycleBin: true, binId: binId };
+
+    // 5. Relational Soft-Delete all dependencies
+    await Bundle.findByIdAndUpdate(bundleId, softDeleteUpdate).session(session);
+    
     if (moduleIds.length > 0) {
-      // Delete template memory for these modules
+      await Module.updateMany({ bundleId: bundleId }, softDeleteUpdate).session(session);
+      await ActivityRecord.updateMany({ moduleId: { $in: moduleIds } }, softDeleteUpdate).session(session);
+      
       try {
         const ModuleTemplate = require("../models/ModuleTemplate");
-        await ModuleTemplate.deleteMany({ moduleId: { $in: moduleIds } }).session(session);
-      } catch (_) { /* ModuleTemplate may not exist in all environments */ }
-
-      // Delete assigned modules
+        await ModuleTemplate.updateMany({ moduleId: { $in: moduleIds } }, softDeleteUpdate).session(session);
+      } catch (_) {}
+      
       try {
         const AssignedModule = require("../models/AssignedModule");
-        await AssignedModule.deleteMany({ moduleId: { $in: moduleIds } }).session(session);
+        await AssignedModule.updateMany({ moduleId: { $in: moduleIds } }, softDeleteUpdate).session(session);
       } catch (_) {}
-
-      // Hard-delete the Module documents themselves
-      await Module.deleteMany({ bundleId: bundleId }).session(session);
     }
-
-    // 5. Hard-delete the Bundle ───────────────────────────────────────────────
-    await Bundle.findByIdAndDelete(bundleId).session(session);
 
     // 6. Remove deleted moduleIds from SourceDocument.linkedModules ───────────
     if (sourceDocumentIds.length > 0 && moduleIds.length > 0) {
@@ -285,6 +303,17 @@ router.delete("/:id", authenticateToken, async (req, res) => {
 
     // 7. Invalidate caches (best-effort, non-blocking) ────────────────────────
     invalidateBundleCaches();
+
+    // 8. Broadcast deletion to all SSE clients (non-blocking) ─────────────────
+    setImmediate(() => {
+      sseEmitter.emit("bundle_deleted", {
+        bundleId:      bundleId,
+        bundleName:    bundle.name,
+        instituteName: bundle.instituteName || req.user.instituteName || "",
+        modulesDeleted: moduleIds.length,
+        timestamp:     new Date().toISOString(),
+      });
+    });
 
     res.json({
       success:        true,
@@ -356,57 +385,35 @@ router.post("/bin/:binId/restore", authenticateToken, async (req, res) => {
       return res.status(404).json({ error: "Bin entry not found or already restored/purged." });
     }
 
-    // Create a fresh Bundle (new _id, new immutableCollId — the restored version gets a new identity)
-    const newImmutableCollId = Bundle.generateImmutableCollId();
-    const [newBundle] = await Bundle.create(
-      [{
-        name:            binEntry.name,
-        icon:            binEntry.icon || "📁",
-        subtitle:        binEntry.subtitle || "",
-        accentGrad:      binEntry.accentGrad || "linear-gradient(135deg, #10b981, #06b6d4)",
-        accentColor:     binEntry.accentColor || "#10b981",
-        createdByUserId: getUploadedByUserId(req),
-        instituteName:   binEntry.instituteName,
-        immutableCollId: newImmutableCollId,
-      }],
-      { session }
-    );
-
-    // Re-create module documents from snapshots
-    const restoredModuleIds = [];
-    for (const snap of binEntry.moduleSnapshots) {
-      // Ensure the moduleId is still unique — append suffix if collision exists
-      let moduleId = snap.moduleId;
-      const collision = await Module.exists({ moduleId }).session(session);
-      if (collision) {
-        moduleId = `${moduleId}_r${Date.now().toString(36).slice(-4)}`;
+    // 1. Relational Soft-Restore
+    const restoreUpdate = { inRecycleBin: false, binId: null };
+    
+    await Bundle.findByIdAndUpdate(binEntry.originalBundleId, restoreUpdate).session(session);
+    
+    if (binEntry.moduleIds && binEntry.moduleIds.length > 0) {
+      await Module.updateMany({ binId: binId }, restoreUpdate).session(session);
+      
+      const ActivityRecord = require("../models/ActivityRecord");
+      await ActivityRecord.updateMany({ binId: binId }, restoreUpdate).session(session);
+      
+      try {
+        const ModuleTemplate = require("../models/ModuleTemplate");
+        await ModuleTemplate.updateMany({ binId: binId }, restoreUpdate).session(session);
+      } catch (_) {}
+      
+      try {
+        const AssignedModule = require("../models/AssignedModule");
+        await AssignedModule.updateMany({ binId: binId }, restoreUpdate).session(session);
+      } catch (_) {}
+      
+      // 2. Restore SourceDocument linkages
+      if (binEntry.sourceDocumentIds && binEntry.sourceDocumentIds.length > 0) {
+        const SourceDocument = require("../models/SourceDocument");
+        await SourceDocument.updateMany(
+          { documentId: { $in: binEntry.sourceDocumentIds } },
+          { $addToSet: { linkedModules: { $each: binEntry.moduleIds } } }
+        ).session(session);
       }
-
-      await Module.create(
-        [{
-          moduleId,
-          name:            snap.name,
-          icon:            snap.icon || "📋",
-          sheetSection:    snap.sheetSection || snap.name,
-          fields:          snap.fields || [],
-          isDefault:       false,
-          role_access:     snap.role_access || ["faculty", "student"],
-          instituteName:   snap.instituteName || binEntry.instituteName,
-          category:        snap.category || "unknown",
-          semanticTags:    snap.semanticTags || [],
-          hasTemplate:     false, // Template binary was not preserved in Bin
-          templateVersion: 0,
-          bundleId:        newBundle._id.toString(),
-          immutableCollId: newImmutableCollId,
-          version:         (snap.version || 1) + 1,
-          sourceDocumentId:snap.sourceDocumentId || null,
-          aiConfidence:    snap.aiConfidence || 100,
-          qualityScore:    snap.qualityScore || 100,
-          lifecycleStatus: "Active",
-        }],
-        { session }
-      );
-      restoredModuleIds.push(moduleId);
     }
 
     // Mark Bin entry as restored
@@ -419,12 +426,22 @@ router.post("/bin/:binId/restore", authenticateToken, async (req, res) => {
 
     invalidateBundleCaches();
 
+    setImmediate(() => {
+      sseEmitter.emit("bundle_created", {
+        bundleId:      binEntry.originalBundleId,
+        bundleName:    binEntry.name,
+        instituteName: binEntry.instituteName || "",
+        restored:      true,
+        timestamp:     new Date().toISOString(),
+      });
+    });
+
     res.json({
       success:          true,
       message:          `Collection "${binEntry.name}" restored successfully.`,
-      bundleId:         newBundle._id.toString(),
-      immutableCollId:  newImmutableCollId,
-      modulesRestored:  restoredModuleIds.length,
+      bundleId:         binEntry.originalBundleId,
+      immutableCollId:  binEntry.immutableCollId,
+      modulesRestored:  binEntry.moduleIds ? binEntry.moduleIds.length : 0,
     });
   } catch (err) {
     await session.abortTransaction();
@@ -442,40 +459,55 @@ router.post("/bin/:binId/restore", authenticateToken, async (req, res) => {
 // Query param: ?deleteRecords=true  (default: false — records are kept)
 // ─────────────────────────────────────────────────────────────────────────────
 router.delete("/bin/:binId", authenticateToken, async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
   try {
     const { binId } = req.params;
-    const deleteRecords = req.query.deleteRecords === "true";
 
-    const binEntry = await CollectionBin.findOne({ binId });
+    const binEntry = await CollectionBin.findOne({ binId }).session(session);
     if (!binEntry) {
+      await session.abortTransaction();
+      session.endSession();
       return res.status(404).json({ error: "Bin entry not found." });
     }
 
-    // Optional: also purge Activity Records for these modules
-    if (deleteRecords && binEntry.moduleIds.length > 0) {
-      try {
-        const ActivityRecord = require("../models/ActivityRecord");
-        await ActivityRecord.deleteMany({ moduleId: { $in: binEntry.moduleIds } });
-      } catch (_) {}
-    }
+    // 1. Hard purge all relational dependencies tied to this binId
+    await Bundle.findByIdAndDelete(binEntry.originalBundleId).session(session);
+    await Module.deleteMany({ binId: binId }).session(session);
+    
+    const ActivityRecord = require("../models/ActivityRecord");
+    await ActivityRecord.deleteMany({ binId: binId }).session(session);
 
-    // Mark as permanently deleted (keep the record for audit purposes)
+    try {
+      const ModuleTemplate = require("../models/ModuleTemplate");
+      await ModuleTemplate.deleteMany({ binId: binId }).session(session);
+    } catch (_) {}
+
+    try {
+      const AssignedModule = require("../models/AssignedModule");
+      await AssignedModule.deleteMany({ binId: binId }).session(session);
+    } catch (_) {}
+
+    // 2. Mark as permanently deleted (keep the record for audit purposes)
     binEntry.status               = "PERMANENTLY_DELETED";
     binEntry.permanentlyDeletedAt = new Date();
     binEntry.permanentlyDeletedBy = getUploadedByUserId(req);
-    // Clear heavy snapshot data to reclaim storage
-    binEntry.moduleSnapshots = [];
-    await binEntry.save();
+    await binEntry.save({ session });
+
+    await session.commitTransaction();
 
     res.json({
       success: true,
       message: `Collection "${binEntry.name}" permanently deleted.`,
       binId,
-      recordsDeleted: deleteRecords ? binEntry.moduleIds.length : 0,
     });
   } catch (err) {
+    await session.abortTransaction();
     console.error("[Bundles/Bin] Permanent delete error:", err);
     res.status(500).json({ error: "Failed to permanently delete: " + err.message });
+  } finally {
+    session.endSession();
   }
 });
 

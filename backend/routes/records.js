@@ -42,7 +42,7 @@ router.get("/api/records", authenticateToken, async (req, res) => {
     const { role, userId: actorUserId, instituteName } = req.user;
 
     // ── Build access filter ────────────────────────────────────────────────
-    let accessFilter = {};
+    let accessFilter = { inRecycleBin: { $ne: true } };
     if (role === "institute_admin") {
       accessFilter.instituteId = instituteName;
     } else if (role !== "super_admin" && role !== "university_admin" && role !== "admin") {
@@ -599,7 +599,7 @@ router.get("/data/:userId", authenticateToken, async (req, res) => {
       }
     }
 
-    const records = await ActivityRecord.find({ userUUID: userId }, { moduleName: 1, formFields: 1 }).lean();
+    const records = await ActivityRecord.find({ userUUID: userId, inRecycleBin: { $ne: true } }, { moduleName: 1, formFields: 1 }).lean();
     const modules = {};
     for (const r of records) modules[r.moduleName] = r.formFields;
     return res.json({ success: true, modules });

@@ -79,6 +79,7 @@ router.post("/", authenticateToken, async (req, res) => {
 
     // ── Search Modules ────────────────────────────────────────────────
     const moduleQuery = {
+      inRecycleBin: { $ne: true },
       $or: [
         { name: regex },
         { description: regex },
@@ -105,6 +106,7 @@ router.post("/", authenticateToken, async (req, res) => {
         ...(instituteId ? { instituteId } : {}),
         moduleName: regex,
         status: "submitted",
+        inRecycleBin: { $ne: true },
       })
         .select("moduleName moduleIcon userId status submittedAt")
         .limit(20)

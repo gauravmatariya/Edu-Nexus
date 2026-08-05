@@ -192,18 +192,56 @@ function ExcelManager({ onRefresh, showToast }) {
     window.addEventListener("modules_created", handle);
     // Phase 4: SSE-driven refresh
     window.addEventListener("sse:record_workflow_transition", handle);
-    window.addEventListener("sse:module_created",   handle);
-    window.addEventListener("sse:module_updated",   handle);
-    window.addEventListener("sse:module_lifecycle_changed", handle);
     return () => {
       window.removeEventListener("records_changed", handle);
       window.removeEventListener("modules_created", handle);
       window.removeEventListener("sse:record_workflow_transition", handle);
-      window.removeEventListener("sse:module_created",   handle);
-      window.removeEventListener("sse:module_updated",   handle);
-      window.removeEventListener("sse:module_lifecycle_changed", handle);
     };
   }, [loadDbRecords, loadModules, loadBundles, statusFilter, searchQuery, dateFrom, dateTo]);
+
+  // ── Real-time sync: SSE events from the server ───────────────────────────
+  // The backend now emits SSE events for every bundle and module mutation.
+  // These are the authoritative sync channel — they work across tabs, devices,
+  // and any scenario where ModuleManager is not currently mounted.
+  //
+  // Event → action mapping:
+  //   bundle_created → reload bundles + modules (new collection appeared)
+  //   bundle_updated → reload bundles          (name or default changed)
+  //   bundle_deleted → reload bundles + modules (collection + its modules gone)
+  //   module_created → reload modules          (form count changed)
+  //   module_deleted → reload modules          (form count changed)
+  //   module_updated → reload modules          (form metadata changed)
+  React.useEffect(() => {
+    const reloadBundlesAndModules = () => { loadBundles(); loadModules(); };
+    const reloadBundlesOnly       = () => { loadBundles(); };
+    const reloadModulesOnly       = () => { loadModules(); };
+
+    window.addEventListener("sse:bundle_created", reloadBundlesAndModules);
+    window.addEventListener("sse:bundle_updated", reloadBundlesOnly);
+    window.addEventListener("sse:bundle_deleted", reloadBundlesAndModules);
+    window.addEventListener("sse:module_created", reloadModulesOnly);
+    window.addEventListener("sse:module_deleted", reloadBundlesAndModules); // may also drop empty bundle
+    window.addEventListener("sse:module_updated", reloadModulesOnly);
+
+    return () => {
+      window.removeEventListener("sse:bundle_created", reloadBundlesAndModules);
+      window.removeEventListener("sse:bundle_updated", reloadBundlesOnly);
+      window.removeEventListener("sse:bundle_deleted", reloadBundlesAndModules);
+      window.removeEventListener("sse:module_created", reloadModulesOnly);
+      window.removeEventListener("sse:module_deleted", reloadBundlesAndModules);
+      window.removeEventListener("sse:module_updated", reloadModulesOnly);
+    };
+  }, [loadBundles, loadModules]);
+
+  // ── Fast-path: same-browser window events from ModuleManager ─────────────
+  // ModuleManager dispatches "bundles_changed" after every local mutation.
+  // This fires immediately (before the SSE round-trip) for a snappier UI.
+  // The SSE listener above handles cross-tab / cross-device cases.
+  React.useEffect(() => {
+    const handleBundlesChanged = () => { loadBundles(); loadModules(); };
+    window.addEventListener("bundles_changed", handleBundlesChanged);
+    return () => window.removeEventListener("bundles_changed", handleBundlesChanged);
+  }, [loadBundles, loadModules]);
 
   // ── Phase 4 Critical Fix: Show ALL modules, not just those with records ──────────
   // Previously, modules that had no submissions were invisible in Data Manager.

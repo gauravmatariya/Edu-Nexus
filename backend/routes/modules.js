@@ -171,6 +171,7 @@ router.get("/", authenticateToken, async (req, res) => {
     if (role !== "super_admin" && role !== "admin" && role !== "university_admin" && role !== "institute_admin") {
       query.lifecycleStatus = { $in: ["Active", null, undefined] };
     }
+    query.inRecycleBin = { $ne: true };
 
     const modules = await Module.find(query).sort({ isDefault: -1, createdAt: 1 }).lean();
     res.json(modules);
@@ -302,7 +303,7 @@ router.post("/send-all", authenticateToken, authorizeRoles("super_admin", "insti
     const Notification   = require("../models/Notification");
 
     // Scope modules: institute_admin only sees their institute modules + defaults
-    const modulesQuery = {};
+    const modulesQuery = { inRecycleBin: { $ne: true } };
     if (req.user.role === "institute_admin") {
       modulesQuery.$or = [{ isDefault: true }, { instituteName: req.user.instituteName }];
     }

@@ -30,7 +30,11 @@ const JWT_SECRET = process.env.JWT_SECRET || "";
 const SSE_EVENTS = [
   "module_created",
   "module_updated",
+  "module_deleted",
   "module_lifecycle_changed",
+  "bundle_created",
+  "bundle_updated",
+  "bundle_deleted",
   "record_workflow_transition",
   "record_submitted",
   "record_approved",

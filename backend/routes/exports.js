@@ -70,19 +70,19 @@ router.post("/request", authenticateToken, async (req, res) => {
 
     // Fetch modules
     const moduleQuery = moduleIds.length > 0
-      ? { moduleId: { $in: moduleIds } }
+      ? { moduleId: { $in: moduleIds }, inRecycleBin: { $ne: true } }
       : ADMIN_ROLES.includes(role)
-        ? { $or: [{ isDefault: true }, { instituteName: req.user.instituteName }] }
-        : { instituteName: req.user.instituteName, role_access: role };
+        ? { $or: [{ isDefault: true }, { instituteName: req.user.instituteName }], inRecycleBin: { $ne: true } }
+        : { instituteName: req.user.instituteName, role_access: role, inRecycleBin: { $ne: true } };
 
     const modules = await Module.find(moduleQuery).lean();
 
     // Fetch records
     const recordQuery = recordIds.length > 0
-      ? { _id: { $in: recordIds } }
+      ? { _id: { $in: recordIds }, inRecycleBin: { $ne: true } }
       : ADMIN_ROLES.includes(role)
-        ? { instituteId: req.user.instituteName }
-        : { userUUID: req.user.userId };
+        ? { instituteId: req.user.instituteName, inRecycleBin: { $ne: true } }
+        : { userUUID: req.user.userId, inRecycleBin: { $ne: true } };
 
     const records = await ActivityRecord.find(recordQuery).lean();
 

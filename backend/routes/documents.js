@@ -416,105 +416,42 @@ router.post(
 
       for (const modDef of modules) {
         const modName = modDef.name;
-        const fieldNames = (modDef.fields || []).map((f) => f.standardKey || f.label || f.name);
-        const duplicateAction = duplicateActions[modName] || null;
 
-        // ── Duplicate detection ───────────────────────────────────────────────
-        let existingMod = null;
-        if (duplicateAction === "VERSION_BUMP") {
-          // Explicitly instructed to version-bump the existing module
-          existingMod = await Module.findOne({
-            name: modName,
-            instituteName: req.user.instituteName,
-          }).session(session);
-        } else if (duplicateAction === "SKIP") {
-          // Instructed to skip this module entirely
-          logger.info("Document Lifecycle: module skipped by duplicate action", {
-            documentId,
-            moduleName: modName,
-          });
-          continue;
-        } else if (!duplicateAction) {
-          // Auto-detect: check for near-identical match (≥0.85)
-          const { match } = await moduleIntelligence.findSimilarModules(
-            req.user.instituteName,
-            modName,
-            fieldNames
-          );
-          if (match && match.action === "VERSION_BUMP" && match.similarity >= 0.85) {
-            existingMod = await Module.findOne({
-              name: match.existingModuleName,
-              instituteName: req.user.instituteName,
-            }).session(session);
-          }
-        }
-
-        let finalMod;
-        if (existingMod) {
-          // ── Version bump: preserve existing fields, add genuinely new ones ──
-          const currentVersion = existingMod.version || 1;
-          existingMod.versionHistory.push({
-            version: currentVersion,
-            editedAt: new Date(),
-            editedBy: req.user._id,
-            changes: "AI re-analysis merge — Phase 3 knowledge update",
-          });
-          existingMod.version = currentVersion + 1;
-
-          const existingFieldNames = existingMod.fields.map((f) => f.name);
-          for (const newField of modDef.fields || []) {
-            if (!existingFieldNames.includes(newField.name)) {
-              existingMod.fields.push(_mapField(newField));
-            }
-          }
-
-          existingMod.sourceDocumentId = documentId;
-          existingMod.bundleId = newBundle._id.toString();
-          existingMod.immutableCollId = immutableCollId;
-          existingMod.aiConfidence = modDef.metadata?.confidence ?? modDef.confidence ?? 100;
-          existingMod.qualityScore = modDef.qualityScore ?? 100;
-          existingMod.category = modDef.category || existingMod.category;
-          existingMod.semanticTags = modDef.semanticTags || existingMod.semanticTags;
-          existingMod.sourceRef = modDef.sourceRef || existingMod.sourceRef;
-          existingMod.generatedByPipeline = modDef.metadata?.generatedByPipeline || "enterprise_p3";
-          await existingMod.save({ session });
-          finalMod = existingMod;
-        } else {
-          // ── New module creation ───────────────────────────────────────────────
-          const safeId = await generateUniqueModuleId(session, modDef.name || "module");
-          const [newMod] = await Module.create(
-            [
-              {
-                moduleId:           safeId,
-                name:               modName,
-                icon:               modDef.icon || "📋",
-                sheetSection:       modName,
-                // Phase 3: Full semantic field schema
-                fields:             (modDef.fields || []).map(_mapField),
-                isDefault:          false,
-                createdBy:          req.user._id || null,
-                instituteName:      req.user.instituteName || "",
-                role_access:        modDef.roleAccess || ["faculty", "student"],
-                hasTemplate:        true,
-                version:            1,
-                sourceDocumentId:   documentId,
-                bundleId:           newBundle._id.toString(),
-                immutableCollId,
-                aiConfidence:       modDef.metadata?.confidence ?? modDef.confidence ?? 100,
-                isKnowledgeBase:    true,
-                // Phase 3: Semantic classification
-                category:           modDef.category || "unknown",
-                semanticTags:       modDef.semanticTags || [],
-                sourceRef:          modDef.sourceRef || {},
-                qualityScore:       modDef.qualityScore ?? 100,
-                generatedByPipeline:modDef.metadata?.generatedByPipeline || "enterprise_p3",
-                crossReferences:    [],  // Populated below after all IDs are known
-              },
-            ],
-            { session }
-          );
-          finalMod = newMod;
-        }
+        // ── Unconditional New Module Creation ─────────────────────────────────
+        // Fix for Collection Merge Bug: Every AI generation must create independent modules.
+        const safeId = await generateUniqueModuleId(session, modDef.name || "module");
+        const [newMod] = await Module.create(
+          [
+            {
+              moduleId:           safeId,
+              name:               modName,
+              icon:               modDef.icon || "📋",
+              sheetSection:       modName,
+              // Phase 3: Full semantic field schema
+              fields:             (modDef.fields || []).map(_mapField),
+              isDefault:          false,
+              createdBy:          req.user._id || null,
+              instituteName:      req.user.instituteName || "",
+              role_access:        modDef.roleAccess || ["faculty", "student"],
+              hasTemplate:        true,
+              version:            1,
+              sourceDocumentId:   documentId,
+              bundleId:           newBundle._id.toString(),
+              immutableCollId,
+              aiConfidence:       modDef.metadata?.confidence ?? modDef.confidence ?? 100,
+              isKnowledgeBase:    true,
+              // Phase 3: Semantic classification
+              category:           modDef.category || "unknown",
+              semanticTags:       modDef.semanticTags || [],
+              sourceRef:          modDef.sourceRef || {},
+              qualityScore:       modDef.qualityScore ?? 100,
+              generatedByPipeline:modDef.metadata?.generatedByPipeline || "enterprise_p3",
+              crossReferences:    [],  // Populated below after all IDs are known
+            },
+          ],
+          { session }
+        );
+        const finalMod = newMod;
 
         createdIds.push(finalMod.moduleId);
         createdObjectIds.push(finalMod._id);

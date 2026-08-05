@@ -82,6 +82,10 @@ const activityRecordSchema = new mongoose.Schema(
       errors:        { type: Array,   default: [] },  // [{field, code, message, severity}]
       lastValidated: { type: Date,    default: null },
     },
+
+    // ── Recycle Bin (Soft-Delete) ──────────────────────────────────────────
+    inRecycleBin: { type: Boolean, default: false, index: true },
+    binId:        { type: String, default: null, index: true },
   },
   { timestamps: true }
 );

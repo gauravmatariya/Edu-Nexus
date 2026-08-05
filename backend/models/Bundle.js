@@ -28,6 +28,10 @@ const bundleSchema = new mongoose.Schema(
     // Survives delete → Recycle Bin → restore cycles.
     // Legacy bundles created before this field will have null; populated lazily.
     immutableCollId: { type: String, default: null, index: true },
+
+    // ── Recycle Bin (Soft-Delete) ──────────────────────────────────────────
+    inRecycleBin: { type: Boolean, default: false, index: true },
+    binId:        { type: String, default: null, index: true },
   },
   { timestamps: true }
 );

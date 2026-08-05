@@ -115,6 +115,10 @@ const moduleSchema = new mongoose.Schema({
   activatedAt:   { type: Date, default: null },
   archivedAt:    { type: Date, default: null },
   deprecatedAt:  { type: Date, default: null },
+
+  // ── Recycle Bin (Soft-Delete) ──────────────────────────────────────────
+  inRecycleBin: { type: Boolean, default: false, index: true },
+  binId:        { type: String, default: null, index: true },
 }, { timestamps: true });
 
 const Module = mongoose.model("Module", moduleSchema);

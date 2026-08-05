@@ -39,6 +39,10 @@ const assignedModuleSchema = new mongoose.Schema(
     status:        { type: String, enum: ["pending", "in_progress", "submitted"], default: "pending" },
     formData:      { type: Object, default: {} },       // saved progress / final submission
     submittedAt:   { type: Date, default: null },
+
+    // ── Recycle Bin (Soft-Delete) ──────────────────────────────────────────
+    inRecycleBin: { type: Boolean, default: false, index: true },
+    binId:        { type: String, default: null, index: true },
   },
   { timestamps: true }
 );

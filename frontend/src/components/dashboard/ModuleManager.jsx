@@ -74,6 +74,7 @@ function useBundleRegistry(modules) {
     try {
       const newBundle = await apiCreateBundle(bundleDef);
       setBundles(prev => [newBundle, ...prev]);
+      window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "created", bundleId: newBundle?.id } }));
       return newBundle;
     } catch (err) {
       console.error("Create bundle error:", err);
@@ -91,6 +92,7 @@ function useBundleRegistry(modules) {
         if (newMap[mId] === bundleId) delete newMap[mId];
       });
       setModuleBundleMap(newMap);
+      window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "deleted", bundleId } }));
     } catch (err) {
       console.error("Delete bundle error:", err);
       if (showToast) {
@@ -116,6 +118,7 @@ function useBundleRegistry(modules) {
     try {
       const updated = await apiUpdateBundle(bundleId, { name: newName });
       setBundles(prev => prev.map(b => b.id === bundleId ? updated : b));
+      window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "updated", bundleId } }));
     } catch (err) {
       console.error("Update bundle error:", err);
     }
@@ -129,6 +132,7 @@ function useBundleRegistry(modules) {
         isDefault: b.id === bundleId,
         updatedAt: b.id === bundleId ? updated.updatedAt : b.updatedAt
       })));
+      window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "updated", bundleId } }));
     } catch (err) {
       console.error("Set default bundle error:", err);
     }
@@ -328,6 +332,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       showToast?.("✅ Module created successfully");
       setShowCreateModal(false);
       loadModules();
+      window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "module_created" } }));
     } catch (e) { showToast?.(e.response?.data?.error || "Failed to create module", "error"); }
   };
 
@@ -338,13 +343,19 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       showToast?.("✅ Module updated successfully");
       setEditingModule(null);
       loadModules();
+      window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "module_updated" } }));
     } catch (e) { showToast?.(e.response?.data?.error || "Failed to update module", "error"); }
   };
 
   // ── Delete Module ──
   const handleDeleteModule = async (id) => {
     if (!window.confirm("Delete this custom module? This cannot be undone.")) return;
-    try { await deleteModule(id); showToast?.("Module deleted"); loadModules(); }
+    try {
+      await deleteModule(id);
+      showToast?.("Module deleted");
+      loadModules();
+      window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "module_deleted" } }));
+    }
     catch (e) { showToast?.(e.response?.data?.error || "Failed to delete", "error"); }
   };
 

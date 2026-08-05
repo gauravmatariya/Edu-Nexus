@@ -50,7 +50,7 @@ router.get(
       const page  = Math.max(1, parseInt(req.query.page)  || 1);
       const limit = Math.min(200, Math.max(1, parseInt(req.query.limit) || 50));
       const skip  = (page - 1) * limit;
-      const query = {};
+      const query = { inRecycleBin: { $ne: true } };
 
       // Institute isolation
       if (req.user.role !== "super_admin" && req.user.role !== "university_admin") {
@@ -88,7 +88,7 @@ router.get(
 router.get("/my/export", authenticateToken, async (req, res) => {
   try {
     // Fetch ALL assignments for this user (all statuses)
-    const assignments = await AssignedModule.find({ userId: req.user.userId })
+    const assignments = await AssignedModule.find({ userId: req.user.userId, inRecycleBin: { $ne: true } })
       .sort({ createdAt: -1 })
       .lean();
 
@@ -269,7 +269,7 @@ router.get(
   async (req, res) => {
     try {
       const { moduleId } = req.query;
-      const query = { status: "submitted" };
+      const query = { status: "submitted", inRecycleBin: { $ne: true } };
 
       if (req.user.role !== "super_admin" && req.user.role !== "university_admin") {
         query.instituteName = req.user.instituteName;
@@ -452,7 +452,7 @@ router.get(
 
       // If it's an Excel template, we can open it and append rows
       if (template.originalMimeType && template.originalMimeType.includes("spreadsheetml")) {
-        const query = { status: "submitted", moduleId };
+        const query = { status: "submitted", moduleId, inRecycleBin: { $ne: true } };
         if (req.user.role !== "super_admin" && req.user.role !== "university_admin") {
           query.instituteName = req.user.instituteName;
         }
@@ -511,6 +511,7 @@ router.get("/", authenticateToken, async (req, res) => {
     // These are loaded when fetching a single assignment by ID
     const assignments = await AssignedModule.find({
       userId: req.user.userId,
+      inRecycleBin: { $ne: true },
     }, {
       formData: 0,
       moduleFields: 0,
