@@ -456,6 +456,22 @@ router.post(
         createdIds.push(finalMod.moduleId);
         createdObjectIds.push(finalMod._id);
         createdModules.push(finalMod);
+
+        // Phase 4: Create ModuleTemplate to capture the original Excel file
+        if (doc.fileData) {
+          const ModuleTemplate = require("../models/ModuleTemplate");
+          await ModuleTemplate.create(
+            [{
+              moduleId: finalMod.moduleId,
+              originalFileName: doc.originalName || "GeneratedTemplate",
+              originalMimeType: doc.mimeType || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              originalFileData: doc.fileData,
+              fileSize: doc.fileData.length,
+              version: 1,
+            }],
+            { session }
+          );
+        }
       }
 
       // ── Step 2b: Embed cross-references now that all module IDs are known ────

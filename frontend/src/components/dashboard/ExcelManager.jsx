@@ -1200,29 +1200,37 @@ function ExcelManager({ onRefresh, showToast }) {
                 style={{ padding: "12px 24px", fontSize: "0.95rem", background: "linear-gradient(135deg,#8b5cf6,#6366f1)", borderColor: "#8b5cf6" }}
                 onClick={async () => {
                   setShowExportPicker(false);
-                  // Export each module in its original template format
                   try {
-                    const { exportModuleTemplate } = await import("../../services/api");
-                    for (const { sectionName, records } of bundleModules) {
-                      if (!records || records.length === 0) continue;
-                      const record = records[0];
-                      const { _id, _createdAt, ...formData } = record;
-                      // Find moduleId from allModules
-                      const mod = allModules.find(m => m.name === sectionName);
-                      if (!mod) continue;
-                      const response = await exportModuleTemplate(mod.moduleId, formData, "original");
-                      // Download the blob
-                      const contentDisp = response.headers["content-disposition"] || "";
-                      let filename = `${sectionName}_filled.xlsx`;
-                      const match = contentDisp.match(/filename="?([^"]+)"?/);
-                      if (match) filename = decodeURIComponent(match[1]);
-                      const url = URL.createObjectURL(new Blob([response.data]));
-                      const a = document.createElement("a");
-                      a.href = url;
-                      a.download = filename;
-                      a.click();
-                      URL.revokeObjectURL(url);
+                    const backendApi = (await import("../../services/api")).default;
+                    const moduleIds = bundleModules.map(m => {
+                      const mod = allModules.find(am => am.name === m.sectionName);
+                      return mod ? mod.moduleId : null;
+                    }).filter(Boolean);
+
+                    if (moduleIds.length === 0) {
+                      showToast("No active modules found in this collection.", "error");
+                      return;
                     }
+
+                    showToast("Generating original format export...");
+                    
+                    const response = await backendApi.post('/exports/request', {
+                      strategy: 'TEMPLATE_REPLICA',
+                      moduleIds
+                    }, { responseType: 'blob' });
+
+                    const contentDisp = response.headers["content-disposition"] || "";
+                    let filename = `${bundle.name}_Export.xlsx`;
+                    const match = contentDisp.match(/filename="?([^"]+)"?/);
+                    if (match) filename = decodeURIComponent(match[1]);
+                    
+                    const url = URL.createObjectURL(new Blob([response.data]));
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = filename;
+                    a.click();
+                    URL.revokeObjectURL(url);
+
                     showToast(`✅ Exported "${bundle.name}" in original format`);
                   } catch (err) {
                     console.error("Original format export failed:", err);

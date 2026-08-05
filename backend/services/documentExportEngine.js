@@ -349,40 +349,151 @@ async function _buildAccreditationPack(payload) {
 // ── Strategy: TEMPLATE_REPLICA ────────────────────────────────────────────────
 
 async function _buildTemplateReplica(payload) {
-  const { template, formData, module: mod } = payload;
+  const { template, modules, records, instituteName, generatedBy } = payload;
 
   if (!template?.originalFileData) {
-    throw new Error("TEMPLATE_REPLICA requires originalFileData — binary not available");
+    const logger = require("../utils/logger");
+    logger.warn("[ExportEngine] TEMPLATE_REPLICA called but no originalFileData found. Falling back to INSTITUTIONAL_REPORT.");
+    return await _buildInstitutionalReport(payload);
   }
 
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(template.originalFileData);
 
-  const sheet = workbook.worksheets[0];
-  if (!sheet) throw new Error("No worksheets found in template");
+  const modArray = modules || [];
+  if (modArray.length === 0 && payload.module) {
+    modArray.push(payload.module);
+  }
 
-  const fields = mod?.fields || [];
+  for (const mod of modArray) {
+    // 1. Locate the correct sheet for this module
+    let sheet = workbook.worksheets.find(s => s.name === mod.sheetSection);
+    if (!sheet && workbook.worksheets.length > 0) {
+      sheet = workbook.worksheets[0];
+    }
+    if (!sheet) continue;
 
-  // Semantic injection: scan all cells for label matches, fill adjacent cells
-  sheet.eachRow({ includeEmpty: false }, (row) => {
-    row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+    const fields = mod.fields || [];
+    if (fields.length === 0) continue;
+
+    // 2. Find the header row
+    // We look for the row that has the maximum number of matches with field labels
+    let headerRowNumber = 1;
+    let maxMatches = 0;
+    
+    sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      let matches = 0;
+      row.eachCell({ includeEmpty: false }, (cell) => {
+        const cellText = String(cell.value || "").trim().toLowerCase();
+        for (const field of fields) {
+          const labelLower = (field.label || field.name || "").toLowerCase().trim();
+          if (cellText === labelLower || cellText.includes(labelLower)) {
+            matches++;
+            break;
+          }
+        }
+      });
+      if (matches > maxMatches) {
+        maxMatches = matches;
+        headerRowNumber = rowNumber;
+      }
+    });
+
+    const headerRow = sheet.getRow(headerRowNumber);
+    
+    // 3. Map fields to columns
+    const fieldColMap = {}; // field.name -> colNumber
+    const existingCols = new Set();
+    
+    headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
       const cellText = String(cell.value || "").trim().toLowerCase();
       for (const field of fields) {
-        const labelLower = (field.label || field.name || "").toLowerCase().trim();
-        if (cellText === labelLower || cellText.includes(labelLower)) {
-          const targetCell = row.getCell(colNumber + 1);
-          const rawVal = formData?.[field.name];
-          const formatted = _formatValue(rawVal, field.type);
-          // Only fill if the target cell is empty or contains a placeholder
-          if (!targetCell.value || String(targetCell.value).trim() === "") {
-            targetCell.value = formatted;
-            // Preserve existing font if any, just set value
+        if (!fieldColMap[field.name]) {
+          const labelLower = (field.label || field.name || "").toLowerCase().trim();
+          if (cellText === labelLower || cellText.includes(labelLower)) {
+            fieldColMap[field.name] = colNumber;
+            existingCols.add(colNumber);
+            break;
           }
-          break;
         }
       }
     });
-  });
+
+    // 4. Dynamic Template Synchronization (Append missing fields)
+    let nextAvailableCol = 1;
+    while (headerRow.getCell(nextAvailableCol).value) {
+      nextAvailableCol++;
+    }
+    
+    for (const field of fields) {
+      if (!fieldColMap[field.name]) {
+        fieldColMap[field.name] = nextAvailableCol;
+        const newHeaderCell = headerRow.getCell(nextAvailableCol);
+        newHeaderCell.value = field.label || field.name;
+        // Copy style from an existing header cell if possible
+        if (existingCols.size > 0) {
+          const firstExistingCol = Array.from(existingCols)[0];
+          const styleTemplate = headerRow.getCell(firstExistingCol);
+          newHeaderCell.font = styleTemplate.font;
+          newHeaderCell.fill = styleTemplate.fill;
+          newHeaderCell.border = styleTemplate.border;
+          newHeaderCell.alignment = styleTemplate.alignment;
+        }
+        nextAvailableCol++;
+      }
+    }
+
+    // 5. Inject Data Rows
+    const modRecords = (records || []).filter(r => r.moduleName === mod.name || r.moduleId === mod.moduleId);
+    
+    // The row immediately following the header is usually the first data row (for styles)
+    const styleRowNumber = headerRowNumber + 1;
+    const styleRow = sheet.getRow(styleRowNumber);
+    
+    for (let i = 0; i < modRecords.length; i++) {
+      const rec = modRecords[i];
+      const targetRowNumber = headerRowNumber + 1 + i;
+      const targetRow = sheet.getRow(targetRowNumber);
+      
+      // Copy height
+      targetRow.height = styleRow.height;
+      
+      for (const field of fields) {
+        const colNum = fieldColMap[field.name];
+        if (colNum) {
+          const cell = targetRow.getCell(colNum);
+          const rawVal = (rec.formFields || {})[field.name];
+          cell.value = _formatValue(rawVal, field.type);
+          
+          // Clone style from styleRow
+          const styleCell = styleRow.getCell(colNum);
+          if (styleCell) {
+            cell.font = styleCell.font;
+            cell.fill = styleCell.fill;
+            cell.border = styleCell.border;
+            cell.alignment = styleCell.alignment;
+            cell.numFmt = styleCell.numFmt;
+            cell.dataValidation = styleCell.dataValidation;
+          }
+        }
+      }
+      targetRow.commit();
+    }
+    
+    // Clear any remaining dummy rows below our injected records (e.g. if original template had 5 empty rows)
+    const endDataRow = headerRowNumber + modRecords.length;
+    for (let i = endDataRow + 1; i <= sheet.rowCount; i++) {
+      const rowToClear = sheet.getRow(i);
+      let hasData = false;
+      rowToClear.eachCell((cell) => {
+        if (cell.value) hasData = true;
+        cell.value = null;
+      });
+      // If the row was empty, we can stop clearing to save time
+      if (!hasData && i > endDataRow + 10) break;
+      rowToClear.commit();
+    }
+  }
 
   return workbook.xlsx.writeBuffer();
 }
