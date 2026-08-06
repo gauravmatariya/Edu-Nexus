@@ -20,8 +20,8 @@ backendApi.interceptors.request.use((config) => {
 
 // ── User Data API (New Isolated Storage) ──────────────────────────────────
 // NOTE: userId is NOT sent in the body — the backend reads it from the JWT token.
-export const saveUserData = (userId, moduleName, data, recordId = null, autosave = false) =>
-  backendApi.post("/save-data", { userId, moduleId: moduleName, data, recordId, autosave }).then((r) => r.data);
+export const saveUserData = (userId, moduleId, moduleName, data, recordId = null, autosave = false) =>
+  backendApi.post("/save-data", { userId, moduleId, moduleName, data, recordId, autosave }).then((r) => r.data);
 
 export const submitRecord = (recordId) =>
   backendApi.post("/submit", { recordId }).then((r) => r.data);
@@ -108,8 +108,8 @@ export const fetchRecordHistory = (recordId) =>
   backendApi.get(`/api/records/${recordId}/history`).then((r) => r.data);
 
 // Save form data via the clean formData route (POST /save-data)
-export const saveFormData = (userId, moduleId, data, recordId = null) =>
-  backendApi.post("/save-data", { userId, moduleId, data, recordId }).then((r) => r.data);
+export const saveFormData = (userId, moduleId, moduleName, data, recordId = null) =>
+  backendApi.post("/save-data", { userId, moduleId, moduleName, data, recordId }).then((r) => r.data);
 
 // Delete a specific activityrecord by its MongoDB _id
 export const deleteActivityRecord = (id) =>

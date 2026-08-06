@@ -249,10 +249,10 @@ function ExcelManager({ onRefresh, showToast }) {
   const visibleModules = React.useMemo(() => {
     const result = [];
 
-    // Build record map by moduleId or moduleName
+    // Build record map by strict moduleId
     const recordMap = {};
     dbRecords.forEach(r => {
-      const key = r.moduleId || r.moduleName || r.sheetSection || "Unknown";
+      const key = r.moduleId || "NO_MODULE_ID";
       if (!recordMap[key]) recordMap[key] = [];
       const dataFields = r.formFields || r.fields || {};
       recordMap[key].push({
@@ -271,43 +271,33 @@ function ExcelManager({ onRefresh, showToast }) {
     // Start from allModules — every module appears regardless of submission count
     const seenIds = new Set();
     for (const mod of allModules) {
-      const key = mod.moduleId || mod.name;
+      if (!mod.moduleId) continue;
+      const key = mod.moduleId;
       if (seenIds.has(key)) continue;
       seenIds.add(key);
 
       // Skip Archived/Deprecated modules from the display
       if (mod.lifecycleStatus === "Archived" || mod.lifecycleStatus === "Deprecated") continue;
 
-      const allRecords = recordMap[key] || recordMap[mod.name] || [];
+      const allRecords = recordMap[key] || [];
       const filteredRecords = statusFilter !== "All"
         ? allRecords.filter(r => r._status === statusFilter)
         : allRecords;
 
       const activity = {
-        id:              mod.moduleId || mod.name,
+        id:              mod.moduleId,
         sheetSection:    mod.sheetSection || mod.name,
         title:           mod.name,
         name:            mod.name,
         icon:            mod.icon || "📋",
         fields:          mod.fields || [],
         moduleId:        mod.moduleId,
+        bundleId:        mod.bundleId,
         lifecycleStatus: mod.lifecycleStatus || "Active",
         _mongoId:        mod._id,
       };
-      result.push({ activity, records: filteredRecords, sectionName: mod.name, totalRecords: allRecords.length });
+      result.push({ activity, records: filteredRecords, sectionName: mod.name, totalRecords: allRecords.length, moduleId: mod.moduleId, bundleId: mod.bundleId });
     }
-
-    // Also surface records from modules not in allModules (orphaned records)
-    dbRecords.forEach(r => {
-      const key = r.moduleId || r.moduleName;
-      if (!key || seenIds.has(key)) return;
-      seenIds.add(key);
-      const records = recordMap[key] || [];
-      result.push({
-        activity: { id: key, sheetSection: key, title: key, name: key, icon: "📋", fields: [], lifecycleStatus: "Active" },
-        records, sectionName: key, totalRecords: records.length,
-      });
-    });
 
     return result;
   }, [dbRecords, allModules, statusFilter]);
@@ -318,10 +308,8 @@ function ExcelManager({ onRefresh, showToast }) {
   // after AI Manager generates new modules.
   const bundleGroups = React.useMemo(() => {
     // Build moduleId → bundleId map from the API bundles
-    // Each bundle has a moduleIds array (or we derive it from Module.bundleId)
     const moduleBundleMap = {};
     apiBundles.forEach(bundle => {
-      // Support both shapes: bundle.moduleIds[] or backend-computed list
       const ids = bundle.moduleIds || bundle.modules || [];
       ids.forEach(id => { moduleBundleMap[String(id)] = String(bundle._id || bundle.id); });
     });
@@ -333,16 +321,11 @@ function ExcelManager({ onRefresh, showToast }) {
       }
     });
 
-    // Build moduleName → moduleId from API data
-    const nameToModuleId = {};
-    allModules.forEach(m => { if (m.moduleId && m.name) nameToModuleId[m.name] = m.moduleId; });
-
-    // Group visibleModules by bundleId
+    // Group visibleModules by bundleId strictly using ID
     const grouped   = {};
     const ungrouped = [];
     visibleModules.forEach(vm => {
-      const moduleId = nameToModuleId[vm.sectionName];
-      const bundleId = moduleId ? moduleBundleMap[moduleId] : null;
+      const bundleId = vm.bundleId || moduleBundleMap[vm.moduleId] || null;
       if (bundleId) {
         if (!grouped[bundleId]) grouped[bundleId] = [];
         grouped[bundleId].push(vm);

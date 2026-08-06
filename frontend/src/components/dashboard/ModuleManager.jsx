@@ -262,7 +262,8 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const handleAutosave = async (moduleData, formValues, recordId) => {
     try {
       const userId = localStorage.getItem("auth_userId");
-      const res = await saveUserData(userId, moduleData.name, formValues, recordId);
+      const moduleId = moduleData.moduleId || moduleData._id;
+      const res = await saveUserData(userId, moduleId, moduleData.name, formValues, recordId);
       window.dispatchEvent(new Event("records_changed"));
       return res.recordId;
     } catch (e) {
@@ -274,8 +275,9 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const handleFormSave = async (moduleData, formValues, recordId) => {
     try {
       const userId = localStorage.getItem("auth_userId");
+      const moduleId = moduleData.moduleId || moduleData._id;
       // First save it as draft
-      const saveRes = await saveUserData(userId, moduleData.name, formValues, recordId);
+      const saveRes = await saveUserData(userId, moduleId, moduleData.name, formValues, recordId);
       // Then submit for review
       await submitRecord(saveRes.recordId);
       showToast?.(`✅ ${moduleData.name} submitted for review`);

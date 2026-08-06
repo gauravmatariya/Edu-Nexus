@@ -107,15 +107,42 @@ async function runMigration() {
     }
   }
 
+  console.log("\n=== Phase 2: Fixing Orphaned Records ===");
+  const ActivityRecord = require("../models/ActivityRecord");
+  const records = await ActivityRecord.find({ $or: [{ moduleId: null }, { moduleId: "" }] });
+  console.log(`Found ${records.length} records missing moduleId.`);
+  
+  let recordsFixed = 0;
+  for (const record of records) {
+    if (!record.moduleName) continue;
+    
+    // Find the most recent module with the same name.
+    const matchingModule = await Module.findOne({ name: record.moduleName, lifecycleStatus: { $ne: "Archived" } }).sort({ createdAt: -1 });
+    if (matchingModule && matchingModule.moduleId) {
+      if (!isDryRun) {
+        await ActivityRecord.updateOne({ _id: record._id }, { $set: { moduleId: matchingModule.moduleId } });
+      }
+      recordsFixed++;
+    }
+  }
+  
+  if (isDryRun) {
+    console.log(`Would fix ${recordsFixed} orphaned records.`);
+  } else {
+    console.log(`Successfully fixed ${recordsFixed} orphaned records.`);
+  }
+
   console.log("\n=== Migration Summary ===");
   console.log(`Total Collections Analyzed:  ${bundles.length}`);
   console.log(`Corrupted Collections Found: ${corruptedCount}`);
   if (isDryRun) {
     console.log(`Would Fix (Separate):        ${fixedCount}`);
     console.log(`Would Mark For Review:       ${reviewCount}`);
+    console.log(`Would Fix Orphaned Records:  ${recordsFixed}`);
   } else {
     console.log(`Successfully Fixed:          ${fixedCount}`);
     console.log(`Marked For Review:           ${reviewCount}`);
+    console.log(`Orphaned Records Fixed:      ${recordsFixed}`);
   }
 
   mongoose.disconnect();

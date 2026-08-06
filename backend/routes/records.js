@@ -120,7 +120,7 @@ router.get("/api/records", authenticateToken, async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 router.post("/save-data", authenticateToken, async (req, res) => {
   try {
-    const { userId, moduleId, data, recordId, autosave = false } = req.body;
+    const { userId, moduleId, moduleName, data, recordId, autosave = false } = req.body;
 
     if (!userId || !moduleId || !data || typeof data !== "object") {
       return res.status(400).json({ success: false, message: "Invalid request data." });
@@ -130,13 +130,25 @@ router.post("/save-data", authenticateToken, async (req, res) => {
     }
 
     // Resolve module definition for FK linkage
-    const moduleDef = await Module.findOne(
-      { $or: [{ moduleId }, { name: moduleId }] },
+    let queryConditions = [{ moduleId: moduleId }];
+    if (mongoose.Types.ObjectId.isValid(moduleId)) {
+      queryConditions.push({ _id: moduleId });
+    }
+    
+    let moduleDef = await Module.findOne(
+      { $or: queryConditions },
       { moduleId: 1, name: 1, fields: 1 }
     ).lean();
+    
+    if (!moduleDef) {
+      moduleDef = await Module.findOne(
+        { name: moduleName || moduleId },
+        { moduleId: 1, name: 1, fields: 1 }
+      ).lean();
+    }
 
     const resolvedModuleId = moduleDef?.moduleId || moduleId;
-    const moduleName       = moduleDef?.name || moduleId;
+    const resolvedModuleName = moduleName || moduleDef?.name || moduleId;
 
     // Robust user lookup
     const orConditions = [{ userId }];
@@ -176,8 +188,8 @@ router.post("/save-data", authenticateToken, async (req, res) => {
       record = await ActivityRecord.create({
         userUUID:     user.userId,
         moduleId:     resolvedModuleId,
-        moduleName:   moduleName,
-        sheetSection: moduleName,
+        moduleName:   resolvedModuleName,
+        sheetSection: resolvedModuleName,
         formFields:   data,
         draftPayload: data,
         lastAutosavedAt: new Date(),
