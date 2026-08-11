@@ -1,0 +1,1 @@
+const fs = require('fs'); const lines = fs.readFileSync('C:\\\\Users\\\\PC\\\\.gemini\\\\antigravity-ide\\\\brain\\\\30a0cdc7-2eb3-4299-b2b4-a902ebb3b7a4\\\\.system_generated\\\\logs\\\\transcript_full.jsonl', 'utf8').trim().split('\\n'); const userMsgs = lines.filter(l => l.includes('USER_INPUT')); console.log(userMsgs.slice(-5).join('\\n'));

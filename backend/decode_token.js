@@ -1,0 +1,1 @@
+const axios = require('axios'); async function run() { const login = await axios.post('https://edunexus-nkoz.onrender.com/login', { username: '9328780791', password: '12081575' }); const token = login.data.token; console.log(Buffer.from(token.split('.')[1], 'base64').toString()); } run();
