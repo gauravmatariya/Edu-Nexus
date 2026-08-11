@@ -14,8 +14,9 @@ const { authenticateToken } = require("../middleware/auth");
 const { logAuditAsync } = require("../services/auditService");
 const { notifyAutoFillComplete, notifyMissingData } = require("../services/notificationService");
 
-const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1/autofill";
-const KNOWLEDGE_AI_URL = process.env.KNOWLEDGE_AI_URL || "http://127.0.0.1:8000/api/v1/knowledge";
+const PYTHON_AI_BASE = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1";
+const AUTOFILL_AI_URL = `${PYTHON_AI_BASE}/autofill`;
+const KNOWLEDGE_AI_URL = `${PYTHON_AI_BASE}/knowledge`;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/autofill/analyze
@@ -34,20 +35,23 @@ router.post("/analyze", authenticateToken, async (req, res) => {
 
     const userId      = req.user.userId;
     const instituteId = req.user.instituteName || "";
+    const isSuperAdmin = req.user.role === "super_admin";
 
-    if (!instituteId) {
+    // Super admins operate globally — they have no single institute.
+    // All other roles must have an institute context.
+    if (!instituteId && !isSuperAdmin) {
       return res.status(400).json({
         success: false,
         error: "Institute context is required for auto-fill.",
       });
     }
 
-    // Call Python Backend
-    const response = await axios.post(`${PYTHON_AI_URL}/analyze`, {
-      userId: userId,
-      instituteId: instituteId,
-      moduleId: moduleId,
-      fields: fields
+    // Call Python Backend — translate camelCase → snake_case (Python schema)
+    const response = await axios.post(`${AUTOFILL_AI_URL}/analyze`, {
+      user_id:      userId,
+      institute_id: instituteId || "global",
+      module_id:    moduleId,
+      fields:       fields
     }, {
       headers: { "x-api-key": process.env.AI_ENGINE_API_KEY },
       timeout: 20000 // 20s timeout for auto-fill rapid requests
@@ -143,15 +147,16 @@ router.post("/learn", authenticateToken, async (req, res) => {
 
     const userId      = req.user.userId;
     const instituteId = req.user.instituteName || "";
+    const isSuperAdmin = req.user.role === "super_admin";
 
-    if (!instituteId) {
+    if (!instituteId && !isSuperAdmin) {
       return res.status(400).json({ success: false, error: "Institute context required." });
     }
 
-    const response = await axios.post(`${PYTHON_AI_URL}/learn`, {
-      userId: userId,
-      instituteId: instituteId,
-      moduleId: moduleId,
+    const response = await axios.post(`${AUTOFILL_AI_URL}/learn`, {
+      user_id:      userId,
+      institute_id: instituteId || "global",
+      module_id:    moduleId,
       entries: entries.map(e => ({
         name: e.fieldName,
         value: e.value,
