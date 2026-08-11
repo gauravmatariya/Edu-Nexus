@@ -40,14 +40,6 @@ This Swagger UI allows full interactive testing of all **EduNexus Node.js Backen
     {
       url: "https://edunexus-backend-prod.onrender.com",
       description: "Production Node.js Backend (Render)",
-    },
-    {
-      url: "http://127.0.0.1:8000/api/v1",
-      description: "Local Python FastAPI AI Engine",
-    },
-    {
-      url: "https://edunexus-ai-prod.onrender.com/api/v1",
-      description: "Production Python FastAPI AI Engine (Render)",
     }
   ],
   components: {
@@ -454,11 +446,12 @@ This Swagger UI allows full interactive testing of all **EduNexus Node.js Backen
         },
       },
     },
-    "/api/copilot/recommend": {
+    "/api/copilot/recommendations": {
       post: {
         tags: ["AI Copilot (Groq/OpenRouter)"],
         summary: "Get AI recommendations for institution data",
         description: "Powered by Groq Llama 3 or OpenRouter models.",
+        security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
           content: {
@@ -469,14 +462,17 @@ This Swagger UI allows full interactive testing of all **EduNexus Node.js Backen
         },
         responses: {
           200: { description: "AI recommendations array" },
+          401: { description: "Unauthorized" },
+          500: { description: "AI Engine connection error" },
         },
       },
     },
-    "/api/chat": {
+    "/api/chat/message": {
       post: {
         tags: ["AI Chat (Groq/OpenRouter)"],
         summary: "Interact with the AI Assistant",
         description: "Chat with EduNexus AI using Groq (Fastest) or OpenRouter (GPT-4/Claude).",
+        security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
           content: {
@@ -486,7 +482,9 @@ This Swagger UI allows full interactive testing of all **EduNexus Node.js Backen
           }
         },
         responses: {
-          200: { description: "AI Response" }
+          200: { description: "AI Response" },
+          401: { description: "Unauthorized" },
+          500: { description: "AI Engine connection error" },
         }
       }
     },
@@ -499,13 +497,15 @@ This Swagger UI allows full interactive testing of all **EduNexus Node.js Backen
         }
       }
     },
-    "/api/analytics/insights": {
+    "/api/analytics/institution": {
       get: {
         tags: ["Analytics & Insights"],
         summary: "Get Enterprise Intelligence Analytics",
-        description: "ML-driven insights on institutional data.",
+        description: "ML-driven institutional intelligence snapshot.",
+        security: [{ bearerAuth: [] }],
         responses: {
-          200: { description: "Analytics Data Payload" }
+          200: { description: "Analytics Data Payload" },
+          401: { description: "Unauthorized" },
         }
       }
     },
