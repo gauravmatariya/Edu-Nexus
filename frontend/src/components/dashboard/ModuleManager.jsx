@@ -31,7 +31,7 @@ const ROLE_LABELS = { faculty: "Faculty", student: "Student" };
 const ROLE_COLORS = { faculty: "#6366f1", student: "#10b981" };
 
 // ── Bundle Registry ──
-function useBundleRegistry(modules) {
+function useBundleRegistry(modules, showToast) {
   const [bundles, setBundles] = useState([]);
   const [moduleBundleMap, setModuleBundleMap] = useState({});
 
@@ -159,7 +159,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   
   // ── New Bundle State ──
   const [activeBundleId, setActiveBundleId] = useState(null); // null = bundle list view
-  const { bundles, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle, setDefaultBundle } = useBundleRegistry(modules);
+  const { bundles, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle, setDefaultBundle } = useBundleRegistry(modules, showToast);
   const [selectedBundleId, setSelectedBundleId] = useState(null);
   const [selectedModuleId, setSelectedModuleId] = useState(null);
   const [showCollectionManager, setShowCollectionManager] = useState(false);
