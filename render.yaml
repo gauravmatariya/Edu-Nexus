@@ -28,3 +28,26 @@ services:
         value: http://ai-backend:8000/api/v1/knowledge
       - key: COPILOT_AI_URL
         value: http://ai-backend:8000/api/v1/copilot
+
+  - type: web
+    name: ai-backend
+    runtime: python
+    rootDir: ai_backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: AI_ENGINE_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: AI_MODEL
+        value: llama3-70b-8192
+      - key: DEFAULT_MODEL
+        value: llama3-70b-8192
+      - key: AI_MODEL_FALLBACK
+        value: mistralai/mistral-7b-instruct
+
