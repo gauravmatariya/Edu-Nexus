@@ -40,11 +40,15 @@ const exportReportRoutes   = require("./routes/exportReport");
 const googleDriveRoutes    = require("./routes/googleDrive");
 const bundlesRoutes        = require("./routes/bundles");
 const sseRoutes            = require("./routes/sse");            // Phase 4: SSE real-time events
+const { setupSwagger }     = require("./config/swagger");
 
 // ──────────────────────────────────────────────────────────────────────────
 // Express app setup
 // ──────────────────────────────────────────────────────────────────────────
 const app = express();
+
+// Enable Swagger UI documentation at /api-docs and /docs
+setupSwagger(app);
 
 // ── RAW REQUEST LOGGER — disabled for production performance ────────────────
 // Morgan (below) already logs every request in combined format. Uncomment for
