@@ -34,7 +34,7 @@ router.post("/analyze", authenticateToken, async (req, res) => {
     }
 
     const userId      = req.user.userId;
-    const instituteId = req.user.instituteName || "";
+    const instituteId = req.user.instituteName || req.body.instituteId || "";
     const isSuperAdmin = req.user.role === "super_admin";
 
     // Super admins operate globally — they have no single institute.
@@ -117,20 +117,12 @@ router.post("/analyze", authenticateToken, async (req, res) => {
     }
 
     return res.json(adaptedResult);
-  } catch (err) {
-    if (err.code === "ECONNABORTED") {
+  } catch (error) {
+    if (error.code === "ECONNABORTED") {
       console.error("[AutoFill Route] AI Engine timed out during auto-fill.");
       return res.status(504).json({ success: false, error: "Auto-fill timed out. The AI Engine took too long to respond." });
-    } else if (err.code === "ECONNREFUSED") {
-      console.error("[AutoFill Route] AI Engine is unavailable or down.");
-      return res.status(503).json({ success: false, error: "The AI Engine is currently unavailable. Please try again later." });
-    }
-    
-    // Check if it's a genuine internal node error (like a TypeError) rather than an AI Engine request error
-    if (!err.response && !err.request) {
-      console.error("[AutoFill Route] Internal Error:", err.stack || err.message);
     } else {
-      console.error("POST /api/autofill/analyze error:", err.response?.data || err.message);
+      console.error("POST /api/autofill/analyze error:", error.response?.data || error.message);
     }
     
     return res.status(500).json({

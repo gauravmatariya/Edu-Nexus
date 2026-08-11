@@ -96,6 +96,19 @@ async def lifespan(app: FastAPI):
     except Exception as _idx_err:
         import logging as _log
         _log.getLogger("ai_backend").warning(f"Phase 5 index bootstrap warning: {_idx_err}")
+    # Load FieldMapping aliases from MongoDB into AliasEngine (bridges Node DB → Python)
+    try:
+        from app.db.connection import get_db as _get_db
+        from app.services.knowledge.alias_engine import AliasEngine
+        _db = _get_db()
+        _loaded = await AliasEngine.load_from_db(_db)
+        logging.getLogger("ai_backend.startup").info(
+            f"[AliasEngine] Loaded {_loaded} FieldMapping aliases from MongoDB."
+        )
+    except Exception as _ae_err:
+        logging.getLogger("ai_backend.startup").warning(
+            f"[AliasEngine] Startup alias load failed (using hardcoded seed): {_ae_err}"
+        )
     yield
     # Shutdown Events
     await close_mongo_connection()

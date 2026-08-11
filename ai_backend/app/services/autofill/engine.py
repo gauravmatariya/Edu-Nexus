@@ -62,18 +62,27 @@ class ExactKnowledgeMatcher:
     async def resolve(
         db, user_id: str, institute_id: str, standard_key: str
     ) -> Optional[Dict]:
-        record = await db.knowledgerecords.find_one(
+        print(f"DEBUG P1: searching inst='{institute_id}', key='{standard_key}'", flush=True)
+        
+        # Search institute-wide, but prefer the requesting user's own records first.
+        cursor = db.knowledgerecords.find(
             {
-                "userId": user_id,
                 "instituteId": institute_id,
                 "standardKey": standard_key,
                 "status": "active",
-            },
-            sort=[("updatedAt", -1)],
-        )
-        if record and record.get("value"):
+            }
+        ).sort([("updatedAt", -1)]).limit(10)
+        records = await cursor.to_list(length=10)
+        
+        print(f"DEBUG P1: found {len(records)} records for '{standard_key}'", flush=True)
+        
+        # Prefer user's own record; fall back to any institute record
+        best = next((r for r in records if r.get("userId") == user_id), None) or \
+               (records[0] if records else None)
+        if best and best.get("value"):
+            print(f"DEBUG P1: returning match: {best['value']}", flush=True)
             return {
-                "value": record["value"],
+                "value": best["value"],
                 "confidence": P1_THRESHOLD,
                 "source": "exact_knowledge_match",
                 "resolution_path": "P1:ExactKnowledge",
@@ -165,18 +174,20 @@ class AliasMatcher:
         for alias_key in expanded_keys:
             if alias_key.lower() == field_name.lower():
                 continue
-            record = await db.knowledgerecords.find_one(
+            # Institute-wide search; prefer the requesting user's record.
+            cursor = db.knowledgerecords.find(
                 {
-                    "userId": user_id,
                     "instituteId": institute_id,
                     "standardKey": alias_key,
                     "status": "active",
-                },
-                sort=[("updatedAt", -1)],
-            )
-            if record and record.get("value"):
+                }
+            ).sort([("updatedAt", -1)]).limit(10)
+            records = await cursor.to_list(length=10)
+            best = next((r for r in records if r.get("userId") == user_id), None) or \
+                   (records[0] if records else None)
+            if best and best.get("value"):
                 return {
-                    "value": record["value"],
+                    "value": best["value"],
                     "confidence": P3_THRESHOLD,
                     "source": "alias_match",
                     "resolution_path": f"P3:Alias({alias_key}→{field_name})",
@@ -235,9 +246,10 @@ class MLPredictor:
     async def resolve(
         db, user_id: str, institute_id: str, field_name: str
     ) -> Optional[Dict]:
+        # Institute-wide corpus for ML prediction (capped at 300 for performance).
         all_records = await db.knowledgerecords.find(
-            {"userId": user_id, "instituteId": institute_id, "status": "active"}
-        ).to_list(length=300)
+            {"instituteId": institute_id, "status": "active"}
+        ).sort([("updatedAt", -1)]).to_list(length=300)
 
         if not all_records:
             return None

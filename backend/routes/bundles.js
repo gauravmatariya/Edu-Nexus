@@ -316,6 +316,31 @@ router.delete("/:id", authenticateToken, async (req, res) => {
       });
     });
 
+    // 9. Archive KnowledgeRecords for all deleted modules (non-blocking) ───────
+    // This marks active knowledge from these modules as "archived" (BIN historical memory).
+    // The AI Auto-Fill engine will still be able to retrieve this data at lower confidence.
+    if (moduleIds.length > 0) {
+      const instituteName = bundle.instituteName || req.user.instituteName || "";
+      const actorUserId = getUploadedByUserId(req);
+      const actorUsername = req.user?.username || actorUserId;
+      setImmediate(async () => {
+        for (const mid of moduleIds) {
+          try {
+            await knowledge.archiveRecord({
+              recordId:      mid,
+              userId:        actorUserId,
+              instituteId:   instituteName,
+              username:      actorUsername,
+              moduleId:      mid,
+              archiveSource: "bin",
+            }, req);
+          } catch (kErr) {
+            console.error(`[Bundles] Knowledge archive error for module ${mid}:`, kErr.message);
+          }
+        }
+      });
+    }
+
     res.json({
       success:        true,
       message:        "Collection moved to Recycle Bin.",

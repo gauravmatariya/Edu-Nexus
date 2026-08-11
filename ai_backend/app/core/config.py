@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     MONGO_URI: str = Field(
         default="mongodb://127.0.0.1:27017/edunexus", validation_alias="MONGODB_URI"
     )
-    MONGO_DB_NAME: str = "edunexus_ai"
+    MONGO_DB_NAME: str = "studentDB"
 
     @property
     def effective_mongo_uri(self) -> str:

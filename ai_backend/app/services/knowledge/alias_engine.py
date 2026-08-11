@@ -131,20 +131,24 @@ class AliasEngine:
     # Runtime aliases learned from user corrections (lowercase → canonical)
     _runtime_registry: Dict[str, str] = {}
 
+    # Cache timestamp for DB-loaded mappings (avoid re-querying on every request)
+    _db_loaded_at: float = 0.0
+    _DB_CACHE_TTL: float = 300.0  # 5 minutes — matches Node FieldMapping cache TTL
+
     @classmethod
     def resolve(cls, term: str) -> str:
         """
         Returns the canonical term for a given alias or abbreviation.
-        Falls back to the original term if no alias is found.
+        Falls back to the lowercased original term if no alias is found.
         """
         key = term.strip().lower()
-        # 1. Runtime learned aliases (highest priority)
+        # 1. Runtime learned aliases (highest priority — includes DB FieldMapping)
         if key in cls._runtime_registry:
             return cls._runtime_registry[key]
         # 2. Seed dictionary
         if key in INSTITUTIONAL_ALIAS_SEED:
             return INSTITUTIONAL_ALIAS_SEED[key]
-        return term  # No alias found; return as-is
+        return key  # No alias found; return lowercased key to match standardKey
 
     @classmethod
     def expand(cls, term: str) -> List[str]:
@@ -167,3 +171,41 @@ class AliasEngine:
     def is_same_concept(cls, term_a: str, term_b: str) -> bool:
         """Returns True if both terms resolve to the same canonical concept."""
         return cls.resolve(term_a).lower() == cls.resolve(term_b).lower()
+
+    @classmethod
+    async def load_from_db(cls, db) -> int:
+        """
+        Loads FieldMapping entries from MongoDB into the runtime registry.
+        Each mapping's originalNames are registered as aliases for its standardKey.
+        This bridges the Node.js FieldMapping DB to the Python AI Engine.
+
+        Called at startup and refreshed every 5 minutes (TTL-cached).
+        Returns the number of aliases loaded.
+        """
+        import time as _time
+        now = _time.monotonic()
+        if now - cls._db_loaded_at < cls._DB_CACHE_TTL and cls._db_loaded_at > 0:
+            return 0  # Cache still valid; skip DB query
+
+        loaded = 0
+        try:
+            mappings = await db.fieldmappings.find({}).to_list(length=500)
+            for mapping in mappings:
+                canonical = mapping.get("standardKey", "").strip()
+                if not canonical:
+                    continue
+                original_names = mapping.get("originalNames", [])
+                for name in original_names:
+                    alias_key = name.strip().lower()
+                    if alias_key and alias_key != canonical.lower():
+                        cls._runtime_registry[alias_key] = canonical
+                        loaded += 1
+            cls._db_loaded_at = now
+        except Exception as e:
+            # Non-fatal: log and fall back to hardcoded seed
+            import logging as _logging
+            _logging.getLogger("ai_backend.alias_engine").warning(
+                f"[AliasEngine] FieldMapping DB load failed (using seed only): {e}"
+            )
+        return loaded
+

@@ -237,14 +237,17 @@ router.post("/save-data", authenticateToken, async (req, res) => {
     // Knowledge ingestion (non-blocking)
     setImmediate(async () => {
       try {
+        // For super_admin, instituteName is empty — fall back to the submitted
+        // instituteId from the request body so their data still enters the knowledge base.
+        const ingestInstituteId = user.instituteName || req.body?.instituteId || "";
         await knowledge.ingestRecord({
-          recordId: record._id,
-          userId: user.userId,
-          moduleId: resolvedModuleId,
-          instituteId: user.instituteName || "",
-          formFields: data,
+          recordId:     record._id,
+          userId:       user.userId,
+          moduleId:     resolvedModuleId,
+          instituteId:  ingestInstituteId,
+          formFields:   data,
           moduleFields: moduleDef?.fields || [],
-          username: user.username || "",
+          username:     user.username || "",
         }, req);
       } catch (kErr) {
         console.error("Knowledge ingestion error (non-blocking):", kErr.message);
