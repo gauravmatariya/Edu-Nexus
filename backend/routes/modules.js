@@ -979,13 +979,49 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institut
 
     const parentBundleId = mod.bundleId || null;
 
-    // Delete module dependents
-    await Promise.all([
-      ModuleTemplate.deleteOne({ moduleId: mod.moduleId }).session(session),
-      ActivityRecord.deleteMany({ moduleName: mod.name }).session(session),
-      AssignedModule.deleteMany({ moduleId: mod.moduleId }).session(session),
-      Notification.deleteMany({ moduleId: mod.moduleId }).session(session),
-    ]);
+    // We will soft delete the module and its dependents.
+    const CollectionBin = require("../models/CollectionBin");
+    const ActivityRecord = require("../models/ActivityRecord");
+    const ModuleTemplate = require("../models/ModuleTemplate");
+    const AssignedModule = require("../models/AssignedModule");
+    const Notification = require("../models/Notification");
+
+    // Create a CollectionBin entry for this single module to enable restoration
+    const [binEntry] = await CollectionBin.create(
+      [{
+        originalBundleId:  parentBundleId || `ORPHAN_${mod.moduleId}`,
+        immutableCollId:   mod.immutableCollId || null,
+        name:              `[Deleted Module] ${mod.name}`,
+        icon:              mod.icon || "📋",
+        subtitle:          "Single Module Deletion",
+        instituteName:     mod.instituteName || req.user.instituteName || "",
+        moduleCount:       1,
+        recordCount:       await ActivityRecord.countDocuments({ moduleId: mod.moduleId }).session(session),
+        templateCount:     await ModuleTemplate.countDocuments({ moduleId: mod.moduleId }).session(session),
+        assignmentCount:   await AssignedModule.countDocuments({ moduleId: mod.moduleId }).session(session),
+        moduleIds:         [mod.moduleId],
+        sourceDocumentIds: mod.sourceDocumentId ? [mod.sourceDocumentId] : [],
+        deletedAt:         new Date(),
+        deletedBy:         req.user.userId || "",
+        deleteReason:      "Single module deletion",
+        status:            "SOFT_DELETED",
+      }],
+      { session }
+    );
+
+    const binId = binEntry.binId;
+    const softDeleteUpdate = { inRecycleBin: true, binId: binId };
+
+    // Soft delete the module itself
+    await Module.findByIdAndUpdate(req.params.id, softDeleteUpdate).session(session);
+
+    // Soft delete module dependents
+    await ActivityRecord.updateMany({ moduleId: mod.moduleId }, softDeleteUpdate).session(session);
+    await ModuleTemplate.updateMany({ moduleId: mod.moduleId }, softDeleteUpdate).session(session);
+    await AssignedModule.updateMany({ moduleId: mod.moduleId }, softDeleteUpdate).session(session);
+    
+    // Notifications don't have recycle bin support, so we hard delete them
+    await Notification.deleteMany({ moduleId: mod.moduleId }).session(session);
 
     // Remove from parent SourceDocument.linkedModules
     if (mod.sourceDocumentId) {
@@ -996,15 +1032,11 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institut
       ).session(session);
     }
 
-    // Hard-delete the module itself
-    await Module.findByIdAndDelete(req.params.id).session(session);
-
-    // If this was the last module in its bundle, move bundle to Recycle Bin
+    // If this was the last module in its bundle, move the bundle to Recycle Bin as well
     if (parentBundleId && mongoose.Types.ObjectId.isValid(parentBundleId)) {
-      const remaining = await Module.countDocuments({ bundleId: parentBundleId }).session(session);
+      const remaining = await Module.countDocuments({ bundleId: parentBundleId, inRecycleBin: { $ne: true } }).session(session);
       if (remaining === 0) {
-        const Bundle        = require("../models/Bundle");
-        const CollectionBin = require("../models/CollectionBin");
+        const Bundle = require("../models/Bundle");
         const bundle = await Bundle.findById(parentBundleId).session(session);
         if (bundle) {
           await CollectionBin.create(
@@ -1018,8 +1050,8 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institut
               accentColor:       bundle.accentColor || "",
               instituteName:     bundle.instituteName || req.user.instituteName || "",
               moduleSnapshots:   [],
-              moduleIds:         [mod.moduleId],
-              sourceDocumentIds: mod.sourceDocumentId ? [mod.sourceDocumentId] : [],
+              moduleIds:         [],
+              sourceDocumentIds: [],
               deletedAt:         new Date(),
               deletedBy:         req.user.userId || "",
               deleteReason:      "Last module in collection deleted",
@@ -1027,7 +1059,9 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institut
             }],
             { session }
           );
-          await Bundle.findByIdAndDelete(parentBundleId).session(session);
+          
+          const bundleSoftDelete = { inRecycleBin: true, binId: binEntry.binId };
+          await Bundle.findByIdAndUpdate(parentBundleId, bundleSoftDelete).session(session);
         }
       }
     }
