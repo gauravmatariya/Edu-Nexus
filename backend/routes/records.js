@@ -19,20 +19,22 @@
  * All status transitions go through recordLifecycle.transition() — never inline.
  */
 
-const express          = require("express");
-const router           = express.Router();
-const mongoose         = require("mongoose");
-const { User }         = require("../models/User");
-const ActivityRecord   = require("../models/ActivityRecord");
-const { Module }       = require("../models/Module");
-const AuditLog         = require("../models/AuditLog");
-const RevisionHistory  = require("../models/RevisionHistory");
+const express            = require("express");
+const router             = express.Router();
+const mongoose           = require("mongoose");
+const { User }           = require("../models/User");
+const ActivityRecord     = require("../models/ActivityRecord");
+const { Module }         = require("../models/Module");
+const AuditLog           = require("../models/AuditLog");
+const RevisionHistory    = require("../models/RevisionHistory");
 const { authenticateToken, isInstituteAllowed } = require("../middleware/auth");
-const cache            = require("../config/cache");
-const knowledge        = require("../services/knowledge");
-const recordLifecycle  = require("../services/recordLifecycle");
+const cache              = require("../config/cache");
+const knowledge          = require("../services/knowledge");
+const recordLifecycle    = require("../services/recordLifecycle");
 const { validateRecord } = require("../services/validationEngine");
-const crypto           = require("crypto");
+const crypto             = require("crypto");
+const { checkDuplicate } = require("../services/duplicateDetector");
+const CollectionBin      = require("../models/CollectionBin");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/records — Paginated record list with filters and facets
@@ -621,48 +623,149 @@ router.get("/data/:userId", authenticateToken, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DELETE /data/:idOrModuleId — Archive + delete record
+// DELETE /data/:idOrModuleId — Smart BIN: soft-delete with duplicate detection
+//
+// Flow:
+//   1. Find the record(s).
+//   2. For each record, run duplicate detection.
+//   3a. Confirmed duplicate (confidence ≥ 0.90):
+//       → Hard delete + audit log ("DUPLICATE_PERMANENT_DELETE")
+//   3b. Unique/valuable (default):
+//       → Soft delete: inRecycleBin=true, create CollectionBin entry
+//       → Archive KnowledgeRecords
 // ─────────────────────────────────────────────────────────────────────────────
 router.delete("/data/:idOrModuleId", authenticateToken, async (req, res) => {
   try {
     const { idOrModuleId } = req.params;
-    const userUUID = req.user.userId;
+    const userUUID     = req.user.userId;
+    const instituteId  = req.user.instituteName || "";
+    const username     = req.user.username || userUUID;
 
-    // Knowledge archive (non-blocking)
-    setImmediate(async () => {
-      try {
-        await knowledge.archiveRecord({
-          recordId:    idOrModuleId,
-          userId:      userUUID,
-          instituteId: req.user.instituteName || "",
-          username:    req.user.username || "",
-          moduleId:    idOrModuleId,
-        }, req);
-      } catch (_) {
-        // Ignore non-critical archiving errors
-      }
-    });
+    // ── 1. Find the record(s) ──────────────────────────────────────────────
+    let records = [];
+    const isMongo = /^[0-9a-fA-F]{24}$/.test(idOrModuleId) && mongoose.Types.ObjectId.isValid(idOrModuleId);
 
-    let result;
-    if (/^[0-9a-fA-F]{24}$/.test(idOrModuleId) && mongoose.Types.ObjectId.isValid(idOrModuleId)) {
-      const filter = req.user.role === "super_admin" ? { _id: idOrModuleId } : { _id: idOrModuleId, userUUID };
-      result = await ActivityRecord.findOneAndDelete(filter);
+    if (isMongo) {
+      const filter = req.user.role === "super_admin"
+        ? { _id: idOrModuleId, inRecycleBin: { $ne: true } }
+        : { _id: idOrModuleId, userUUID, inRecycleBin: { $ne: true } };
+      const rec = await ActivityRecord.findOne(filter).lean();
+      if (rec) records = [rec];
     } else {
-      result = await ActivityRecord.deleteMany({ moduleName: idOrModuleId, userUUID });
+      records = await ActivityRecord.find({
+        moduleName: idOrModuleId,
+        userUUID,
+        inRecycleBin: { $ne: true },
+      }).lean();
     }
 
-    if (!result || (result.deletedCount === 0 && !result._id)) {
+    if (records.length === 0) {
       return res.status(404).json({ success: false, message: "Record not found." });
+    }
+
+    const results = { softDeleted: 0, permanentlyDeleted: 0 };
+
+    for (const record of records) {
+      // ── 2. Duplicate detection ─────────────────────────────────────────
+      let dupCheck = { isDuplicate: false, shouldPermanentlyDelete: false, confidence: 0, reason: "" };
+      try {
+        dupCheck = await checkDuplicate({
+          record,
+          instituteId,
+          excludeId: record._id,
+        });
+      } catch (_) {
+        // If detector fails, default to safe path: move to BIN
+      }
+
+      // ── 3a. Confirmed duplicate → permanent delete ─────────────────────
+      if (dupCheck.shouldPermanentlyDelete) {
+        await ActivityRecord.deleteOne({ _id: record._id });
+
+        // Audit the permanent deletion
+        setImmediate(async () => {
+          try {
+            await AuditLog.create({
+              action:          "DUPLICATE_PERMANENT_DELETE",
+              entityType:      "ActivityRecord",
+              entityId:        record._id.toString(),
+              performedBy:     userUUID,
+              instituteName:   instituteId,
+              details: {
+                reason:           dupCheck.reason,
+                confidence:       dupCheck.confidence,
+                matchedRecordId:  dupCheck.matchedRecordId,
+                moduleId:         record.moduleId || record.moduleName,
+              },
+            });
+          } catch (_) {}
+        });
+
+        results.permanentlyDeleted++;
+        continue;
+      }
+
+      // ── 3b. Unique/valuable → soft delete to BIN ──────────────────────
+      // Create a CollectionBin entry for this individual record
+      const binEntry = await CollectionBin.create({
+        originalBundleId:  record.moduleId || `RECORD_${record._id}`,
+        immutableCollId:   null,
+        name:              `[Deleted Record] ${record.moduleName || record.moduleId || "Record"}`,
+        icon:              "🗃️",
+        subtitle:          dupCheck.isDuplicate
+          ? `⚠️ Possible duplicate (${Math.round(dupCheck.confidence * 100)}% similarity) — kept for review`
+          : "Deleted from Data Manager",
+        instituteName:     instituteId,
+        moduleCount:       0,
+        recordCount:       1,
+        moduleIds:         [],
+        sourceDocumentIds: record.sourceDocumentId ? [record.sourceDocumentId] : [],
+        deletedAt:         new Date(),
+        deletedBy:         userUUID,
+        deleteReason:      dupCheck.isDuplicate
+          ? `Possible duplicate (${Math.round(dupCheck.confidence * 100)}% similarity): ${dupCheck.reason}`
+          : "Manually deleted by user",
+        status:            "SOFT_DELETED",
+      });
+
+      // Soft-delete the ActivityRecord
+      await ActivityRecord.updateOne(
+        { _id: record._id },
+        { $set: { inRecycleBin: true, binId: binEntry.binId } }
+      );
+
+      // Archive KnowledgeRecords (non-blocking)
+      setImmediate(async () => {
+        try {
+          await knowledge.archiveRecord({
+            recordId:    record._id.toString(),
+            userId:      userUUID,
+            instituteId: instituteId,
+            username,
+            moduleId:    record.moduleId || record.moduleName || "",
+            archiveSource: "bin",
+          }, req);
+        } catch (_) {}
+      });
+
+      results.softDeleted++;
     }
 
     cache.invalidatePrefix(`records_${userUUID}`);
     cache.invalidatePrefix(`stats_${userUUID}`);
     cache.invalidatePrefix(`activityCounts_`);
 
-    return res.json({ success: true, message: "Record(s) archived and deleted." });
+    return res.json({
+      success:       true,
+      message:       `${results.softDeleted} record(s) moved to Recycle Bin, ${results.permanentlyDeleted} duplicate(s) permanently removed.`,
+      softDeleted:   results.softDeleted,
+      permanentlyDeleted: results.permanentlyDeleted,
+    });
   } catch (err) {
+    console.error("[DELETE /data] error:", err.message);
     return res.status(500).json({ success: false, message: "Server error." });
   }
 });
 
 module.exports = router;
+

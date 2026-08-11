@@ -1262,48 +1262,92 @@ function ExcelManager({ onRefresh, showToast }) {
             Recycle Bin is empty
           </div>
         )}
-        {!binLoading && binEntries.map(entry => (
-          <div key={entry.binId} style={{
-            display: "flex", alignItems: "center", justifyContent: "space-between",
-            padding: "1rem 1.25rem", borderRadius: "var(--radius-md)",
-            border: "1px solid rgba(239,68,68,0.2)",
-            background: "rgba(239,68,68,0.04)", marginBottom: "0.75rem",
-          }}>
-            <div>
-              <strong style={{ color: "var(--text-primary)", fontSize: "0.95rem" }}>
-                {entry.icon || "📁"} {entry.name}
-              </strong>
-              <div style={{ color: "var(--text-secondary)", fontSize: "0.8rem", marginTop: "3px" }}>
-                {entry.moduleIds?.length || 0} modules • Deleted {new Date(entry.deletedAt).toLocaleDateString()}
+        {!binLoading && binEntries.map(entry => {
+          const isPossibleDuplicate = entry.subtitle?.includes("Possible duplicate") || entry.deleteReason?.includes("Possible duplicate");
+          const recordCount  = entry.recordCount || 0;
+          const moduleCount  = entry.moduleCount || (entry.moduleIds?.length || 0);
+          const deletedDate  = entry.deletedAt ? new Date(entry.deletedAt).toLocaleDateString() : "—";
+          const deleteReason = entry.deleteReason || entry.subtitle || "";
+          const reasonShort  = deleteReason.length > 80 ? deleteReason.slice(0, 77) + "…" : deleteReason;
+
+          return (
+            <div key={entry.binId} style={{
+              display: "flex", alignItems: "flex-start", justifyContent: "space-between",
+              padding: "1rem 1.25rem", borderRadius: "var(--radius-md)",
+              border: isPossibleDuplicate
+                ? "1px solid rgba(245,158,11,0.35)"
+                : "1px solid rgba(239,68,68,0.2)",
+              background: isPossibleDuplicate
+                ? "rgba(245,158,11,0.04)"
+                : "rgba(239,68,68,0.04)",
+              marginBottom: "0.75rem",
+            }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {/* Title row */}
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <strong style={{ color: "var(--text-primary)", fontSize: "0.95rem" }}>
+                    {entry.icon || "📁"} {entry.name}
+                  </strong>
+                  {isPossibleDuplicate && (
+                    <span style={{
+                      fontSize: "0.7rem", fontWeight: 700, padding: "2px 7px",
+                      borderRadius: "10px", background: "rgba(245,158,11,0.15)",
+                      color: "#d97706", border: "1px solid rgba(245,158,11,0.3)",
+                      letterSpacing: "0.02em", whiteSpace: "nowrap",
+                    }}>
+                      ⚠ Possible Duplicate
+                    </span>
+                  )}
+                </div>
+
+                {/* Stats row */}
+                <div style={{ color: "var(--text-secondary)", fontSize: "0.8rem", marginTop: "4px", display: "flex", gap: "12px", flexWrap: "wrap" }}>
+                  {moduleCount > 0 && <span>📦 {moduleCount} module{moduleCount !== 1 ? "s" : ""}</span>}
+                  {recordCount > 0 && <span>📄 {recordCount} record{recordCount !== 1 ? "s" : ""}</span>}
+                  <span>🗓 Deleted {deletedDate}</span>
+                </div>
+
+                {/* Delete reason (if any) */}
+                {reasonShort && !isPossibleDuplicate && (
+                  <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem", marginTop: "3px", opacity: 0.75 }}>
+                    {reasonShort}
+                  </div>
+                )}
+                {isPossibleDuplicate && reasonShort && (
+                  <div style={{ color: "#d97706", fontSize: "0.75rem", marginTop: "3px", fontStyle: "italic" }}>
+                    {reasonShort}
+                  </div>
+                )}
+              </div>
+              <div style={{ display: "flex", gap: "0.5rem", marginLeft: "1rem", flexShrink: 0 }}>
+                <button
+                  onClick={() => handleRestoreFromBin(entry.binId, entry.name)}
+                  style={{
+                    background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.3)",
+                    color: "#10b981", padding: "5px 12px", borderRadius: "var(--radius-sm)",
+                    cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
+                  }}
+                >
+                  ↶ Restore
+                </button>
+                <button
+                  onClick={() => handlePurgeFromBin(entry.binId, entry.name)}
+                  style={{
+                    background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)",
+                    color: "#ef4444", padding: "5px 12px", borderRadius: "var(--radius-sm)",
+                    cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
+                  }}
+                >
+                  Delete Forever
+                </button>
               </div>
             </div>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <button
-                onClick={() => handleRestoreFromBin(entry.binId, entry.name)}
-                style={{
-                  background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.3)",
-                  color: "#10b981", padding: "5px 12px", borderRadius: "var(--radius-sm)",
-                  cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
-                }}
-              >
-                ↶ Restore
-              </button>
-              <button
-                onClick={() => handlePurgeFromBin(entry.binId, entry.name)}
-                style={{
-                  background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)",
-                  color: "#ef4444", padding: "5px 12px", borderRadius: "var(--radius-sm)",
-                  cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
-                }}
-              >
-                Delete Forever
-              </button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   }
+
 
   // ─────────────────────────────────────────────────────────────────────────
   // LEVEL 1 — Data Manager (bundle list)

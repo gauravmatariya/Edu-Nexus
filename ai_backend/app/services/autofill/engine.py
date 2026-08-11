@@ -128,6 +128,25 @@ class HistoricalDataMatcher:
                     "source": "activity_record",
                     "resolution_path": "P2:ActivityRecord",
                 }
+
+        # Stage 3: Historical BIN/archived knowledge (lower confidence — data was deleted)
+        archived = await db.knowledgerecords.find_one(
+            {
+                "userId": user_id,
+                "instituteId": institute_id,
+                "standardKey": AliasEngine.resolve(field_name),
+                "status": "archived",
+            },
+            sort=[("version", -1), ("updatedAt", -1)],
+        )
+        if archived and archived.get("value"):
+            return {
+                "value": archived["value"],
+                "confidence": P2_THRESHOLD - 12,  # 78.0 — below review threshold but above MIN
+                "source": "historical_bin_data",
+                "resolution_path": "P2:BINHistorical",
+            }
+
         return None
 
 
@@ -452,6 +471,8 @@ class AutoFillLearningEngine:
             if f.get("confidence", 0) < P3_THRESHOLD:
                 continue
             standard_key = AliasEngine.resolve(f.get("name", ""))
+            field_value = f.get("suggested_value")
+
             existing = await db.knowledgerecords.find_one(
                 {
                     "userId": user_id,
@@ -461,33 +482,62 @@ class AutoFillLearningEngine:
                 }
             )
             if not existing:
+                # Create a new knowledge record from this confirmed Auto-Fill
                 await db.knowledgerecords.insert_one(
                     {
                         "userId": user_id,
                         "instituteId": institute_id,
                         "standardKey": standard_key,
                         "fieldName": f.get("name", ""),
-                        "value": f.get("suggested_value"),
-                        "confidence": f.get("confidence", 80),
+                        "value": field_value,
+                        "confidence": f.get("confidence", 80) / 100.0,
                         "source": "autofill_approved",
+                        "dataSource": "auto_fill",
                         "status": "active",
+                        "occurrenceCount": 1,
+                        "successCount": 1,
+                        "lastSuccessfulUse": datetime.now(timezone.utc),
                         "createdAt": datetime.now(timezone.utc),
                         "updatedAt": datetime.now(timezone.utc),
                     }
                 )
+                # Audit
                 await db.knowledgeaudits.insert_one(
                     {
-                        "recordId": standard_key,
                         "action": "autofill_learned",
+                        "fieldName": standard_key,
                         "userId": user_id,
                         "instituteId": institute_id,
-                        "newValue": f.get("suggested_value"),
+                        "newValue": field_value,
                         "reason": "Approved by administrator via AutoFill",
-                        "confidence": f.get("confidence", 80),
+                        "confidence": f.get("confidence", 80) / 100.0,
                         "timestamp": datetime.now(timezone.utc),
                     }
                 )
                 learned += 1
+            else:
+                # Record already exists — increment success counters only (dedup)
+                await db.knowledgerecords.update_one(
+                    {"_id": existing["_id"]},
+                    {
+                        "$inc": {"successCount": 1, "occurrenceCount": 1},
+                        "$set": {"lastSuccessfulUse": datetime.now(timezone.utc)},
+                    },
+                )
+                # Audit the confirmation
+                await db.knowledgeaudits.insert_one(
+                    {
+                        "action": "autofill_confirmed",
+                        "fieldName": standard_key,
+                        "userId": user_id,
+                        "instituteId": institute_id,
+                        "newValue": field_value,
+                        "reason": "Auto-Fill result confirmed by administrator (existing record updated)",
+                        "confidence": f.get("confidence", 80) / 100.0,
+                        "timestamp": datetime.now(timezone.utc),
+                    }
+                )
+
         return learned
 
     @staticmethod

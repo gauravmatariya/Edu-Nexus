@@ -19,6 +19,7 @@ const { Module } = require("../models/Module");
 const CollectionBin = require("../models/CollectionBin");
 const { authenticateToken } = require("../middleware/auth");
 const sseEmitter = require("../services/sseEmitter");
+const knowledge  = require("../services/knowledge");
 
 const getUploadedByUserId = (req) => {
   return (req.user?.userId || req.user?._id || "").toString();
@@ -423,6 +424,28 @@ router.post("/bin/:binId/restore", authenticateToken, async (req, res) => {
     await binEntry.save({ session });
 
     await session.commitTransaction();
+
+    // ── Reactivate KnowledgeRecords archived when this BIN was created ─────
+    // (Non-blocking — runs after the transaction completes)
+    setImmediate(async () => {
+      try {
+        const KnowledgeRecord = require("../models/KnowledgeRecord");
+        await KnowledgeRecord.updateMany(
+          {
+            status: "archived",
+            archiveSource: "bin",
+            // Match by moduleId (collection modules) or the direct binId tag on records
+            $or: [
+              { moduleId: { $in: binEntry.moduleIds || [] } },
+            ],
+          },
+          { $set: { status: "active", archiveSource: "manual" } }
+        );
+      } catch (e) {
+        // Non-fatal — knowledge reactivation failure does not block restore
+        console.warn("[Bundles/Restore] Knowledge reactivation failed (non-fatal):", e.message);
+      }
+    });
 
     invalidateBundleCaches();
 

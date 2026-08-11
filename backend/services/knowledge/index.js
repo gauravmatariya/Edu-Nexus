@@ -134,8 +134,14 @@ async function ingestRecord({
     }).lean();
 
     if (existing) {
-      // Same value? Skip — no version bump needed
-      if (String(existing.value).trim() === value) continue;
+      // Same value? Increment occurrence counter (dedup — don't create a new record)
+      if (String(existing.value).trim() === value) {
+        await KnowledgeRecord.updateOne(
+          { _id: existing._id },
+          { $inc: { occurrenceCount: 1 }, $set: { lastSuccessfulUse: new Date() } }
+        );
+        continue;
+      }
 
       // Archive the old version
       await KnowledgeRecord.updateOne(
@@ -258,7 +264,7 @@ async function ingestRecord({
  * @param {string} params.moduleId     optional module filter
  * @param {Object} req                 Express request
  */
-async function archiveRecord({ recordId, userId, instituteId, username, moduleId }, req) {
+async function archiveRecord({ recordId, userId, instituteId, username, moduleId, archiveSource }, req) {
   const ip = getIp(req);
   const role = req?.user?.role || "";
 
@@ -278,11 +284,11 @@ async function archiveRecord({ recordId, userId, instituteId, username, moduleId
   const records = await KnowledgeRecord.find(filter).lean();
   if (records.length === 0) return;
 
-  // Archive all matching records
+  // Archive all matching records, tagging the source for future retrieval
   const ids = records.map((r) => r._id);
   await KnowledgeRecord.updateMany(
     { _id: { $in: ids } },
-    { $set: { status: "archived", updatedBy: username } }
+    { $set: { status: "archived", updatedBy: username, archiveSource: archiveSource || "manual" } }
   );
 
   // Audit
@@ -299,7 +305,7 @@ async function archiveRecord({ recordId, userId, instituteId, username, moduleId
     ipAddress: ip,
     instituteId: r.instituteId,
     moduleId: r.moduleId,
-    reason: "Record deleted by user",
+    reason: archiveSource === "bin" ? "Record moved to Recycle Bin" : "Record deleted by user",
   }));
 
   if (auditBatch.length > 0) {
@@ -385,6 +391,96 @@ async function searchKnowledge({ instituteId, query, field, department, moduleId
 }
 
 /**
+ * Search archived/BIN knowledge records for historical Auto-Fill lookups.
+ * Returns records from the BIN (archiveSource='bin') and manually archived ones,
+ * scoped to the institute for RBAC compliance.
+ *
+ * Results are ranked by version (highest first) so the most recent data is used.
+ */
+async function searchArchivedKnowledge({ instituteId, userId, standardKey, field, limit = 20 }) {
+  const filter = { status: "archived" };
+  if (instituteId) filter.instituteId = instituteId;
+  if (userId) filter.userId = userId;
+  if (standardKey) filter.standardKey = standardKey;
+  if (field && !standardKey) {
+    filter.$or = [
+      { standardKey: field },
+      { fieldName: { $regex: field, $options: "i" } },
+    ];
+  }
+
+  return KnowledgeRecord.find(filter)
+    .sort({ version: -1, updatedAt: -1 })
+    .limit(limit)
+    .lean();
+}
+
+/**
+ * Confirm a field mapping from Auto-Fill approval:
+ *  - Increments successCount on the KnowledgeRecord
+ *  - Adds the confirmed alias to the FieldMapping.originalNames (dedup)
+ *  - Creates a KnowledgeAudit entry
+ *
+ * @param {Object} params
+ * @param {string} params.userId
+ * @param {string} params.instituteId
+ * @param {string} params.standardKey      canonical key (e.g. "employee_id")
+ * @param {string} params.confirmedAlias   the alias that was confirmed (e.g. "Emp. ID")
+ * @param {any}    params.confirmedValue   the confirmed value
+ * @param {string} params.username
+ * @param {Object} req
+ */
+async function confirmMapping({ userId, instituteId, standardKey, confirmedAlias, confirmedValue, username }, req) {
+  const ip = getIp(req);
+  const role = req?.user?.role || "";
+
+  // 1. Find the active KnowledgeRecord for this user+institute+standardKey
+  const rec = await KnowledgeRecord.findOne({
+    userId,
+    instituteId,
+    standardKey,
+    status: "active",
+  }).sort({ version: -1 }).lean();
+
+  // 2. Increment successCount
+  if (rec) {
+    await KnowledgeRecord.updateOne(
+      { _id: rec._id },
+      { $inc: { successCount: 1 }, $set: { lastSuccessfulUse: new Date() } }
+    );
+  }
+
+  // 3. Update FieldMapping to include confirmed alias (if new)
+  if (confirmedAlias && standardKey) {
+    await FieldMapping.updateOne(
+      { standardKey },
+      { $addToSet: { originalNames: confirmedAlias.toLowerCase().trim() } },
+      { upsert: false }
+    );
+    // Invalidate the in-memory mapping cache so next call picks it up
+    _mappingCache = null;
+    _mappingCacheTime = 0;
+  }
+
+  // 4. Audit
+  await KnowledgeAudit.create({
+    knowledgeRecordId: rec?._id || null,
+    action: "confirm_mapping",
+    fieldName: standardKey,
+    oldValue: null,
+    newValue: confirmedValue !== undefined ? String(confirmedValue) : null,
+    version: rec?.version || 1,
+    performedBy: userId,
+    username,
+    role,
+    ipAddress: ip,
+    instituteId,
+    moduleId: rec?.moduleId || "",
+    reason: `Auto-Fill mapping confirmed: alias '${confirmedAlias}' → '${standardKey}'`,
+  });
+}
+
+/**
  * Get full version history for a specific field.
  */
 async function getFieldHistory({ instituteId, userId, moduleId, fieldName }) {
@@ -444,6 +540,8 @@ module.exports = {
   archiveRecord,
   buildProfile,
   searchKnowledge,
+  searchArchivedKnowledge,
+  confirmMapping,
   getFieldHistory,
   getAuditTrail,
   findPeople,

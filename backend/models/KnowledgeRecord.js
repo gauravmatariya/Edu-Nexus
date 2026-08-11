@@ -56,6 +56,16 @@ const knowledgeRecordSchema = new mongoose.Schema(
     // ── Original Context ────────────────────────────────────────────
     originalModule: { type: String, default: "" },
     originalForm:   { type: String, default: "" },
+
+    // ── Smart BIN & Auto-Fill Learning ─────────────────────────────
+    // How many times the identical value was re-submitted (dedup signal)
+    occurrenceCount:   { type: Number, default: 1 },
+    // How many times Auto-Fill successfully used this record (and was approved)
+    successCount:      { type: Number, default: 0 },
+    // When was this value last successfully used by Auto-Fill
+    lastSuccessfulUse: { type: Date, default: null },
+    // Where did the archive originate? 'bin' = moved to Recycle Bin; 'manual' = deleted by user
+    archiveSource:     { type: String, enum: ["bin", "manual", "superseded"], default: "manual" },
   },
   { timestamps: true }
 );
@@ -89,6 +99,18 @@ knowledgeRecordSchema.index(
 knowledgeRecordSchema.index(
   { value: "text", fieldLabel: "text", originalModule: "text" },
   { name: "text_search", default_language: "english" }
+);
+
+// BIN/historical knowledge: fast lookup of archived records by institute + standardKey
+knowledgeRecordSchema.index(
+  { instituteId: 1, standardKey: 1, status: 1, version: -1 },
+  { name: "archived_knowledge_lookup" }
+);
+
+// Auto-Fill success ranking: find most-used successful mappings
+knowledgeRecordSchema.index(
+  { instituteId: 1, userId: 1, standardKey: 1, successCount: -1 },
+  { name: "autofill_success_rank" }
 );
 
 module.exports = mongoose.model("KnowledgeRecord", knowledgeRecordSchema);

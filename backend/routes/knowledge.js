@@ -352,4 +352,84 @@ router.get("/statistics", authenticateToken, authorizeRoles("super_admin", "univ
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/knowledge/confirm-mapping
+// Auto-Fill feedback loop: confirm a successful field mapping.
+//
+// Increments successCount on the matched KnowledgeRecord, adds the confirmed
+// alias to FieldMapping.originalNames, and writes a KnowledgeAudit entry.
+//
+// Body: { standardKey, confirmedAlias, confirmedValue }
+// ─────────────────────────────────────────────────────────────────────────────
+router.post(
+  "/confirm-mapping",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const { standardKey, confirmedAlias, confirmedValue } = req.body;
+      const userId      = req.user.userId;
+      const instituteId = req.user.instituteName || "";
+      const username    = req.user.username || userId;
+
+      if (!standardKey) {
+        return res.status(400).json({ error: "standardKey is required." });
+      }
+
+      // Institute isolation: users can only confirm mappings for their own institute
+      await knowledge.confirmMapping({
+        userId,
+        instituteId,
+        standardKey,
+        confirmedAlias: confirmedAlias || "",
+        confirmedValue,
+        username,
+      }, req);
+
+      res.json({
+        success: true,
+        message: `Mapping confirmed: '${confirmedAlias}' → '${standardKey}'`,
+      });
+    } catch (err) {
+      console.error("POST /api/knowledge/confirm-mapping error:", err.message);
+      res.status(500).json({ error: "Failed to confirm mapping: " + err.message });
+    }
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/knowledge/search-archived
+// Search BIN/archived knowledge for historical Auto-Fill lookups.
+// Used by the AI backend to query BIN data directly via the Node API.
+//
+// Query params: standardKey, field, userId, limit
+// ─────────────────────────────────────────────────────────────────────────────
+router.get("/search-archived", authenticateToken, async (req, res) => {
+  try {
+    const { standardKey, field, userId, limit } = req.query;
+    const callerRole = req.user.role;
+
+    // Institute isolation
+    let instituteId;
+    if (callerRole === "super_admin" || callerRole === "university_admin") {
+      instituteId = req.query.instituteId || undefined;
+    } else {
+      instituteId = req.user.instituteName;
+    }
+
+    const results = await knowledge.searchArchivedKnowledge({
+      instituteId,
+      userId: (callerRole === "faculty" || callerRole === "student") ? req.user.userId : userId,
+      standardKey,
+      field,
+      limit: parseInt(limit) || 20,
+    });
+
+    res.json({ success: true, count: results.length, results });
+  } catch (err) {
+    console.error("GET /api/knowledge/search-archived error:", err.message);
+    res.status(500).json({ error: "Archived knowledge search failed: " + err.message });
+  }
+});
+
 module.exports = router;
+

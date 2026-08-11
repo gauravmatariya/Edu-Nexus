@@ -139,6 +139,28 @@ class KnowledgeSearchEngine:
                     seen_ids.add(rid)
                     results.append(r)
 
+        # Strategy 5: Historical BIN/archived knowledge (institute-scoped for RBAC)
+        # Only query if we still have fewer results than requested — this is a last resort
+        # before LLM fallback. Archived results are marked so callers can apply
+        # a lower confidence weight.
+        if len(results) < limit:
+            archived_cursor = db.knowledgerecords.find(
+                {
+                    "userId": user_id,
+                    "instituteId": institute_id,
+                    "status": "archived",
+                    "standardKey": {"$in": AliasEngine.expand(query)},
+                }
+            ).sort([("version", -1), ("updatedAt", -1)]).limit(limit - len(results))
+            archived_records = await archived_cursor.to_list(length=limit - len(results))
+            for r in archived_records:
+                rid = str(r.get("_id", ""))
+                if rid not in seen_ids:
+                    seen_ids.add(rid)
+                    # Tag as archived so callers know the confidence should be lower
+                    r["_from_archive"] = True
+                    results.append(r)
+
         return results[:limit]
 
 
