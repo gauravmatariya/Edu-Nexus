@@ -441,8 +441,37 @@ This Swagger UI allows full interactive testing of all **EduNexus Node.js Backen
       post: {
         tags: ["AI Auto-Fill Engine"],
         summary: "Analyze document form fields and auto-fill values",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["moduleId", "fields"],
+                properties: {
+                  moduleId: { type: "string", example: "MOD_TEST" },
+                  fields: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      required: ["name"],
+                      properties: {
+                        name: { type: "string", example: "faculty_name" },
+                        label: { type: "string", example: "Faculty Name" },
+                        type: { type: "string", example: "text" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         responses: {
           200: { description: "Suggested auto-fill values with confidence scores" },
+          400: { description: "Bad Request" },
+          500: { description: "Internal Server Error" }
         },
       },
     },

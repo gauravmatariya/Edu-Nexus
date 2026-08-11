@@ -24,7 +24,7 @@ const KNOWLEDGE_AI_URL = `${PYTHON_AI_BASE}/knowledge`;
 // ─────────────────────────────────────────────────────────────────────────────
 router.post("/analyze", authenticateToken, async (req, res) => {
   try {
-    const { moduleId, fields } = req.body;
+    const { moduleId, fields } = req.body || {};
 
     if (!moduleId || !Array.isArray(fields) || fields.length === 0) {
       return res.status(400).json({
@@ -125,7 +125,14 @@ router.post("/analyze", authenticateToken, async (req, res) => {
       console.error("[AutoFill Route] AI Engine is unavailable or down.");
       return res.status(503).json({ success: false, error: "The AI Engine is currently unavailable. Please try again later." });
     }
-    console.error("POST /api/autofill/analyze error:", err.response?.data || err.message);
+    
+    // Check if it's a genuine internal node error (like a TypeError) rather than an AI Engine request error
+    if (!err.response && !err.request) {
+      console.error("[AutoFill Route] Internal Error:", err.stack || err.message);
+    } else {
+      console.error("POST /api/autofill/analyze error:", err.response?.data || err.message);
+    }
+    
     return res.status(500).json({
       success: false,
       error: "Auto-fill analysis failed connecting to AI Engine.",
