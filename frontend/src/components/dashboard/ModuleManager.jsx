@@ -351,14 +351,18 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
 
   // ── Delete Module ──
   const handleDeleteModule = async (id) => {
-    if (!window.confirm("Delete this custom module? This cannot be undone.")) return;
+    if (!window.confirm("Delete this custom module? This cannot be undone.")) return false;
     try {
       await deleteModule(id);
       showToast?.("Module deleted");
       loadModules();
       window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "module_deleted" } }));
+      return true;
     }
-    catch (e) { showToast?.(e.response?.data?.error || "Failed to delete", "error"); }
+    catch (e) { 
+      showToast?.(e.response?.data?.error || "Failed to delete", "error"); 
+      return false;
+    }
   };
 
   // ── Duplicate Module ──
@@ -1599,20 +1603,20 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete, showToast 
             ))}
           </div>
 
-          <div className="modal-actions" style={{marginTop:"20px", display:"flex", justifyContent: isEdit && onDelete ? "space-between" : "flex-end"}}>
-            {isEdit && onDelete && (
-              <button type="button" className="btn small-btn" style={{ background: "var(--error)", color: "white", border: "none" }} onClick={() => {
-                onClose();
-                onDelete(module._id);
-              }}>
-                <TrashIcon /> Delete Module
-              </button>
-            )}
-            <div style={{ display: "flex", gap: "10px" }}>
-              <button type="button" className="btn icon-btn" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn primary-btn small-btn" disabled={saving}>
-                {saving ? <><span className="spinner" style={{width:14,height:14}}/> Saving...</> : isEdit ? "Save Changes" : "Create Form"}
-              </button>
+        <div className="modal-actions" style={{marginTop:"20px", display:"flex", justifyContent: isEdit && onDelete ? "space-between" : "flex-end"}}>
+          {isEdit && onDelete && (
+            <button type="button" className="btn small-btn" style={{ background: "var(--error)", color: "white", border: "none" }} onClick={async () => {
+              const deleted = await onDelete(module._id);
+              if (deleted) onClose();
+            }}>
+              <TrashIcon /> Delete Module
+            </button>
+          )}
+          <div style={{ display: "flex", gap: "10px" }}>
+            <button type="button" className="btn icon-btn" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn primary-btn small-btn" disabled={saving}>
+              {saving ? <><span className="spinner" style={{width:14,height:14}}/> Saving...</> : isEdit ? "Save Changes" : "Create Form"}
+            </button>
             </div>
           </div>
         </form>
