@@ -388,31 +388,29 @@ body.light-theme {
 
   /* Motion presets (used by JS + CSS) */
   --motion-instant:   50ms;
-  --motion-fast:      120ms;
-  --motion-standard:  150ms;
-  --motion-emphasized:250ms;
-  --motion-deliberate:350ms;
-  --motion-spring:    400ms;
-  --motion-stagger:   30ms;
+  --motion-fast:      150ms;
+  --motion-standard:  200ms;
+  --motion-emphasized:300ms;
+  --motion-deliberate:450ms;
+  --motion-spring:    500ms;
+  --motion-stagger:   40ms;
 
   /* Transition shorthands */
-  /* ⚡ Only animate composited / cheap properties to avoid jank */
-  --transition:        background-color var(--motion-standard) var(--easing-smooth),
+  --transition:        color var(--motion-standard) var(--easing-smooth),
+                       background-color var(--motion-standard) var(--easing-smooth),
                        border-color var(--motion-standard) var(--easing-smooth),
                        box-shadow var(--motion-standard) var(--easing-smooth),
                        opacity var(--motion-standard) var(--easing-smooth);
-  --transition-fast:   background-color var(--motion-fast) var(--easing-smooth),
+  --transition-fast:   color var(--motion-fast) var(--easing-smooth),
+                       background-color var(--motion-fast) var(--easing-smooth),
                        opacity var(--motion-fast) var(--easing-smooth);
-  /* Button-specific: only transform + background + shadow (GPU-composited) */
-  --transition-btn:    transform 120ms var(--easing-smooth),
-                       background-color 120ms var(--easing-smooth),
-                       box-shadow 120ms var(--easing-smooth);
-  --transition-spring: transform var(--motion-spring) var(--easing-spring),
-                       background-color var(--motion-spring) var(--easing-spring);
-  --transition-theme:  background-color 220ms var(--easing-smooth),
-                       color 220ms var(--easing-smooth),
-                       border-color 220ms var(--easing-smooth),
-                       box-shadow 220ms var(--easing-smooth);
+  --transition-spring: color var(--motion-spring) var(--easing-spring),
+                       background-color var(--motion-spring) var(--easing-spring),
+                       transform var(--motion-spring) var(--easing-spring);
+  --transition-theme:  background-color 250ms var(--easing-smooth),
+                       color 250ms var(--easing-smooth),
+                       border-color 250ms var(--easing-smooth),
+                       box-shadow 250ms var(--easing-smooth);
 }
 
 /* ── Component Size Tokens ──────────────────────────────────────── */

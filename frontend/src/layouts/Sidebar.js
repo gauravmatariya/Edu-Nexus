@@ -1,28 +1,5 @@
 import React, { useState, useCallback, useRef, memo } from "react";
 
-// ⚡ NavItem is defined at MODULE scope (not inside Sidebar)
-// This prevents React from treating it as a new component type on every render,
-// which would cause full unmount/remount of every nav item on each Sidebar render.
-const NavItem = memo(function NavItem({ item, idx, currentView, collapsed, navigate }) {
-  return (
-    <button
-      className={`sidebar-link ${currentView === item.view ? 'active' : ''}`}
-      onClick={() => navigate(item.view)}
-      style={{ animationDelay: `${idx * 0.03}s` }}
-      title={collapsed ? item.label : undefined}
-      aria-current={currentView === item.view ? 'page' : undefined}
-      tabIndex={0}
-    >
-      <span className="link-icon">{item.icon}</span>
-      {!collapsed && <span className="link-label">{item.label}</span>}
-      {!collapsed && currentView === item.view && (
-        <span className="sidebar-active-dot" aria-hidden="true" />
-      )}
-    </button>
-  );
-});
-
-
 // ── Premium Colored SVG Icons — defined once at module scope (never re-created) ──
 function DashboardIcon() {
   return (
@@ -287,6 +264,25 @@ const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLog
     if (e.key === 'End')       { e.preventDefault(); btns[btns.length - 1]?.focus(); }
   }, []);
 
+  /* ── Render a single nav item ── */
+  const NavItem = ({ item, idx }) => (
+    <button
+      key={item.view}
+      className={`sidebar-link ${currentView === item.view ? 'active' : ''}`}
+      onClick={() => navigate(item.view)}
+      style={{ animationDelay: `${idx * 0.04}s` }}
+      title={collapsed ? item.label : undefined}
+      aria-current={currentView === item.view ? 'page' : undefined}
+      tabIndex={0}
+    >
+      <span className="link-icon">{item.icon}</span>
+      {!collapsed && <span className="link-label">{item.label}</span>}
+      {!collapsed && currentView === item.view && (
+        <span className="sidebar-active-dot" aria-hidden="true" />
+      )}
+    </button>
+  );
+
   return (
     <>
       <button
@@ -332,7 +328,7 @@ const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLog
               <div key={gi} className="sidebar-group">
                 <div className="sidebar-section-label">{group.label}</div>
                 {group.items.map((item, ii) => (
-                  <NavItem key={item.view} item={item} idx={gi * 10 + ii} currentView={currentView} collapsed={collapsed} navigate={navigate} />
+                  <NavItem key={item.view} item={item} idx={gi * 10 + ii} />
                 ))}
               </div>
             ))
@@ -341,7 +337,7 @@ const Sidebar = memo(function Sidebar({ role, currentView, setCurrentView, onLog
             <>
               {!collapsed && !groups && <div className="sidebar-section-label">Navigation</div>}
               {flatItems.map((item, idx) => (
-                <NavItem key={item.view} item={item} idx={idx} currentView={currentView} collapsed={collapsed} navigate={navigate} />
+                <NavItem key={item.view} item={item} idx={idx} />
               ))}
             </>
           )}

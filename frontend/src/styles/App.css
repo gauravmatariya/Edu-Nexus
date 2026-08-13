@@ -1,7 +1,7 @@
 /* =============================================
    ACADEMIC DATA PORTAL — Premium Dark SaaS Theme
    ============================================= */
-/* Google Fonts are loaded in phase13-enterprise.css — do NOT re-import here */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap');
 @import url('./CollectionManagementModal.css');
 @import url('./premium-enhancements.css');
 @import url('./phase13-enterprise.css');
@@ -151,10 +151,8 @@ body {
   display: flex;
   flex-direction: column;
   z-index: 200;
-  /* ⚡ Only animate width — not background — so GPU stays on compositor thread */
-  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
-  will-change: width;
 }
 
 .sidebar.collapsed {
@@ -227,11 +225,9 @@ body {
   width: 100%;
   text-align: left;
   font-family: inherit;
-  /* ⚡ Only animate bg + transform — cheapest composited properties */
-  transition: background-color 120ms var(--easing-smooth), transform 120ms var(--easing-smooth);
+  transition: var(--transition);
   white-space: nowrap;
   position: relative;
-  will-change: transform;
 }
 
 .sidebar-link:hover {
@@ -338,9 +334,8 @@ body {
 .top-navbar {
   height: var(--topbar-height);
   background: var(--surface);
-  /* ⚡ Reduced blur: 20px → 10px — heavy blur kills frame rate */
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--surface-border);
   display: flex;
   align-items: center;
@@ -522,11 +517,11 @@ body {
    DASHBOARD CONTENT
    ============================================= */
 .dashboard-content-view {
-  animation: surfaceInFast 0.18s var(--easing-smooth) both;
+  animation: fadeIn 0.35s ease-out;
 }
 
 .dashboard-view {
-  animation: surfaceInFast 0.18s var(--easing-smooth) both;
+  animation: fadeIn 0.35s ease-out;
 }
 
 .dashboard-intro {
@@ -559,12 +554,10 @@ body {
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-lg);
   padding: 20px 22px;
-  backdrop-filter: blur(8px);
-  /* ⚡ Targeted transition — only transform+shadow, not 'all' */
-  transition: transform 150ms var(--easing-smooth), box-shadow 150ms var(--easing-smooth), border-color 150ms var(--easing-smooth);
+  backdrop-filter: blur(12px);
+  transition: var(--transition);
   position: relative;
   overflow: hidden;
-  will-change: transform;
 }
 
 .stat-card::before {
@@ -703,12 +696,10 @@ body {
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-md);
   cursor: pointer;
-  /* ⚡ Targeted transition */
-  transition: transform 150ms var(--easing-smooth), box-shadow 150ms var(--easing-smooth), border-color 150ms var(--easing-smooth);
+  transition: var(--transition);
   text-align: left;
   font-family: inherit;
   color: inherit;
-  will-change: transform;
 }
 
 .dashboard-action-card:hover {
@@ -873,18 +864,15 @@ body {
   cursor: pointer;
   border: none;
   background: transparent;
-  /* ⚡ Use dedicated btn transition — only transform+bg+shadow */
-  transition: var(--transition-btn);
+  transition: var(--transition);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  will-change: transform;
 }
 
 .primary-btn {
-  /* Slightly brighter gradient avoids needing filter:brightness on hover */
-  background: linear-gradient(135deg, #7c7fff 0%, #a78bfa 100%);
+  background: linear-gradient(135deg, var(--primary), var(--accent-purple));
   color: #fff;
   font-weight: 600;
   border-radius: var(--radius-sm);
@@ -893,13 +881,12 @@ body {
 
 .primary-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px var(--primary-glow);
-  /* ⚡ Use brighter gradient instead of filter:brightness (non-composited) */
-  background: linear-gradient(135deg, #9091ff 0%, #c4b5fd 100%);
+  box-shadow: 0 6px 16px var(--primary-glow);
+  filter: brightness(1.1);
 }
 
 .primary-btn:active {
-  transform: translateY(0) scale(0.98);
+  transform: translateY(0);
 }
 
 .primary-btn:disabled {
@@ -955,13 +942,12 @@ body {
    ============================================= */
 .glass-form {
   background: var(--surface);
-  /* ⚡ Reduced blur 16px → 8px for better perf */
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(16px);
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-lg);
   padding: 28px;
   box-shadow: var(--shadow-md);
-  transition: box-shadow 150ms var(--easing-smooth), border-color 150ms var(--easing-smooth);
+  transition: var(--transition);
 }
 
 .glass-form:hover {

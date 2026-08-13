@@ -456,7 +456,6 @@
 /* Hover Effects */
 .hover-lift {
   transition: transform var(--duration-200) var(--easing-out), box-shadow var(--duration-200) var(--easing-out);
-  will-change: transform;
 }
 
 .hover-lift:hover {
@@ -475,7 +474,6 @@
 
 .hover-scale {
   transition: transform var(--duration-200) var(--easing-out);
-  will-change: transform;
 }
 
 .hover-scale:hover {
@@ -664,33 +662,35 @@
    ============================================= */
 
 /* ── Surface / Panel Entrance ───────────────────────────────────── */
-/* ⚡ No filter:blur — use transform+opacity only (GPU composited) */
 @keyframes surfaceIn {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.98);
+    transform: translateY(14px) scale(0.97);
+    filter: blur(2px);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+    filter: blur(0);
   }
 }
 
 @keyframes surfaceInFast {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0);   }
 }
 
 /* ── Modal Entrance / Exit ──────────────────────────────────────── */
-/* ⚡ No filter:blur — transform+opacity only = composited = 60fps */
 @keyframes modalEnter {
   from {
     opacity: 0;
-    transform: scale(0.93) translateY(16px);
+    transform: scale(0.88) translateY(24px);
+    filter: blur(4px);
   }
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
+    filter: blur(0);
   }
 }
 
@@ -701,7 +701,8 @@
   }
   to {
     opacity: 0;
-    transform: scale(0.96) translateY(8px);
+    transform: scale(0.94) translateY(12px);
+    filter: blur(2px);
   }
 }
 
