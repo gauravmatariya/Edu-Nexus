@@ -37,19 +37,19 @@ const SEVERITY_COLORS = {
 const READINESS_COLOR = (score) =>
   score >= 70 ? "#22c55e" : score >= 40 ? "#eab308" : score >= 15 ? "#f97316" : "#ef4444";
 
-// Animation variants for framer-motion
+// ⚡ Animation variants — snappy stagger (30ms) + fast spring
 const containerVariants = {
-  hidden: { opacity: 0, y: 15 },
+  hidden: { opacity: 0, y: 10 },
   visible: { 
     opacity: 1, 
     y: 0,
-    transition: { staggerChildren: 0.08, ease: "easeOut", duration: 0.4 } 
+    transition: { staggerChildren: 0.03, ease: "easeOut", duration: 0.2 } 
   },
 };
 
 const itemVariants = {
-  hidden: { opacity: 0, y: 12 },
-  visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } },
+  hidden: { opacity: 0, y: 8 },
+  visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 420, damping: 30 } },
 };
 
 export default function EnterpriseAIView({ user, showToast }) {
@@ -315,7 +315,8 @@ export default function EnterpriseAIView({ user, showToast }) {
 
       {/* Content Panels */}
       <div style={{ minHeight: "400px" }}>
-        <AnimatePresence mode="wait">
+        {/* mode="sync" = exit+enter run simultaneously — ~2x faster perceived tab switch */}
+        <AnimatePresence mode="sync">
           {activeTab === TABS.CHAT && (
             <motion.div
               key="chat-tab"

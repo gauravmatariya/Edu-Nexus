@@ -278,7 +278,8 @@ function App() {
               <div className="suspense-skeleton-card" />
             </div>
           }>
-            <AnimatePresence mode="wait">
+            {/* mode="sync" — exit+enter run simultaneously for snappy navigation */}
+            <AnimatePresence mode="sync">
               {/* ── Role-Based Dashboards ── */}
               {currentView === "adminDashboard" && (
                 <motion.div key="adminDashboard" initial={motionInitial} animate={motionAnimate} exit={motionExit} transition={motionTransition}>

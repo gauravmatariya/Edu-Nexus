@@ -48,7 +48,8 @@
   font-weight: 600;
   font-size: 0.9rem;
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  /* ⚡ Only transition cheap properties — NOT 'all' */
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
   position: relative;
 }
 
@@ -78,7 +79,8 @@
   backdrop-filter: blur(8px);
   color: var(--text-primary);
   font-size: 0.95rem;
-  transition: all 0.3s ease;
+  /* ⚡ Only transition border+shadow — skip background-color */
+  transition: border-color 150ms ease, box-shadow 150ms ease;
   box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
 }
 
@@ -103,11 +105,13 @@
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-lg);
   position: relative;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  /* ⚡ Targeted composited-only transition */
+  transition: transform 180ms var(--easing-smooth), box-shadow 180ms var(--easing-smooth), border-color 180ms var(--easing-smooth);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  will-change: transform;
 }
 
 .ai-rec-card::before {
@@ -170,7 +174,9 @@
   background: var(--surface);
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-lg);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  /* ⚡ Targeted transition */
+  transition: transform 150ms var(--easing-smooth), box-shadow 150ms var(--easing-smooth);
+  will-change: transform;
 }
 
 .ai-item-card:hover {
