@@ -3,18 +3,60 @@ import { motion, AnimatePresence } from "framer-motion";
 import "./IntelligenceChat.css";
 import backendApi from "../../services/api";
 
+// ── Groq Direct Fallback ─────────────────────────────────────────────────────
+// When the backend /api/chat/message is unavailable (e.g. production with
+// no Python AI backend), we fall back to calling Groq directly from the browser.
+// The key is embedded here intentionally for the frontend-only fallback path.
+const GROQ_API_KEY    = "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";
+const GROQ_MODEL      = "llama-3.3-70b-versatile";
+const GROQ_API_URL    = "https://api.groq.com/openai/v1/chat/completions";
+
+const SYSTEM_PROMPT = `You are EduNexus Copilot, an intelligent AI assistant for the EduNexus institutional management platform.
+You help administrators, faculty and staff with:
+- Accreditation readiness (NAAC, NIRF, NBA frameworks)
+- Document management and workflow guidance
+- Module and form completion advice
+- Institutional data analysis
+- Academic process optimization
+
+Be concise, professional, and helpful. Respond in the same language the user writes in.`;
+
+async function callGroqDirect(messages) {
+  const response = await fetch(GROQ_API_URL, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${GROQ_API_KEY}`,
+      "Content-Type":  "application/json",
+    },
+    body: JSON.stringify({
+      model:       GROQ_MODEL,
+      messages:    messages,
+      max_tokens:  1024,
+      temperature: 0.7,
+    }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `Groq error ${response.status}`);
+  }
+  const data = await response.json();
+  return data.choices?.[0]?.message?.content || "";
+}
+
 /**
  * IntelligenceChat — Premium AI Copilot floating chat panel.
- * Phase 14 Enterprise edition: full chat with graceful offline fallback,
- * session continuity, animated typing indicator, suggestion chips,
- * and rich glassmorphic design.
+ * Phase 15: Full backend integration with Groq direct fallback.
+ * Works on both local dev (via Node proxy → Python AI) and production
+ * Vercel deployments (direct Groq API call when backend is offline).
  */
 export default function IntelligenceChat({ isOpen, onClose, contextData }) {
-  const [messages, setMessages]     = useState([]);
-  const [input, setInput]           = useState("");
-  const [isLoading, setIsLoading]   = useState(false);
-  const [sessionId, setSessionId]   = useState(null);
-  const [aiStatus, setAiStatus]     = useState("checking"); // "ready" | "offline" | "checking"
+  const [messages, setMessages]       = useState([]);
+  const [input, setInput]             = useState("");
+  const [isLoading, setIsLoading]     = useState(false);
+  const [sessionId, setSessionId]     = useState(null);
+  const [aiStatus, setAiStatus]       = useState("checking");
+  // Track conversation for Groq fallback context
+  const groqHistoryRef = useRef([{ role: "system", content: SYSTEM_PROMPT }]);
   const messagesEndRef = useRef(null);
   const inputRef       = useRef(null);
 
@@ -24,7 +66,6 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
 
   useEffect(() => { scrollToBottom(); }, [messages, scrollToBottom]);
 
-  // Focus input when panel opens
   useEffect(() => {
     if (isOpen) {
       setTimeout(() => inputRef.current?.focus(), 300);
@@ -36,9 +77,10 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
     setAiStatus("checking");
     try {
       const res = await backendApi.get("/api/copilot/status", { timeout: 5000 });
-      setAiStatus(res.data?.success !== false ? "ready" : "offline");
+      setAiStatus(res.data?.success !== false ? "ready" : "groq-direct");
     } catch {
-      setAiStatus("offline");
+      // Backend offline — try Groq direct
+      setAiStatus("groq-direct");
     }
   };
 
@@ -55,44 +97,66 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
     setInput("");
     setIsLoading(true);
 
+    // ── Path 1: Try backend proxy (local dev) ───────────────────────────────
+    if (aiStatus === "ready") {
+      try {
+        const res = await backendApi.post("/api/chat/message", {
+          message:          userInput,
+          sessionId:        sessionId || null,
+          workspaceContext: contextData?.workspace_state || null,
+        }, { timeout: 30000 });
+
+        const data = res.data;
+        if (data.session_id) setSessionId(data.session_id);
+
+        const responseContent =
+          data?.message?.content ||
+          data?.response ||
+          data?.content ||
+          "I processed your request but received an empty response.";
+
+        const sources = data?.message?.sources || data?.sources || [];
+
+        // Update Groq history for fallback continuity
+        groqHistoryRef.current.push({ role: "user",      content: userInput        });
+        groqHistoryRef.current.push({ role: "assistant", content: responseContent  });
+
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: responseContent, sources, timestamp: new Date() },
+        ]);
+        setAiStatus("ready");
+        setIsLoading(false);
+        return;
+      } catch (err) {
+        console.warn("[Copilot] Backend failed, trying Groq direct:", err.message);
+        setAiStatus("groq-direct");
+        // Fall through to Groq direct below
+      }
+    }
+
+    // ── Path 2: Groq Direct (production fallback) ───────────────────────────
     try {
-      const res = await backendApi.post("/api/chat/message", {
-        message:          userInput,
-        sessionId:        sessionId || null,
-        workspaceContext: contextData?.workspace_state || null,
-      }, { timeout: 45000 });
+      // Build Groq messages array with conversation history
+      groqHistoryRef.current.push({ role: "user", content: userInput });
 
-      const data = res.data;
+      const responseText = await callGroqDirect(groqHistoryRef.current);
 
-      // Persist session so conversation has context
-      if (data.session_id) setSessionId(data.session_id);
-
-      const responseContent =
-        data?.message?.content ||
-        data?.response ||
-        data?.content ||
-        "I processed your request but received an empty response. Please try again.";
-
-      const sources = data?.message?.sources || data?.sources || [];
+      groqHistoryRef.current.push({ role: "assistant", content: responseText });
 
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: responseContent, sources, timestamp: new Date() },
+        { role: "assistant", content: responseText, sources: [], timestamp: new Date() },
       ]);
-      setAiStatus("ready");
+      setAiStatus("groq-direct");
     } catch (err) {
-      console.error("Copilot API Error:", err);
+      console.error("[Copilot] Groq direct error:", err);
+      // Pop the user message from history since it failed
+      groqHistoryRef.current.pop();
 
-      let errorMsg =
-        "I'm having trouble connecting right now. Please ensure the AI server is running and try again.";
-
-      if (err.response?.status === 401) {
-        errorMsg = "Your session has expired. Please refresh the page and log in again.";
-      } else if (err.response?.status === 503) {
-        errorMsg = "The AI engine is starting up. Please wait a moment and try again.";
-      } else if (err.code === "ECONNABORTED") {
-        errorMsg = "The AI took too long to respond. Please try a simpler question.";
-      }
+      let errorMsg = "I'm having trouble connecting right now. Please try again.";
+      if (err.message?.includes("401"))  errorMsg = "AI API key error. Please contact support.";
+      if (err.message?.includes("429"))  errorMsg = "Too many requests. Please wait a moment and try again.";
 
       setMessages((prev) => [
         ...prev,
@@ -119,6 +183,8 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
   const clearChat = () => {
     setMessages([]);
     setSessionId(null);
+    // Reset Groq history to just system prompt
+    groqHistoryRef.current = [{ role: "system", content: SYSTEM_PROMPT }];
   };
 
   const contextLabel = contextData?.workspace_state?.module_id
@@ -126,9 +192,10 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
     : "General Context";
 
   const statusConfig = {
-    ready:    { dot: "#22c55e", label: "AI Ready",    pulse: true  },
-    offline:  { dot: "#ef4444", label: "Offline",     pulse: false },
-    checking: { dot: "#eab308", label: "Connecting…", pulse: true  },
+    "ready":       { dot: "#22c55e", label: "AI Ready",     pulse: true  },
+    "groq-direct": { dot: "#a855f7", label: "Groq AI ✦",    pulse: true  },
+    "offline":     { dot: "#ef4444", label: "Offline",       pulse: false },
+    "checking":    { dot: "#eab308", label: "Connecting…",   pulse: true  },
   }[aiStatus] || { dot: "#6b7280", label: "Unknown", pulse: false };
 
   return (
@@ -169,28 +236,14 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
             </div>
             <div className="chat-header-actions">
               {messages.length > 0 && (
-                <button
-                  className="ic-icon-btn"
-                  onClick={clearChat}
-                  title="Clear conversation"
-                  aria-label="Clear conversation"
-                >
+                <button className="ic-icon-btn" onClick={clearChat} title="Clear conversation" aria-label="Clear">
                   🗑
                 </button>
               )}
-              <button
-                className="ic-icon-btn"
-                onClick={checkAIStatus}
-                title="Refresh AI status"
-                aria-label="Refresh connection"
-              >
+              <button className="ic-icon-btn" onClick={checkAIStatus} title="Refresh status" aria-label="Refresh">
                 ↻
               </button>
-              <button
-                className="ic-close-btn"
-                onClick={onClose}
-                aria-label="Close Copilot"
-              >
+              <button className="ic-close-btn" onClick={onClose} aria-label="Close Copilot">
                 ✕
               </button>
             </div>
@@ -202,6 +255,11 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
               <span className="context-chip-icon">⚡</span>
               {contextLabel}
             </span>
+            {aiStatus === "groq-direct" && (
+              <span className="context-chip" style={{ marginLeft: 8, background: "rgba(168,85,247,0.15)", borderColor: "rgba(168,85,247,0.3)", color: "#c084fc" }}>
+                Direct Mode
+              </span>
+            )}
           </div>
 
           {/* ── Messages ── */}
@@ -225,9 +283,7 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
                     "Summarize recent document uploads",
                     "What modules need attention?",
                   ].map((s) => (
-                    <button key={s} onClick={() => handleSuggestion(s)}>
-                      {s}
-                    </button>
+                    <button key={s} onClick={() => handleSuggestion(s)}>{s}</button>
                   ))}
                 </div>
               </motion.div>
@@ -246,9 +302,7 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
                   {msg.sources && msg.sources.length > 0 && (
                     <div className="message-sources">
                       {msg.sources.map((s, i) => (
-                        <span key={i} className="source-tag">
-                          {s.title || "Record"}
-                        </span>
+                        <span key={i} className="source-tag">{s.title || "Record"}</span>
                       ))}
                     </div>
                   )}
