@@ -119,6 +119,32 @@
   50%       { box-shadow: 0 0 0 4px rgba(16, 185, 129, 0); }
 }
 
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ic-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  color: #94A3B8;
+  font-size: 0.9rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ic-icon-btn:hover {
+  background: rgba(99, 102, 241, 0.15);
+  border-color: rgba(99, 102, 241, 0.3);
+  color: #a5b4fc;
+}
+
 .ic-close-btn {
   width: 32px;
   height: 32px;
@@ -165,10 +191,19 @@
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
-.context-chip::before {
-  content: '⚡';
+.context-chip-icon {
   font-size: 0.7rem;
+  opacity: 0.8;
 }
+
+/* ── Message timestamp ── */
+.message-time {
+  font-size: 0.7rem;
+  color: rgba(148, 163, 184, 0.5);
+  margin-top: 2px;
+  padding: 0 4px;
+}
+.chat-message.user .message-time { text-align: right; }
 
 /* ── Messages area ── */
 .chat-messages {

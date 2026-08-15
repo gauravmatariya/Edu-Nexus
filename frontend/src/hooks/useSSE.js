@@ -47,7 +47,7 @@ export function useSSE() {
   const retryRef      = useRef(null);
 
   const getToken = useCallback(() => {
-    return localStorage.getItem("token") || sessionStorage.getItem("token") || "";
+    return localStorage.getItem("auth_token") || sessionStorage.getItem("auth_token") || "";
   }, []);
 
   const connect = useCallback(() => {

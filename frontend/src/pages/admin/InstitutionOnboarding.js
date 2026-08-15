@@ -18,7 +18,7 @@ import "./InstitutionOnboarding.css";
 const API_URL = process.env.REACT_APP_API_URL || process.env.REACT_APP_BACKEND_URL || "";
 
 function authHeaders() {
-  const token = localStorage.getItem("token");
+  const token = localStorage.getItem("auth_token");
   return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 }
 

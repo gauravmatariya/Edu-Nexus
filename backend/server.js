@@ -293,6 +293,10 @@ app.use("/api/backup", backupRoutes);
 const insightsRoutes = require("./routes/insights");
 app.use("/api/insights", insightsRoutes);
 
+// AI Suggestions (proxied to Python AI copilot/recommendations)
+const suggestionsRoutes = require("./routes/suggestions");
+app.use("/api/suggestions", suggestionsRoutes);
+
 // ── Phase 11: Enterprise Production Maturity ───────────────────────────────
 
 // Governance & Change Management

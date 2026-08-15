@@ -146,7 +146,7 @@ export default function AIAssistPanel({ currentView, documentCategory, user }) {
   const fetchRecommendations = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('auth_token');
       const params = new URLSearchParams();
       if (currentView) params.set('view', currentView);
       if (documentCategory) params.set('docCategory', documentCategory);
@@ -170,7 +170,7 @@ export default function AIAssistPanel({ currentView, documentCategory, user }) {
     if (accReady) return; // already loaded
     setAccLoading(true);
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('auth_token');
       const res = await axios.get('/api/ai/accreditation-readiness?frameworks=NAAC', {
         headers: { Authorization: `Bearer ${token}` },
       });

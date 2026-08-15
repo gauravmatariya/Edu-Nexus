@@ -20,6 +20,7 @@ const cache            = require("../config/cache");
 const schemaEvolution  = require("../services/schemaEvolution");   // Phase 4
 const moduleLifecycle  = require("../services/moduleLifecycle");    // Phase 4
 const sseEmitter       = require("../services/sseEmitter");         // Phase 4
+const mongoose         = require("mongoose");
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 const VALID_FIELD_TYPES = new Set(["text", "number", "date", "time", "month", "url", "textarea", "select", "email", "file", "checklist", "year", "phone", "checkbox", "radio", "signature", "table", "section", "richtext"]);

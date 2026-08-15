@@ -52,13 +52,28 @@ router.post("/message", authenticateToken, async (req, res) => {
     const status   = err.response?.status;
     const body     = err.response?.data;
     const isAxios  = !!err.response;
+    const isOffline = err.code === "ECONNREFUSED" || err.code === "ETIMEDOUT" || !isAxios;
+
     console.error(`[chat.js] POST ${targetUrl} FAILED`);
     console.error(`  isAxiosError  : ${isAxios}`);
     console.error(`  httpStatus    : ${status ?? "NO_RESPONSE (network/timeout)"}`);
     console.error(`  responseBody  : ${JSON.stringify(body ?? null)}`);
     console.error(`  message       : ${err.message}`);
-    console.error(`  stack         : ${err.stack}`);
-    res.status(500).json({ success: false, error: "Failed to connect to AI Engine." });
+
+    if (isOffline) {
+      return res.status(503).json({
+        success: false,
+        error: "AI Engine is offline. Please start the Python AI backend and try again.",
+        code: "AI_ENGINE_OFFLINE"
+      });
+    }
+    if (status === 401) {
+      return res.status(401).json({ success: false, error: "Authentication failed with AI Engine." });
+    }
+    res.status(status || 500).json({
+      success: false,
+      error: body?.detail || body?.error || "Failed to connect to AI Engine."
+    });
   }
 });
 

@@ -110,7 +110,7 @@ export default function EnterpriseAIView({ user, showToast }) {
   const loadAnomalies = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("auth_token");
       const res = await axios.get("/api/ai/anomalies?scan=false", {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -124,7 +124,7 @@ export default function EnterpriseAIView({ user, showToast }) {
   const scanAnomalies = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("auth_token");
       const res = await axios.get("/api/ai/anomalies?scan=true", {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -139,7 +139,7 @@ export default function EnterpriseAIView({ user, showToast }) {
   const loadPredictions = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("auth_token");
       const res = await axios.get("/api/ai/predictions", {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -153,7 +153,7 @@ export default function EnterpriseAIView({ user, showToast }) {
   const loadAccreditation = async () => {
     setAccLoading(true);
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("auth_token");
       const res = await axios.get("/api/ai/accreditation-readiness?frameworks=NAAC,NIRF,NBA", {
         headers: { Authorization: `Bearer ${token}` },
       });

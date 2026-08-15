@@ -69,7 +69,7 @@ export default function AuditTrailViewer({ user, showToast }) {
 
   const downloadTrail = async () => {
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem("auth_token");
       const params = new URLSearchParams({ ...filters, download: "true", includeMetadata: "true" });
       const resp = await fetch(`${process.env.REACT_APP_API_URL || ""}/api/integrity/audit-trail/export?${params}`, {
         headers: { Authorization: `Bearer ${token}` },

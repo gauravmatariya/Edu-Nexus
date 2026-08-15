@@ -50,7 +50,7 @@ export function useFeatureFlag(flagName) {
       }
 
       try {
-        const token = localStorage.getItem("token");
+        const token = localStorage.getItem("auth_token");
         if (!token) {
           setEnabled(false);
           setLoading(false);
@@ -124,7 +124,7 @@ export function useFeatureFlags(flagNames = []) {
               return;
             }
 
-            const token = localStorage.getItem("token");
+            const token = localStorage.getItem("auth_token");
             if (!token) { results[name] = false; return; }
 
             const res  = await fetch(`${API_URL}/api/features/${encodeURIComponent(name)}`, {

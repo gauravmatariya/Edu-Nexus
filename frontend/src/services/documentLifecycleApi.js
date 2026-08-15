@@ -71,7 +71,7 @@ export const documentLifecycleApi = {
 export const exportApi = {
   // Request an export (streams file — use window.fetch for blob download)
   request: async (data) => {
-    const token = localStorage.getItem("token");
+    const token = localStorage.getItem("auth_token");
     const resp = await fetch(`${process.env.REACT_APP_API_URL || ""}/api/exports/request`, {
       method:  "POST",
       headers: {
