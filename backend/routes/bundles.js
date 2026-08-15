@@ -559,4 +559,167 @@ router.delete("/bin/:binId", authenticateToken, async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /bin/:binId/modules — List forms (modules) inside a soft-deleted bundle
+// ─────────────────────────────────────────────────────────────────────────────
+router.get("/bin/:binId/modules", authenticateToken, async (req, res) => {
+  try {
+    const { binId } = req.params;
+    const { role, instituteName } = req.user;
+
+    const binEntry = await CollectionBin.findOne({ binId, status: "SOFT_DELETED" }).lean();
+    if (!binEntry) {
+      return res.status(404).json({ error: "Bin entry not found or not in soft-deleted state." });
+    }
+
+    // Institute isolation check
+    if (role !== "super_admin" && binEntry.instituteName !== instituteName) {
+      return res.status(403).json({ error: "Access denied." });
+    }
+
+    // Fetch the soft-deleted modules belonging to this binId
+    const modules = await Module.find({ binId: binId }).lean();
+
+    res.json({
+      success: true,
+      binId,
+      bundleName: binEntry.name,
+      data: modules.map(m => ({
+        _id:        m._id,
+        moduleId:   m.moduleId,
+        name:       m.name,
+        icon:       m.icon || "📋",
+        fields:     (m.fields || []).length,
+        isDefault:  m.isDefault || false,
+        deletedAt:  binEntry.deletedAt,
+      })),
+      count: modules.length,
+    });
+  } catch (err) {
+    console.error("[Bundles/Bin] List modules error:", err);
+    res.status(500).json({ error: "Failed to fetch modules from bin: " + err.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /bin/:binId/modules/:moduleId/restore — Restore a SINGLE form from bin
+//
+// Behaviour:
+//   1. Find the module in the Bin by moduleId (not _id).
+//   2. Restore it to the default active bundle for this institute.
+//      (If no default bundle exists, reassign to the original bundle if it's active;
+//       otherwise to the first active bundle; otherwise we cannot restore.)
+//   3. Clear its inRecycleBin / binId flags.
+//   4. If this was the LAST module in the BinEntry, mark the BinEntry as RESTORED.
+//      Otherwise leave it as SOFT_DELETED so the remaining modules are still in Bin.
+// ─────────────────────────────────────────────────────────────────────────────
+router.post("/bin/:binId/modules/:moduleId/restore", authenticateToken, async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const { binId, moduleId } = req.params;
+    const { role, instituteName } = req.user;
+
+    const binEntry = await CollectionBin.findOne({ binId, status: "SOFT_DELETED" }).session(session);
+    if (!binEntry) {
+      await session.abortTransaction(); session.endSession();
+      return res.status(404).json({ error: "Bin entry not found or not in soft-deleted state." });
+    }
+
+    // Institute isolation check
+    if (role !== "super_admin" && binEntry.instituteName !== instituteName) {
+      await session.abortTransaction(); session.endSession();
+      return res.status(403).json({ error: "Access denied." });
+    }
+
+    // Find the specific module inside this bin entry
+    const mod = await Module.findOne({ moduleId, binId }).session(session);
+    if (!mod) {
+      await session.abortTransaction(); session.endSession();
+      return res.status(404).json({ error: "Module not found in this bin entry." });
+    }
+
+    // Find a target active bundle to restore into.
+    // Priority: 1) original bundle (if still active), 2) default bundle, 3) any active bundle
+    const instFilter = role !== "super_admin"
+      ? { instituteName: instituteName || binEntry.instituteName }
+      : {};
+
+    let targetBundle = await Bundle.findOne({
+      _id: binEntry.originalBundleId,
+      inRecycleBin: { $ne: true },
+      ...instFilter,
+    }).session(session);
+
+    if (!targetBundle) {
+      targetBundle = await Bundle.findOne({
+        isDefault: true,
+        inRecycleBin: { $ne: true },
+        ...instFilter,
+      }).session(session);
+    }
+
+    if (!targetBundle) {
+      targetBundle = await Bundle.findOne({
+        inRecycleBin: { $ne: true },
+        ...instFilter,
+      }).session(session);
+    }
+
+    if (!targetBundle) {
+      await session.abortTransaction(); session.endSession();
+      return res.status(400).json({
+        error: "No active collection found to restore the form into. Please create a collection first.",
+      });
+    }
+
+    // Restore the module: clear bin flags, point to target bundle
+    await Module.findByIdAndUpdate(mod._id, {
+      inRecycleBin: false,
+      binId:        null,
+      bundleId:     targetBundle._id.toString(),
+      immutableCollId: targetBundle.immutableCollId || mod.immutableCollId,
+    }).session(session);
+
+    // Also restore associated ActivityRecords for this module
+    const ActivityRecord = require("../models/ActivityRecord");
+    await ActivityRecord.updateMany(
+      { moduleId: mod.moduleId, binId },
+      { inRecycleBin: false, binId: null }
+    ).session(session);
+
+    // Remove this moduleId from the binEntry's moduleIds array
+    binEntry.moduleIds = (binEntry.moduleIds || []).filter(id => id !== moduleId);
+    binEntry.moduleCount = Math.max(0, (binEntry.moduleCount || 1) - 1);
+
+    // If no modules remain in this bin entry, mark the whole entry as RESTORED
+    if (binEntry.moduleIds.length === 0) {
+      binEntry.status     = "RESTORED";
+      binEntry.restoredAt = new Date();
+      binEntry.restoredBy = getUploadedByUserId(req);
+    }
+
+    await binEntry.save({ session });
+    await session.commitTransaction();
+
+    invalidateBundleCaches();
+
+    res.json({
+      success:         true,
+      message:         `Form "${mod.name}" restored into "${targetBundle.name}".`,
+      moduleId:        mod.moduleId,
+      restoredToBundle: { id: targetBundle._id.toString(), name: targetBundle.name },
+      binEntryStatus:  binEntry.status,
+    });
+  } catch (err) {
+    await session.abortTransaction();
+    console.error("[Bundles/Bin] Single module restore error:", err);
+    res.status(500).json({ error: "Failed to restore form: " + err.message });
+  } finally {
+    session.endSession();
+  }
+});
+
 module.exports = router;
+

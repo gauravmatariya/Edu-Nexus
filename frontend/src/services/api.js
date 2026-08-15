@@ -344,6 +344,17 @@ export const permanentlyDeleteFromBin = (binId, deleteRecords = false) =>
     .delete(`/api/bundles/bin/${binId}?deleteRecords=${deleteRecords}`)
     .then((r) => r.data);
 
+/** Fetch individual forms (modules) inside a soft-deleted bin entry. */
+export const fetchBinModules = (binId) =>
+  backendApi.get(`/api/bundles/bin/${binId}/modules`).then((r) => r.data);
+
+/**
+ * Restore a single form from a bin entry back into the active collection.
+ * @param {string} binId - The bin entry ID
+ * @param {string} moduleId - The moduleId of the form to restore
+ */
+export const restoreSingleModuleFromBin = (binId, moduleId) =>
+  backendApi.post(`/api/bundles/bin/${binId}/modules/${moduleId}/restore`).then((r) => r.data);
 
 
 export const checkAIStatus = () =>

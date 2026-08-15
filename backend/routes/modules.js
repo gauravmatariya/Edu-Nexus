@@ -987,28 +987,60 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institut
     const AssignedModule = require("../models/AssignedModule");
     const Notification = require("../models/Notification");
 
-    // Create a CollectionBin entry for this single module to enable restoration
-    const [binEntry] = await CollectionBin.create(
-      [{
-        originalBundleId:  parentBundleId || `ORPHAN_${mod.moduleId}`,
-        immutableCollId:   mod.immutableCollId || null,
-        name:              `[Deleted Module] ${mod.name}`,
-        icon:              mod.icon || "📋",
-        subtitle:          "Single Module Deletion",
-        instituteName:     mod.instituteName || req.user.instituteName || "",
-        moduleCount:       1,
-        recordCount:       await ActivityRecord.countDocuments({ moduleId: mod.moduleId }).session(session),
-        templateCount:     await ModuleTemplate.countDocuments({ moduleId: mod.moduleId }).session(session),
-        assignmentCount:   await AssignedModule.countDocuments({ moduleId: mod.moduleId }).session(session),
-        moduleIds:         [mod.moduleId],
-        sourceDocumentIds: mod.sourceDocumentId ? [mod.sourceDocumentId] : [],
-        deletedAt:         new Date(),
-        deletedBy:         req.user.userId || "",
-        deleteReason:      "Single module deletion",
-        status:            "SOFT_DELETED",
-      }],
-      { session }
-    );
+    const instName = mod.instituteName || req.user.instituteName || "";
+
+    // ── Smart bin grouping: reuse the most-recent "Deleted Forms" bin entry
+    //    for this institute if it was created today. This keeps the Recycle Bin
+    //    clean instead of creating a new entry for every deleted form.
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    let binEntry = await CollectionBin.findOne({
+      instituteName: instName,
+      status:        "SOFT_DELETED",
+      deleteReason:  "Single module deletion",
+      deletedAt:     { $gte: todayStart },
+    }).session(session);
+
+    const recordsCount    = await ActivityRecord.countDocuments({ moduleId: mod.moduleId }).session(session);
+    const templatesCount  = await ModuleTemplate.countDocuments({ moduleId: mod.moduleId }).session(session);
+    const assignmentsCount= await AssignedModule.countDocuments({ moduleId: mod.moduleId }).session(session);
+
+    if (binEntry) {
+      // Reuse existing daily "Deleted Forms" group entry
+      binEntry.moduleIds    = [...new Set([...(binEntry.moduleIds || []), mod.moduleId])];
+      binEntry.moduleCount  = (binEntry.moduleCount || 0) + 1;
+      binEntry.recordCount  = (binEntry.recordCount  || 0) + recordsCount;
+      binEntry.name         = `🗑️ Deleted Forms (${new Date().toLocaleDateString("en-GB", { day:"2-digit", month:"short" })})`;
+      if (mod.sourceDocumentId) {
+        binEntry.sourceDocumentIds = [...new Set([...(binEntry.sourceDocumentIds || []), mod.sourceDocumentId])];
+      }
+      await binEntry.save({ session });
+    } else {
+      // Create a new grouped bin entry for today
+      const [newEntry] = await CollectionBin.create(
+        [{
+          originalBundleId:  parentBundleId || `ORPHAN_${mod.moduleId}`,
+          immutableCollId:   mod.immutableCollId || null,
+          name:              `🗑️ Deleted Forms (${new Date().toLocaleDateString("en-GB", { day:"2-digit", month:"short" })})`,
+          icon:              "🗑️",
+          subtitle:          "Individual form deletions grouped for the day",
+          instituteName:     instName,
+          moduleCount:       1,
+          recordCount:       recordsCount,
+          templateCount:     templatesCount,
+          assignmentCount:   assignmentsCount,
+          moduleIds:         [mod.moduleId],
+          sourceDocumentIds: mod.sourceDocumentId ? [mod.sourceDocumentId] : [],
+          deletedAt:         new Date(),
+          deletedBy:         req.user.userId || "",
+          deleteReason:      "Single module deletion",
+          status:            "SOFT_DELETED",
+        }],
+        { session }
+      );
+      binEntry = newEntry;
+    }
 
     const binId = binEntry.binId;
     const softDeleteUpdate = { inRecycleBin: true, binId: binId };

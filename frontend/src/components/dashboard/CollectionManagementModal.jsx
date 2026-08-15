@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { fetchBin, restoreFromBin, permanentlyDeleteFromBin } from '../../services/api';
+import { fetchBin, restoreFromBin, permanentlyDeleteFromBin, fetchBinModules, restoreSingleModuleFromBin } from '../../services/api';
 
 // Icons
 const SearchIcon = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>;
@@ -31,6 +31,8 @@ export default function CollectionManagementModal({
   const [showBin, setShowBin] = useState(false);
   const [binEntries, setBinEntries] = useState([]);
   const [binLoading, setBinLoading] = useState(false);
+  const [expandedBinIds, setExpandedBinIds] = useState(new Set());
+  const [binModuleCache, setBinModuleCache] = useState({});
 
   const loadBin = useCallback(async () => {
     setBinLoading(true);
@@ -48,6 +50,8 @@ export default function CollectionManagementModal({
     try {
       await restoreFromBin(binId);
       setBinEntries(prev => prev.filter(e => e.binId !== binId));
+      setBinModuleCache(prev => { const next = { ...prev }; delete next[binId]; return next; });
+      setExpandedBinIds(prev => { const next = new Set(prev); next.delete(binId); return next; });
     } catch (err) {
       alert('Restore failed: ' + err.message);
     }
@@ -58,8 +62,47 @@ export default function CollectionManagementModal({
     try {
       await permanentlyDeleteFromBin(binId, false);
       setBinEntries(prev => prev.filter(e => e.binId !== binId));
+      setBinModuleCache(prev => { const next = { ...prev }; delete next[binId]; return next; });
+      setExpandedBinIds(prev => { const next = new Set(prev); next.delete(binId); return next; });
     } catch (err) {
       alert('Delete failed: ' + err.message);
+    }
+  };
+
+  const toggleBinExpansion = async (binId) => {
+    const next = new Set(expandedBinIds);
+    if (next.has(binId)) { next.delete(binId); setExpandedBinIds(next); return; }
+    next.add(binId);
+    setExpandedBinIds(next);
+    if (!binModuleCache[binId]) {
+      setBinModuleCache(prev => ({ ...prev, [binId]: { loading: true, data: [] } }));
+      try {
+        const res = await fetchBinModules(binId);
+        setBinModuleCache(prev => ({ ...prev, [binId]: { loading: false, data: res.data || [] } }));
+      } catch (err) {
+        setBinModuleCache(prev => ({ ...prev, [binId]: { loading: false, data: [] } }));
+      }
+    }
+  };
+
+  const handleRestoreSingleModule = async (binId, moduleId, moduleName) => {
+    try {
+      const res = await restoreSingleModuleFromBin(binId, moduleId);
+      setBinModuleCache(prev => ({
+        ...prev,
+        [binId]: { ...prev[binId], data: (prev[binId]?.data || []).filter(m => m.moduleId !== moduleId) },
+      }));
+      if (res.binEntryStatus === 'RESTORED') {
+        setBinEntries(prev => prev.filter(e => e.binId !== binId));
+        setBinModuleCache(prev => { const next = { ...prev }; delete next[binId]; return next; });
+        setExpandedBinIds(prev => { const next = new Set(prev); next.delete(binId); return next; });
+      } else {
+        setBinEntries(prev => prev.map(e =>
+          e.binId === binId ? { ...e, moduleCount: Math.max(0, (e.moduleCount || 1) - 1) } : e
+        ));
+      }
+    } catch (err) {
+      alert('Restore failed: ' + (err.response?.data?.error || err.message));
     }
   };
 
@@ -238,44 +281,107 @@ export default function CollectionManagementModal({
                 <p>Deleted collections will appear here</p>
               </div>
             )}
-            {!binLoading && binEntries.map(entry => (
-              <div key={entry.binId} style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                padding: '0.9rem 1rem', borderRadius: '8px', marginBottom: '0.6rem',
-                border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.04)',
-              }}>
-                <div>
-                  <strong style={{ color: '#f8fafc', fontSize: '0.9rem' }}>
-                    {entry.icon || '📁'} {entry.name}
-                  </strong>
-                  <div style={{ color: '#94a3b8', fontSize: '0.78rem', marginTop: '2px' }}>
-                    {entry.moduleIds?.length || 0} modules • Deleted {new Date(entry.deletedAt).toLocaleDateString()}
+            {!binLoading && binEntries.map(entry => {
+              const moduleCount = entry.moduleCount || entry.moduleIds?.length || 0;
+              const isExpanded  = expandedBinIds.has(entry.binId);
+              const cached      = binModuleCache[entry.binId];
+              return (
+                <div key={entry.binId} style={{
+                  borderRadius: '8px', marginBottom: '0.6rem',
+                  border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.04)',
+                  overflow: 'hidden',
+                }}>
+                  {/* Top row */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.9rem 1rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {moduleCount > 0 && (
+                        <button
+                          onClick={() => toggleBinExpansion(entry.binId)}
+                          style={{
+                            background: 'none', border: 'none', cursor: 'pointer',
+                            color: '#94a3b8', fontSize: '0.85rem', padding: '0 2px', lineHeight: 1,
+                            transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
+                            transition: 'transform 0.2s',
+                          }}
+                        >▶</button>
+                      )}
+                      <div>
+                        <strong style={{ color: '#f8fafc', fontSize: '0.9rem' }}>
+                          {entry.icon || '📁'} {entry.name}
+                        </strong>
+                        <div style={{ color: '#94a3b8', fontSize: '0.78rem', marginTop: '2px' }}>
+                          {moduleCount} form{moduleCount !== 1 ? 's' : ''} • Deleted {new Date(entry.deletedAt).toLocaleDateString()}
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button
+                        onClick={() => handleRestoreBin(entry.binId, entry.name)}
+                        title="Restore all forms"
+                        style={{
+                          padding: '5px 10px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 600,
+                          border: '1px solid rgba(16,185,129,0.3)', background: 'rgba(16,185,129,0.1)',
+                          color: '#10b981', cursor: 'pointer',
+                        }}
+                      >
+                        ↶ Restore All
+                      </button>
+                      <button
+                        onClick={() => handlePurgeBin(entry.binId, entry.name)}
+                        style={{
+                          padding: '5px 10px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 600,
+                          border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.1)',
+                          color: '#ef4444', cursor: 'pointer',
+                        }}
+                      >
+                        Delete Forever
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Expanded form list */}
+                  {isExpanded && (
+                    <div style={{
+                      borderTop: '1px solid rgba(239,68,68,0.15)',
+                      background: 'rgba(0,0,0,0.15)',
+                      padding: '0.4rem 1rem 0.6rem 2.2rem',
+                    }}>
+                      {cached?.loading && (
+                        <div style={{ color: '#94a3b8', fontSize: '0.8rem', padding: '0.4rem 0' }}>Loading forms…</div>
+                      )}
+                      {!cached?.loading && cached?.data?.length === 0 && (
+                        <div style={{ color: '#94a3b8', fontSize: '0.8rem', padding: '0.4rem 0', fontStyle: 'italic' }}>No forms found.</div>
+                      )}
+                      {!cached?.loading && cached?.data?.map(mod => (
+                        <div key={mod.moduleId} style={{
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                          padding: '0.4rem 0.6rem', borderRadius: '5px', marginBottom: '0.25rem',
+                          background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)',
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                            <span>{mod.icon || '📋'}</span>
+                            <div>
+                              <div style={{ color: '#f8fafc', fontSize: '0.85rem', fontWeight: 600 }}>{mod.name}</div>
+                              <div style={{ color: '#94a3b8', fontSize: '0.72rem' }}>{mod.fields} fields</div>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => handleRestoreSingleModule(entry.binId, mod.moduleId, mod.name)}
+                            style={{
+                              padding: '3px 9px', borderRadius: '5px', fontSize: '0.74rem', fontWeight: 600,
+                              border: '1px solid rgba(16,185,129,0.3)', background: 'rgba(16,185,129,0.12)',
+                              color: '#10b981', cursor: 'pointer', whiteSpace: 'nowrap',
+                            }}
+                          >
+                            ↶ Restore Form
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button
-                    onClick={() => handleRestoreBin(entry.binId, entry.name)}
-                    style={{
-                      padding: '5px 10px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 600,
-                      border: '1px solid rgba(16,185,129,0.3)', background: 'rgba(16,185,129,0.1)',
-                      color: '#10b981', cursor: 'pointer',
-                    }}
-                  >
-                    ↶ Restore
-                  </button>
-                  <button
-                    onClick={() => handlePurgeBin(entry.binId, entry.name)}
-                    style={{
-                      padding: '5px 10px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 600,
-                      border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.1)',
-                      color: '#ef4444', cursor: 'pointer',
-                    }}
-                  >
-                    Delete Forever
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="cmm-body">

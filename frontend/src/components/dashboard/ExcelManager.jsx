@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import Modal from "../common/Modal";
 import PageHeader from "../common/PageHeader";
 import { FORM_ACTIVITY_TYPES } from "../../utilities/activityTypes";
-import { fetchRecords, fetchModules, fetchBundles, fetchBin, restoreFromBin, permanentlyDeleteFromBin, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail } from "../../services/api";
+import { fetchRecords, fetchModules, fetchBundles, fetchBin, restoreFromBin, permanentlyDeleteFromBin, fetchBinModules, restoreSingleModuleFromBin, fetchRecordKnowledge, fetchFieldHistory, approveRecord, rejectRecord, getAuditTrail } from "../../services/api";
 import { useSSE } from "../../hooks/useSSE";
 import * as XLSX from "xlsx";
 
@@ -69,8 +69,12 @@ function ExcelManager({ onRefresh, showToast }) {
   const [selectedBundleId, setSelectedBundleId] = useState(null);
   const [selectedModuleId, setSelectedModuleId] = useState(null);
   // ── Recycle Bin state ─────────────────────────────────────────────────────
-  const [binEntries,  setBinEntries]  = useState([]);
-  const [binLoading,  setBinLoading]  = useState(false);
+  const [binEntries,     setBinEntries]     = useState([]);
+  const [binLoading,     setBinLoading]     = useState(false);
+  // Track which bin entries are expanded to show individual forms
+  const [expandedBinIds, setExpandedBinIds] = useState(new Set());
+  // Cache of moduleId lists fetched per binId: { [binId]: { loading, data } }
+  const [binModuleCache, setBinModuleCache] = useState({});
 
   useEffect(() => {
     const handleGlobalClick = (e) => {
@@ -568,8 +572,10 @@ function ExcelManager({ onRefresh, showToast }) {
     try {
       await restoreFromBin(binId);
       showToast?.(`✅ "${name}" restored to Data Manager`, "success");
-      // Remove from bin list and refresh main data
       setBinEntries(prev => prev.filter(e => e.binId !== binId));
+      // Clear any cached form list for this entry
+      setBinModuleCache(prev => { const next = { ...prev }; delete next[binId]; return next; });
+      setExpandedBinIds(prev => { const next = new Set(prev); next.delete(binId); return next; });
       loadBundles();
       loadModules();
     } catch (err) {
@@ -584,9 +590,67 @@ function ExcelManager({ onRefresh, showToast }) {
       await permanentlyDeleteFromBin(binId, false);
       showToast?.(`🗑 "${name}" permanently deleted`, "success");
       setBinEntries(prev => prev.filter(e => e.binId !== binId));
+      setBinModuleCache(prev => { const next = { ...prev }; delete next[binId]; return next; });
+      setExpandedBinIds(prev => { const next = new Set(prev); next.delete(binId); return next; });
     } catch (err) {
       console.error("Purge error:", err);
       showToast?.("Failed to permanently delete collection", "error");
+    }
+  };
+
+  // ── Toggle bin entry expansion (load forms on first expand) ───────────────
+  const toggleBinExpansion = async (binId) => {
+    const next = new Set(expandedBinIds);
+    if (next.has(binId)) {
+      next.delete(binId);
+      setExpandedBinIds(next);
+      return;
+    }
+    next.add(binId);
+    setExpandedBinIds(next);
+    // Fetch form list if not yet cached
+    if (!binModuleCache[binId]) {
+      setBinModuleCache(prev => ({ ...prev, [binId]: { loading: true, data: [] } }));
+      try {
+        const res = await fetchBinModules(binId);
+        setBinModuleCache(prev => ({ ...prev, [binId]: { loading: false, data: res.data || [] } }));
+      } catch (err) {
+        console.error("Bin modules fetch error:", err);
+        setBinModuleCache(prev => ({ ...prev, [binId]: { loading: false, data: [] } }));
+        showToast?.("Failed to load forms in this bin entry", "error");
+      }
+    }
+  };
+
+  // ── Restore a single form from a bin entry ────────────────────────────────
+  const handleRestoreSingleModule = async (binId, moduleId, moduleName) => {
+    try {
+      const res = await restoreSingleModuleFromBin(binId, moduleId);
+      showToast?.(`✅ "${moduleName}" restored to "${res.restoredToBundle?.name || 'active collection'}".`, "success");
+      // Remove the restored module from the cache
+      setBinModuleCache(prev => ({
+        ...prev,
+        [binId]: {
+          ...prev[binId],
+          data: (prev[binId]?.data || []).filter(m => m.moduleId !== moduleId),
+        },
+      }));
+      // If the whole bin entry was marked RESTORED, remove it from the list
+      if (res.binEntryStatus === "RESTORED") {
+        setBinEntries(prev => prev.filter(e => e.binId !== binId));
+        setBinModuleCache(prev => { const next = { ...prev }; delete next[binId]; return next; });
+        setExpandedBinIds(prev => { const next = new Set(prev); next.delete(binId); return next; });
+      } else {
+        // Decrement moduleCount in the UI
+        setBinEntries(prev => prev.map(e =>
+          e.binId === binId ? { ...e, moduleCount: Math.max(0, (e.moduleCount || 1) - 1) } : e
+        ));
+      }
+      loadBundles();
+      loadModules();
+    } catch (err) {
+      console.error("Single module restore error:", err);
+      showToast?.(err.response?.data?.error || "Failed to restore form", "error");
     }
   };
 
@@ -1249,9 +1313,12 @@ function ExcelManager({ onRefresh, showToast }) {
         >
           ← Back to Data Manager
         </button>
-        <h2 style={{ marginBottom: "1rem", color: "var(--text-primary)", fontSize: "1.2rem" }}>
+        <h2 style={{ marginBottom: "0.25rem", color: "var(--text-primary)", fontSize: "1.2rem" }}>
           🗑️ Recycle Bin
         </h2>
+        <p style={{ color: "var(--text-secondary)", fontSize: "0.82rem", marginBottom: "1.25rem" }}>
+          Click the arrow on any entry to expand it and restore individual forms, or use "Restore All" to recover the entire collection.
+        </p>
         {binLoading && <p style={{ color: "var(--text-secondary)" }}>Loading...</p>}
         {!binLoading && binEntries.length === 0 && (
           <div style={{
@@ -1269,11 +1336,13 @@ function ExcelManager({ onRefresh, showToast }) {
           const deletedDate  = entry.deletedAt ? new Date(entry.deletedAt).toLocaleDateString() : "—";
           const deleteReason = entry.deleteReason || entry.subtitle || "";
           const reasonShort  = deleteReason.length > 80 ? deleteReason.slice(0, 77) + "…" : deleteReason;
+          const isExpanded   = expandedBinIds.has(entry.binId);
+          const cached       = binModuleCache[entry.binId];
+          const hasModules   = moduleCount > 0;
 
           return (
             <div key={entry.binId} style={{
-              display: "flex", alignItems: "flex-start", justifyContent: "space-between",
-              padding: "1rem 1.25rem", borderRadius: "var(--radius-md)",
+              borderRadius: "var(--radius-md)",
               border: isPossibleDuplicate
                 ? "1px solid rgba(245,158,11,0.35)"
                 : "1px solid rgba(239,68,68,0.2)",
@@ -1281,66 +1350,138 @@ function ExcelManager({ onRefresh, showToast }) {
                 ? "rgba(245,158,11,0.04)"
                 : "rgba(239,68,68,0.04)",
               marginBottom: "0.75rem",
+              overflow: "hidden",
             }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                {/* Title row */}
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                  <strong style={{ color: "var(--text-primary)", fontSize: "0.95rem" }}>
-                    {entry.icon || "📁"} {entry.name}
-                  </strong>
-                  {isPossibleDuplicate && (
-                    <span style={{
-                      fontSize: "0.7rem", fontWeight: 700, padding: "2px 7px",
-                      borderRadius: "10px", background: "rgba(245,158,11,0.15)",
-                      color: "#d97706", border: "1px solid rgba(245,158,11,0.3)",
-                      letterSpacing: "0.02em", whiteSpace: "nowrap",
-                    }}>
-                      ⚠ Possible Duplicate
-                    </span>
+              {/* ── Top row ── */}
+              <div style={{
+                display: "flex", alignItems: "flex-start", justifyContent: "space-between",
+                padding: "1rem 1.25rem",
+              }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  {/* Title row with expand toggle */}
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    {hasModules && (
+                      <button
+                        title={isExpanded ? "Collapse" : "Expand to see individual forms"}
+                        onClick={() => toggleBinExpansion(entry.binId)}
+                        style={{
+                          background: "none", border: "none", cursor: "pointer",
+                          color: "var(--text-secondary)", fontSize: "0.9rem", padding: "0 2px",
+                          lineHeight: 1, transition: "transform 0.2s",
+                          transform: isExpanded ? "rotate(90deg)" : "rotate(0deg)",
+                        }}
+                      >
+                        ▶
+                      </button>
+                    )}
+                    <strong style={{ color: "var(--text-primary)", fontSize: "0.95rem" }}>
+                      {entry.icon || "📁"} {entry.name}
+                    </strong>
+                    {isPossibleDuplicate && (
+                      <span style={{
+                        fontSize: "0.7rem", fontWeight: 700, padding: "2px 7px",
+                        borderRadius: "10px", background: "rgba(245,158,11,0.15)",
+                        color: "#d97706", border: "1px solid rgba(245,158,11,0.3)",
+                        letterSpacing: "0.02em", whiteSpace: "nowrap",
+                      }}>
+                        ⚠ Possible Duplicate
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Stats row */}
+                  <div style={{ color: "var(--text-secondary)", fontSize: "0.8rem", marginTop: "4px", display: "flex", gap: "12px", flexWrap: "wrap", paddingLeft: hasModules ? "20px" : "0" }}>
+                    {moduleCount > 0 && <span>📦 {moduleCount} form{moduleCount !== 1 ? "s" : ""}</span>}
+                    {recordCount > 0 && <span>📄 {recordCount} record{recordCount !== 1 ? "s" : ""}</span>}
+                    <span>🗓 Deleted {deletedDate}</span>
+                  </div>
+
+                  {/* Delete reason (if any) */}
+                  {reasonShort && !isPossibleDuplicate && (
+                    <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem", marginTop: "3px", opacity: 0.75, paddingLeft: hasModules ? "20px" : "0" }}>
+                      {reasonShort}
+                    </div>
+                  )}
+                  {isPossibleDuplicate && reasonShort && (
+                    <div style={{ color: "#d97706", fontSize: "0.75rem", marginTop: "3px", fontStyle: "italic", paddingLeft: hasModules ? "20px" : "0" }}>
+                      {reasonShort}
+                    </div>
                   )}
                 </div>
-
-                {/* Stats row */}
-                <div style={{ color: "var(--text-secondary)", fontSize: "0.8rem", marginTop: "4px", display: "flex", gap: "12px", flexWrap: "wrap" }}>
-                  {moduleCount > 0 && <span>📦 {moduleCount} module{moduleCount !== 1 ? "s" : ""}</span>}
-                  {recordCount > 0 && <span>📄 {recordCount} record{recordCount !== 1 ? "s" : ""}</span>}
-                  <span>🗓 Deleted {deletedDate}</span>
+                <div style={{ display: "flex", gap: "0.5rem", marginLeft: "1rem", flexShrink: 0 }}>
+                  <button
+                    onClick={() => handleRestoreFromBin(entry.binId, entry.name)}
+                    title="Restore all forms in this entry"
+                    style={{
+                      background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.3)",
+                      color: "#10b981", padding: "5px 12px", borderRadius: "var(--radius-sm)",
+                      cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
+                    }}
+                  >
+                    ↶ Restore All
+                  </button>
+                  <button
+                    onClick={() => handlePurgeFromBin(entry.binId, entry.name)}
+                    style={{
+                      background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)",
+                      color: "#ef4444", padding: "5px 12px", borderRadius: "var(--radius-sm)",
+                      cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
+                    }}
+                  >
+                    Delete Forever
+                  </button>
                 </div>
+              </div>
 
-                {/* Delete reason (if any) */}
-                {reasonShort && !isPossibleDuplicate && (
-                  <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem", marginTop: "3px", opacity: 0.75 }}>
-                    {reasonShort}
-                  </div>
-                )}
-                {isPossibleDuplicate && reasonShort && (
-                  <div style={{ color: "#d97706", fontSize: "0.75rem", marginTop: "3px", fontStyle: "italic" }}>
-                    {reasonShort}
-                  </div>
-                )}
-              </div>
-              <div style={{ display: "flex", gap: "0.5rem", marginLeft: "1rem", flexShrink: 0 }}>
-                <button
-                  onClick={() => handleRestoreFromBin(entry.binId, entry.name)}
-                  style={{
-                    background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.3)",
-                    color: "#10b981", padding: "5px 12px", borderRadius: "var(--radius-sm)",
-                    cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
-                  }}
-                >
-                  ↶ Restore
-                </button>
-                <button
-                  onClick={() => handlePurgeFromBin(entry.binId, entry.name)}
-                  style={{
-                    background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)",
-                    color: "#ef4444", padding: "5px 12px", borderRadius: "var(--radius-sm)",
-                    cursor: "pointer", fontSize: "0.8rem", fontWeight: 600,
-                  }}
-                >
-                  Delete Forever
-                </button>
-              </div>
+              {/* ── Expanded: individual forms list ── */}
+              {isExpanded && (
+                <div style={{
+                  borderTop: "1px solid rgba(239,68,68,0.15)",
+                  background: "rgba(0,0,0,0.12)",
+                  padding: "0.5rem 1rem 0.75rem 2.5rem",
+                }}>
+                  {cached?.loading && (
+                    <div style={{ color: "var(--text-secondary)", fontSize: "0.82rem", padding: "0.5rem 0" }}>
+                      Loading forms…
+                    </div>
+                  )}
+                  {!cached?.loading && cached?.data?.length === 0 && (
+                    <div style={{ color: "var(--text-secondary)", fontSize: "0.82rem", padding: "0.5rem 0", fontStyle: "italic" }}>
+                      No individual forms found in this entry.
+                    </div>
+                  )}
+                  {!cached?.loading && cached?.data?.map(mod => (
+                    <div key={mod.moduleId} style={{
+                      display: "flex", alignItems: "center", justifyContent: "space-between",
+                      padding: "0.45rem 0.75rem", borderRadius: "6px", marginBottom: "0.3rem",
+                      background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)",
+                    }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <span style={{ fontSize: "1rem" }}>{mod.icon || "📋"}</span>
+                        <div>
+                          <div style={{ color: "var(--text-primary)", fontSize: "0.88rem", fontWeight: 600 }}>
+                            {mod.name}
+                          </div>
+                          <div style={{ color: "var(--text-secondary)", fontSize: "0.74rem" }}>
+                            {mod.fields} field{mod.fields !== 1 ? "s" : ""}
+                            {mod.isDefault && <span style={{ marginLeft: 6, color: "#6366f1", fontWeight: 600 }}>Default</span>}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => handleRestoreSingleModule(entry.binId, mod.moduleId, mod.name)}
+                        style={{
+                          background: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.3)",
+                          color: "#10b981", padding: "4px 10px", borderRadius: "5px",
+                          cursor: "pointer", fontSize: "0.77rem", fontWeight: 600, whiteSpace: "nowrap",
+                        }}
+                      >
+                        ↶ Restore Form
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
