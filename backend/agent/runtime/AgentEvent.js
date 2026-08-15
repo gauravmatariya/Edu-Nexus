@@ -1,0 +1,161 @@
+/**
+ * agent/runtime/AgentEvent.js — Agent Runtime Event Type Constants
+ *
+ * Every significant state change in the agent runtime emits a structured event.
+ * Events are used for:
+ *   1. Structured observability / tracing
+ *   2. Future SSE progress streaming to the frontend
+ *   3. Audit logging
+ *
+ * IMPORTANT: Events carry OPERATIONAL METADATA only.
+ * Never include passwords, tokens, API keys, raw DB records, or chain-of-thought.
+ */
+
+"use strict";
+
+// ── Event Type Registry ───────────────────────────────────────────────────
+const AGENT_EVENTS = Object.freeze({
+  // Lifecycle
+  RUN_STARTED:          "RUN_STARTED",
+  RUN_COMPLETED:        "RUN_COMPLETED",
+  RUN_FAILED:           "RUN_FAILED",
+
+  // Context
+  CONTEXT_RESOLVED:     "CONTEXT_RESOLVED",
+  CONTEXT_FAILED:       "CONTEXT_FAILED",
+
+  // Intent
+  INTENT_DETECTED:      "INTENT_DETECTED",
+
+  // Planning
+  PLAN_CREATED:         "PLAN_CREATED",
+  PLAN_SKIPPED:         "PLAN_SKIPPED",   // Simple query — no plan needed
+
+  // Task
+  TASK_STARTED:         "TASK_STARTED",
+  TASK_COMPLETED:       "TASK_COMPLETED",
+  TASK_FAILED:          "TASK_FAILED",
+  TASK_CANCELLED:       "TASK_CANCELLED",
+
+  // Tools
+  TOOL_REQUESTED:       "TOOL_REQUESTED",
+  TOOL_COMPLETED:       "TOOL_COMPLETED",
+  TOOL_FAILED:          "TOOL_FAILED",
+
+  // Agents
+  AGENT_STARTED:        "AGENT_STARTED",
+  AGENT_COMPLETED:      "AGENT_COMPLETED",
+  AGENT_FAILED:         "AGENT_FAILED",
+
+  // Provider
+  PROVIDER_SELECTED:    "PROVIDER_SELECTED",
+  PROVIDER_FAILED:      "PROVIDER_FAILED",
+  PROVIDER_FALLBACK:    "PROVIDER_FALLBACK",
+  PROVIDER_RETRY:       "PROVIDER_RETRY",
+
+  // Memory
+  MEMORY_LOADED:        "MEMORY_LOADED",
+  MEMORY_SAVED:         "MEMORY_SAVED",
+
+  // Response
+  RESPONSE_GENERATED:   "RESPONSE_GENERATED",
+
+  // Limits
+  LIMIT_REACHED:        "LIMIT_REACHED",
+});
+
+// ── User-friendly progress labels (for future frontend display) ───────────
+// Map event types to friendly UI strings. NEVER show internal reasoning.
+const EVENT_UI_LABELS = Object.freeze({
+  RUN_STARTED:       "Understanding request…",
+  CONTEXT_RESOLVED:  "Identifying your session…",
+  INTENT_DETECTED:   "Analysing request…",
+  PLAN_CREATED:      "Preparing task…",
+  TASK_STARTED:      "Processing…",
+  PROVIDER_SELECTED: "Connecting to AI…",
+  PROVIDER_FALLBACK: "Switching AI provider…",
+  MEMORY_LOADED:     "Loading conversation…",
+  RESPONSE_GENERATED:"Preparing response…",
+  RUN_COMPLETED:     "Completed",
+  RUN_FAILED:        "Request failed",
+  LIMIT_REACHED:     "Complexity limit reached",
+});
+
+// ── AgentEventEmitter ─────────────────────────────────────────────────────
+class AgentEventEmitter {
+  constructor() {
+    this._listeners = new Map();
+    this._eventLog  = []; // In-memory log for current request trace
+  }
+
+  /**
+   * Subscribe to an event type.
+   * @param {string}   eventType
+   * @param {Function} handler
+   * @returns {Function} — unsubscribe function
+   */
+  on(eventType, handler) {
+    if (!this._listeners.has(eventType)) {
+      this._listeners.set(eventType, new Set());
+    }
+    this._listeners.get(eventType).add(handler);
+    return () => this.off(eventType, handler);
+  }
+
+  /**
+   * Unsubscribe from an event type.
+   */
+  off(eventType, handler) {
+    const handlers = this._listeners.get(eventType);
+    if (handlers) handlers.delete(handler);
+  }
+
+  /**
+   * Emit an event with safe metadata.
+   * @param {string} eventType  — AGENT_EVENTS value
+   * @param {object} payload    — Operational metadata (NO secrets)
+   */
+  emit(eventType, payload = {}) {
+    const event = {
+      type:      eventType,
+      timestamp: new Date().toISOString(),
+      label:     EVENT_UI_LABELS[eventType] || eventType,
+      ...payload,
+    };
+
+    // Append to in-memory log for this request
+    this._eventLog.push(event);
+
+    // Invoke registered handlers
+    const handlers = this._listeners.get(eventType);
+    if (handlers) {
+      for (const handler of handlers) {
+        try {
+          handler(event);
+        } catch (err) {
+          // Never let a handler crash the runtime
+          console.error(`[AgentEvent] Handler error for ${eventType}:`, err.message);
+        }
+      }
+    }
+
+    return event;
+  }
+
+  /**
+   * Get the full event log for this emitter instance (current request trace).
+   * Used by diagnostic endpoint and AgentTracer.
+   */
+  getLog() {
+    return [...this._eventLog];
+  }
+
+  /**
+   * Reset the log (e.g. between requests when emitter is reused).
+   */
+  resetLog() {
+    this._eventLog = [];
+  }
+}
+
+module.exports = { AGENT_EVENTS, EVENT_UI_LABELS, AgentEventEmitter };

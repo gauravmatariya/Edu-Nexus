@@ -259,9 +259,13 @@ app.use("/api/autofill", autoFillRoutes);
 const copilotRoutes = require("./routes/copilot");
 app.use("/api/copilot", copilotRoutes);
 
-// AI Chat Interface
+// AI Chat Interface (Phase: Agent Runtime Foundation)
 const chatRoutes = require("./routes/chat");
 app.use("/api/chat", chatRoutes);
+
+// Agent Runtime Diagnostic (dev-only; auto-disabled in production)
+const agentRoutes = require("./routes/agent");
+app.use("/api/agent", agentRoutes);
 
 // Institutional Intelligence Analytics
 const analyticsRoutes = require("./routes/analytics");

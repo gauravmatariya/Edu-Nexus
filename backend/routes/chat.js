@@ -1,120 +1,139 @@
 /**
- * routes/chat.js — AI Conversational Interface Proxy
+ * routes/chat.js — AI Conversational Interface
  *
- * NOTE: This proxy routes to the Python /api/v1/chat endpoint, NOT /api/v1/copilot.
- * PYTHON_AI_URL is the correct base (e.g. https://host/api/v1).
- * COPILOT_AI_URL points to /api/v1/copilot and is used by the copilot.js route only.
+ * Phase: Agent Runtime Foundation (Step 1)
+ *
+ * Behavior:
+ *   1. Requests are authenticated via authenticateToken middleware (unchanged)
+ *   2. POST /message now delegates to AgentRuntime.handleRequest()
+ *   3. AgentRuntime returns an AgentResult, which is converted to the
+ *      EXACT same response shape the frontend expects (backward-compatible)
+ *
+ * External API contract: UNCHANGED.
+ *   Request:  { message, sessionId?, workspaceContext?, locationContext?, conversationId? }
+ *   Response: { message: { content, sources }, session_id, response, _agent }
+ *
+ * NOTE: The SSE streaming endpoint (/stream) is preserved as-is.
+ *       It proxies directly to Python AI backend streaming (future: refactor to AgentRuntime).
+ *
+ * NOTE: "sessionId" in the request is the older field name.
+ *       AgentRuntime internally maps it to "conversationId".
+ *       Both are accepted for backward compatibility.
  */
 
-const express = require("express");
-const axios   = require("axios");
-const router  = express.Router();
+const express             = require("express");
+const axios               = require("axios");
+const router              = express.Router();
 const { authenticateToken } = require("../middleware/auth");
+const { AgentRuntime }    = require("../agent/runtime/AgentRuntime");
 
-// Derive chat URL from PYTHON_AI_URL base — the Python chat router lives at /api/v1/chat
+// ── URL configuration (kept for streaming endpoint) ──────────────────────
 const PYTHON_AI_URL  = process.env.PYTHON_AI_URL  || "http://127.0.0.1:8000/api/v1";
 const CHAT_AI_URL    = `${PYTHON_AI_URL}/chat`;
 
-// ── Startup diagnostic — visible in logs immediately on require() ──────────
-console.log(`[chat.js] PYTHON_AI_URL  = "${PYTHON_AI_URL}"`);
-console.log(`[chat.js] CHAT_AI_URL    = "${CHAT_AI_URL}"`);
-console.log(`[chat.js] AI_ENGINE_API_KEY present = ${!!process.env.AI_ENGINE_API_KEY}`);
+// ── Startup diagnostic ────────────────────────────────────────────────────
+console.log(`[chat.js] PYTHON_AI_URL       = "${PYTHON_AI_URL}"`);
+console.log(`[chat.js] CHAT_AI_URL         = "${CHAT_AI_URL}"`);
+console.log(`[chat.js] AI_ENGINE_API_KEY   = ${!!process.env.AI_ENGINE_API_KEY ? "✓ set" : "✗ missing"}`);
+console.log(`[chat.js] Agent Runtime       = ENABLED`);
 
+// ── POST /message — Agent Runtime path ───────────────────────────────────
+/**
+ * POST /api/chat/message
+ *
+ * Accepts (backward-compatible with existing frontend):
+ *   - message           (string, required)
+ *   - sessionId         (string, optional — existing field)
+ *   - conversationId    (string, optional — new preferred field)
+ *   - workspaceContext  (object, optional — existing field)
+ *   - locationContext   (object, optional — new field for page/module awareness)
+ *
+ * Returns (identical shape to original):
+ *   { message: { content, sources }, session_id, response, _agent? }
+ */
 router.post("/message", authenticateToken, async (req, res) => {
-  const targetUrl = `${CHAT_AI_URL}/message`;
   try {
-    const { message, sessionId, workspaceContext } = req.body;
-    const userId = req.user.userId;
-    const instituteId = req.user.instituteName;
+    // Map older "sessionId" field to "conversationId" for AgentRuntime
+    // without breaking existing frontend that sends sessionId
+    if (req.body.sessionId && !req.body.conversationId) {
+      req.body.conversationId = req.body.sessionId;
+    }
 
-    const payload = {
-      session_id: sessionId || null,
-      message: message,
-      context: {
-        user_id: userId,
-        institute_id: instituteId,
-        role: req.user.role || "unknown",
-        department: req.user.department || null,
-        workspace_state: workspaceContext || null
-      }
-    };
+    // Map workspaceContext → locationContext if frontend sends workspaceContext
+    if (req.body.workspaceContext && !req.body.locationContext) {
+      req.body.locationContext = req.body.workspaceContext;
+    }
 
-    console.log(`[chat.js] → POST ${targetUrl} | user=${userId} | institute=${instituteId}`);
+    // Delegate to Agent Runtime (NEVER throws)
+    const result   = await AgentRuntime.handleRequest(req);
 
-    const response = await axios.post(targetUrl, payload, {
-      headers: { "x-api-key": process.env.AI_ENGINE_API_KEY },
-      timeout: 30000
-    });
+    // Convert to backward-compatible response shape
+    const response = result.toBackwardCompatResponse();
 
-    console.log(`[chat.js] ← ${response.status} from ${targetUrl}`);
-    res.json(response.data);
+    // HTTP status: 200 for success, 503 for provider failure, 401 for auth
+    const status =
+      result.success ? 200 :
+      result.errorCode === "AI_ALL_PROVIDERS_FAILED" ? 503 :
+      result.errorCode === "AI_PROVIDER_UNAVAILABLE"  ? 503 :
+      result.errorCode === "AUTHENTICATION_REQUIRED"   ? 401 :
+      result.errorCode === "PERMISSION_DENIED"         ? 403 :
+      500;
+
+    return res.status(status).json(response);
+
   } catch (err) {
-    const status   = err.response?.status;
-    const body     = err.response?.data;
-    const isAxios  = !!err.response;
-    const isOffline = err.code === "ECONNREFUSED" || err.code === "ETIMEDOUT" || !isAxios;
-
-    console.error(`[chat.js] POST ${targetUrl} FAILED`);
-    console.error(`  isAxiosError  : ${isAxios}`);
-    console.error(`  httpStatus    : ${status ?? "NO_RESPONSE (network/timeout)"}`);
-    console.error(`  responseBody  : ${JSON.stringify(body ?? null)}`);
-    console.error(`  message       : ${err.message}`);
-
-    if (isOffline) {
-      return res.status(503).json({
-        success: false,
-        error: "AI Engine is offline. Please start the Python AI backend and try again.",
-        code: "AI_ENGINE_OFFLINE"
-      });
-    }
-    if (status === 401) {
-      return res.status(401).json({ success: false, error: "Authentication failed with AI Engine." });
-    }
-    res.status(status || 500).json({
+    // Emergency catch — AgentRuntime.handleRequest() should never throw
+    console.error("[chat.js] Unexpected error (emergency catch):", err.message);
+    return res.status(500).json({
       success: false,
-      error: body?.detail || body?.error || "Failed to connect to AI Engine."
+      error:   "An unexpected error occurred. Please try again.",
+      code:    "INTERNAL_AGENT_ERROR",
     });
   }
 });
 
-// SSE streaming endpoint proxy
+// ── GET /stream — SSE Streaming Proxy (preserved as-is) ──────────────────
+// NOTE: Future Step will route this through AgentRuntime streaming.
 router.get("/stream", authenticateToken, async (req, res) => {
-    try {
-        const { message, sessionId } = req.query;
-        // In a real implementation, you would pass context here too.
-        // For GET requests, complex objects are harder to pass, so typically
-        // we'd do a POST to initialize the stream, or pass minimal params.
-        
-        const payload = {
-            session_id: sessionId || null,
-            message: message || "Hello",
-            context: {
-                user_id: req.user.userId,
-                institute_id: req.user.instituteName,
-                role: req.user.role || "unknown"
-            }
-        };
+  try {
+    const { message, sessionId } = req.query;
 
-        const response = await axios.post(`${CHAT_AI_URL}/stream`, payload, {
-            headers: { 
-                "x-api-key": process.env.AI_ENGINE_API_KEY,
-                "Accept": "text/event-stream"
-            },
-            responseType: 'stream'
-        });
+    const payload = {
+      session_id: sessionId || null,
+      message:    message   || "Hello",
+      context: {
+        user_id:     req.user.userId,
+        institute_id: req.user.instituteName,
+        role:        req.user.role || "unknown",
+      },
+    };
 
-        // Forward headers
-        res.setHeader('Content-Type', 'text/event-stream');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.setHeader('Connection', 'keep-alive');
+    const response = await axios.post(`${CHAT_AI_URL}/stream`, payload, {
+      headers: {
+        "x-api-key": process.env.AI_ENGINE_API_KEY,
+        "Accept":    "text/event-stream",
+      },
+      responseType: "stream",
+    });
 
-        // Pipe the AI engine's stream directly to the client
-        response.data.pipe(res);
+    res.setHeader("Content-Type",  "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection",    "keep-alive");
 
-    } catch (err) {
-        console.error("GET /api/chat/stream error:", err.message);
-        res.status(500).end();
-    }
+    response.data.pipe(res);
+
+  } catch (err) {
+    console.error("[chat.js] GET /stream error:", err.message);
+    res.status(500).end();
+  }
+});
+
+// ── GET /status — Quick runtime status check ──────────────────────────────
+router.get("/status", authenticateToken, (req, res) => {
+  res.json({
+    ...AgentRuntime.getStatus(),
+    success: true,
+  });
 });
 
 module.exports = router;
