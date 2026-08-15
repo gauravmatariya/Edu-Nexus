@@ -1035,6 +1035,8 @@ router.delete("/:id", authenticateToken, authorizeRoles("super_admin", "institut
           deletedAt:         new Date(),
           deletedBy:         req.user.userId || "",
           deleteReason:      "Single module deletion",
+          // Auto-purge eligibility: 15 days from deletion
+          expiresAt:         new Date(Date.now() + 15 * 24 * 60 * 60 * 1000),
           status:            "SOFT_DELETED",
         }],
         { session }

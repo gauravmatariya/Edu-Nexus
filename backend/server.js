@@ -356,6 +356,7 @@ const { startScheduledBackups }             = require("./services/backupService"
 const { startDetector: startAnomalyDetector } = require("./services/anomalyDetector");
 const { runAnalysis: runMaintenanceAnalysis } = require("./services/maintenanceAnalyzer");
 const { scheduleCron: scheduleArchivalCron } = require("./services/archivalEngine");
+const { scheduleBinAutoPurge } = require("./services/binAutoPurge");
 
 if (env.NODE_ENV !== "test") {
   // Start listening FIRST — Render/cloud sees a running process immediately.
@@ -407,6 +408,9 @@ if (env.NODE_ENV !== "test") {
 
       // Enterprise Document Lifecycle: Register nightly archival cron (02:00 AM)
       scheduleArchivalCron();
+
+      // Smart Bin Auto-Purge: Nightly 02:30 AM — purges blank/duplicate bin data after 15 days
+      scheduleBinAutoPurge();
 
       // Phase 11: Run initial maintenance analysis after 2 min warm-up
       setTimeout(() => {

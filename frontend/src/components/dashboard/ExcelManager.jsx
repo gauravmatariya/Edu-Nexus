@@ -1394,6 +1394,21 @@ function ExcelManager({ onRefresh, showToast }) {
                     {moduleCount > 0 && <span>📦 {moduleCount} form{moduleCount !== 1 ? "s" : ""}</span>}
                     {recordCount > 0 && <span>📄 {recordCount} record{recordCount !== 1 ? "s" : ""}</span>}
                     <span>🗓 Deleted {deletedDate}</span>
+                    {entry.expiresAt && (() => {
+                      const daysLeft = Math.ceil((new Date(entry.expiresAt) - Date.now()) / (1000 * 60 * 60 * 24));
+                      const isUrgent = daysLeft <= 3;
+                      const isExpired = daysLeft <= 0;
+                      return (
+                        <span style={{
+                          color: isExpired ? "#ef4444" : isUrgent ? "#f59e0b" : "#64748b",
+                          fontWeight: isUrgent ? 700 : 400,
+                        }}>
+                          {isExpired
+                            ? "⚠️ Eligible for auto-purge"
+                            : `⏳ Auto-purge in ${daysLeft} day${daysLeft !== 1 ? "s" : ""}`}
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {/* Delete reason (if any) */}

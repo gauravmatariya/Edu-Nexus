@@ -309,8 +309,18 @@ export default function CollectionManagementModal({
                         <strong style={{ color: '#f8fafc', fontSize: '0.9rem' }}>
                           {entry.icon || '📁'} {entry.name}
                         </strong>
-                        <div style={{ color: '#94a3b8', fontSize: '0.78rem', marginTop: '2px' }}>
-                          {moduleCount} form{moduleCount !== 1 ? 's' : ''} • Deleted {new Date(entry.deletedAt).toLocaleDateString()}
+                        <div style={{ color: '#94a3b8', fontSize: '0.78rem', marginTop: '2px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                          <span>{moduleCount} form{moduleCount !== 1 ? 's' : ''} • Deleted {new Date(entry.deletedAt).toLocaleDateString()}</span>
+                          {entry.expiresAt && (() => {
+                            const daysLeft = Math.ceil((new Date(entry.expiresAt) - Date.now()) / (1000 * 60 * 60 * 24));
+                            const isUrgent  = daysLeft <= 3;
+                            const isExpired = daysLeft <= 0;
+                            return (
+                              <span style={{ color: isExpired ? '#ef4444' : isUrgent ? '#f59e0b' : '#64748b', fontWeight: isUrgent ? 700 : 400 }}>
+                                {isExpired ? '⚠️ Eligible for auto-purge' : `⏳ Auto-purge in ${daysLeft}d`}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </div>
                     </div>

@@ -8,7 +8,10 @@
  *
  * GET    /api/bundles/bin        — list Recycle Bin entries (status=SOFT_DELETED) for institute
  * POST   /api/bundles/bin/:binId/restore     — restore a collection from the Bin
+ * GET    /api/bundles/bin/:binId/modules     — list individual forms in a soft-deleted bin entry
+ * POST   /api/bundles/bin/:binId/modules/:moduleId/restore — restore a single form from bin
  * DELETE /api/bundles/bin/:binId             — permanently purge from Bin
+ * POST   /api/bundles/bin/admin/trigger-purge — manually trigger the smart auto-purge (admin only)
  */
 
 const express    = require("express");
@@ -265,6 +268,8 @@ router.delete("/:id", authenticateToken, async (req, res) => {
         sourceDocumentIds,
         deletedAt:         new Date(),
         deletedBy:         getUploadedByUserId(req),
+        // Auto-purge eligibility: 15 days from deletion
+        expiresAt:         new Date(Date.now() + 15 * 24 * 60 * 60 * 1000),
         status:            "SOFT_DELETED",
       }],
       { session }
@@ -718,6 +723,34 @@ router.post("/bin/:binId/modules/:moduleId/restore", authenticateToken, async (r
     res.status(500).json({ error: "Failed to restore form: " + err.message });
   } finally {
     session.endSession();
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /bin/admin/trigger-purge — Manually trigger the Smart Bin Auto-Purge
+// (Super admin / institute admin only — for testing without waiting for cron)
+// ─────────────────────────────────────────────────────────────────────────────
+router.post("/bin/admin/trigger-purge", authenticateToken, async (req, res) => {
+  const { role } = req.user;
+  if (role !== "super_admin" && role !== "institute_admin") {
+    return res.status(403).json({ error: "Access denied. Admin only." });
+  }
+
+  try {
+    const { runBinAutoPurge } = require("../services/binAutoPurge");
+    // Run in background — don't block the HTTP response
+    setImmediate(() => {
+      runBinAutoPurge().catch(err => {
+        console.error("[Bundles/Admin] Manual purge trigger error:", err.message);
+      });
+    });
+
+    res.json({
+      success: true,
+      message: "Smart Bin Auto-Purge has been triggered. It will run in the background. Check server logs for progress.",
+    });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to trigger purge: " + err.message });
   }
 });
 
