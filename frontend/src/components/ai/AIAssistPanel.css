@@ -5,14 +5,11 @@
 
 /* ── Trigger Button ─────────────────────────────────────────────────── */
 .ai-assist-trigger {
-  position: fixed;
-  bottom: 88px;
-  right: 24px;
-  z-index: 1000;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 16px;
+  padding: 6px 14px;
   border: 1px solid rgba(129, 140, 248, 0.4);
   border-radius: 50px;
   background: rgba(17, 24, 39, 0.92);

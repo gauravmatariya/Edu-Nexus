@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, memo } from "react";
 import ProfileDropdown from "../components/ProfileDropdown";
 import { useTheme } from "../contexts/ThemeContext";
 import { checkGoogleStatus, disconnectGoogleDrive, fetchNotifications, markNotificationRead } from "../services/api";
+import AIAssistPanel from "../components/ai/AIAssistPanel";
 
 const API = process.env.REACT_APP_API_URL;
 
@@ -210,6 +211,9 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
       </div>
 
       <div className="navbar-right">
+        {/* AI Assist Panel (moved from floating bottom-right) */}
+        <AIAssistPanel currentView={currentView} user={user} />
+
         {/* Theme toggle */}
         <button
           onClick={toggleTheme}

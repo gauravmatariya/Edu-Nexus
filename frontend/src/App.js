@@ -24,8 +24,6 @@ import LoginPage from "./pages/auth/LoginPage";
 import Toast from "./components/common/Toast";
 import Modal from "./components/common/Modal";
 import GlobalAIChat from "./components/common/GlobalAIChat";
-import AIAssistPanel from "./components/ai/AIAssistPanel";
-
 // Hooks
 import useAuth  from "./hooks/useAuth";
 import useToast from "./hooks/useToast";
@@ -460,13 +458,6 @@ function App() {
       {/* ── Global AI Chat ───────────────────────────────────────── */}
       {isLoggedIn && <GlobalAIChat />}
 
-      {/* ── AI Assist Panel (Ambient Drawer) ─────────────────────── */}
-      {isLoggedIn && (
-        <AIAssistPanel
-          currentView={currentView}
-          user={loggedInUser}
-        />
-      )}
     </div>
   );
 }
