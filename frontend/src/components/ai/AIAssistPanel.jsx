@@ -34,7 +34,7 @@ function PanelTrigger({ hasAlerts, onClick, isOpen }) {
   return (
     <motion.button
       id="ai-assist-panel-trigger"
-      className={`ai-assist-trigger ${isOpen ? 'open' : ''}`}
+      className={`notif-bell-btn ${isOpen ? 'open' : ''}`}
       onClick={onClick}
       whileHover={{ scale: 1.06 }}
       whileTap={{ scale: 0.94 }}
@@ -42,8 +42,7 @@ function PanelTrigger({ hasAlerts, onClick, isOpen }) {
       aria-label="Open AI Assistant Panel"
     >
       <span className="ai-assist-trigger-icon"><SparkleIcon /></span>
-      <span className="ai-assist-trigger-label">AI Assist</span>
-      {hasAlerts && <span className="ai-assist-badge" aria-label="New AI alerts" />}
+      {hasAlerts && <span className="notif-bell-badge">!</span>}
     </motion.button>
   );
 }

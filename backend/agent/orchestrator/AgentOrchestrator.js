@@ -1,11 +1,17 @@
 /**
  * agent/orchestrator/AgentOrchestrator.js — Supervisor Agent
  *
- * Step 2 updates:
- *   - Uses ContextEnricher to fill user.name and academicYear from DB cache
- *   - Uses ContextConflictDetector to detect ambiguous user requests
- *   - Uses SystemPromptBuilder for context-aware, structured system prompts
- *   - Structured logging of userId, role, page, module on every request
+ * Step 3 updates:
+ *   - Complexity-based routing: SIMPLE → fast path, MODERATE → light plan,
+ *     COMPLEX/CRITICAL → PlannerAgent + PlanValidator + PlanExecutor
+ *   - Plan validation required before execution (PlanValidator.validate())
+ *   - PLAN_VALIDATED event emitted
+ *   - Plan summary and step statuses included in result
+ *   - Step 2 context enrichment retained
+ *
+ * SECURITY: LLM-generated plans are validated deterministically before any
+ *           step executes. PlanExecutor re-checks capabilities per step.
+ *           LLM output is NEVER authorization.
  */
 
 "use strict";
@@ -26,6 +32,12 @@ const { ContextEnricher }         = require("../context/ContextEnricher");
 const { ContextConflictDetector } = require("../context/ContextConflictDetector");
 const { SystemPromptBuilder }     = require("../context/SystemPromptBuilder");
 
+// Step 3: Planner + Validator + Executor
+const { PlannerAgent }  = require("../planner/PlannerAgent");
+const { PlanValidator } = require("../planner/PlanValidator");
+const { PlanExecutor }  = require("../planner/PlanExecutor");
+const { PLAN_STATUS }   = require("../planner/ExecutionPlan");
+
 class AgentOrchestrator {
   /**
    * Run the full agent pipeline for a single request.
@@ -42,11 +54,9 @@ class AgentOrchestrator {
       session.transition(TASK_STATES.UNDERSTANDING);
       emitter.emit(AGENT_EVENTS.RUN_STARTED, { requestId: context.requestId });
 
-      // ── Step 2 (NEW): Context enrichment ─────────────────────────────────
-      // Non-blocking — fills user.name and location.academicYear from cached DB reads
+      // ── Step 2 (retained): Context enrichment ────────────────────────────
       const enrichedContext = await ContextEnricher.enrich(context);
 
-      // Log the full structured context on every request (no secrets)
       agentLogger.info("[Step2] Agent context resolved", {
         ...enrichedContext.toLogSafe?.() || {},
         contextSummary: SystemPromptBuilder.buildSummaryLine(enrichedContext),
@@ -86,7 +96,6 @@ class AgentOrchestrator {
           messageCount: recentMessages.length,
         });
       } catch (memErr) {
-        // Non-fatal — continue without history if memory fails
         agentLogger.warn("Memory load failed, continuing without history", {
           requestId: enrichedContext.requestId,
           error: memErr.message,
@@ -95,14 +104,13 @@ class AgentOrchestrator {
 
       session.incrementStep();
 
-      // ── Step 4: Context conflict detection (NEW) ─────────────────────────
+      // ── Step 4: Context conflict detection ───────────────────────────────
       const conflict = ContextConflictDetector.check(
         enrichedContext,
         enrichedContext.task?.userPrompt
       );
 
       if (conflict.hasConflict && conflict.severity === "high") {
-        // High-severity conflicts → return clarification immediately (no LLM call)
         const clarification = ContextConflictDetector.buildClarificationPrompt(conflict);
         return AgentResult.success(clarification, {
           requestId:      enrichedContext.requestId,
@@ -112,7 +120,6 @@ class AgentOrchestrator {
         });
       }
 
-      // Low/medium conflicts: pass as a hint to the LLM
       enrichedContext._conflictHint = conflict.hasConflict ? conflict.suggestion : null;
 
       session.incrementStep();
@@ -133,109 +140,119 @@ class AgentOrchestrator {
 
       session.incrementStep();
 
-      // ── Step 6: Plan (or skip for SIMPLE requests) ────────────────────────
-      let plan = null;
+      // ── Step 6: Complexity-Based Routing (Step 3 core) ───────────────────
+      const complexity = intentResult.complexity;
+      let result;
 
-      if (TaskPlanner.isSimpleDirect(intentResult)) {
+      if (complexity === COMPLEXITY.SIMPLE || TaskPlanner.isSimpleDirect(intentResult)) {
+        // ── SIMPLE PATH: direct answer, no planner ───────────────────────
         emitter.emit(AGENT_EVENTS.PLAN_SKIPPED, { reason: "SIMPLE_DIRECT" });
-      } else {
+        result = await this._executeViaProvider(enrichedContext, intentResult, emitter);
+
+      } else if (complexity === COMPLEXITY.MODERATE) {
+        // ── MODERATE PATH: light plan (Step 1-style), direct provider ────
         session.transition(TASK_STATES.PLANNING);
-        plan = TaskPlanner.createPlan(intentResult, enrichedContext);
+        const lightPlan = TaskPlanner.createPlan(intentResult, enrichedContext);
         emitter.emit(AGENT_EVENTS.PLAN_CREATED, {
-          planId:    plan.planId,
-          steps:     plan.steps.length,
-          goal:      plan.goal,
-          complexity: plan.complexity,
+          planId:    lightPlan.planId,
+          steps:     lightPlan.steps.length,
+          goal:      lightPlan.goal,
+          complexity: lightPlan.complexity,
         });
         session.incrementStep();
-      }
 
-      // ── Step 7: Check for specialized agent ──────────────────────────────
-      const specializedAgent = globalAgentRegistry.findForIntent(intentResult.intent);
+        result = await this._executeViaProvider(enrichedContext, intentResult, emitter);
+        result._lightPlanSummary = lightPlan.toSummary();
 
-      // ── Step 8: Execute ───────────────────────────────────────────────────
-      session.transition(TASK_STATES.EXECUTING);
-      emitter.emit(AGENT_EVENTS.TASK_STARTED, { intent: intentResult.intent });
+        return await this._saveMemoryAndBuildResult(
+          result, enrichedContext, conversationId, session, intentResult, emitter, lightPlan, conversationSession
+        );
 
-      let providerResult;
-
-      if (specializedAgent) {
-        throw AgentErrors.internal("Specialized agent delegation not yet implemented");
       } else {
-        providerResult = await this._executeViaProvider(
-          enrichedContext,
-          intentResult,
-          emitter
+        // ── COMPLEX / CRITICAL PATH: full planner + validator + executor ──
+        session.transition(TASK_STATES.PLANNING);
+
+        // 6a. Generate structured plan
+        let executionPlan;
+        try {
+          executionPlan = await PlannerAgent.plan(enrichedContext, intentResult, emitter);
+          emitter.emit(AGENT_EVENTS.PLAN_CREATED, {
+            planId:    executionPlan.planId,
+            steps:     executionPlan.steps.length,
+            goal:      executionPlan.goal,
+            complexity: executionPlan.complexity,
+            riskLevel: executionPlan.riskLevel,
+          });
+        } catch (planErr) {
+          // Planner failed → fall back to direct provider
+          agentLogger.warn("[Orchestrator] PlannerAgent failed, falling back to direct response", {
+            requestId: enrichedContext.requestId,
+            error: planErr.message,
+          });
+          result = await this._executeViaProvider(enrichedContext, intentResult, emitter);
+          return this._buildResult(result, enrichedContext, conversationId, session, null, emitter);
+        }
+
+        // 6b. Validate plan
+        executionPlan.transitionTo(PLAN_STATUS.VALIDATING);
+        const validation = PlanValidator.validate(executionPlan, enrichedContext);
+
+        agentLogger.info("[Orchestrator] Plan validation", {
+          planId:  executionPlan.planId,
+          valid:   validation.valid,
+          errors:  validation.errors,
+          warnings:validation.warnings,
+        });
+
+        if (!validation.valid) {
+          // Invalid plan → fall back to direct response, include error summary
+          agentLogger.warn("[Orchestrator] Invalid plan, falling back to direct response", {
+            planId: executionPlan.planId,
+            errors: validation.errors,
+          });
+          result = await this._executeViaProvider(enrichedContext, intentResult, emitter);
+          result._planRejected = true;
+          result._validationErrors = validation.errors;
+          return this._buildResult(result, enrichedContext, conversationId, session, null, emitter);
+        }
+
+        executionPlan.transitionTo(PLAN_STATUS.READY);
+        emitter.emit(AGENT_EVENTS.PLAN_VALIDATED, {
+          planId:   executionPlan.planId,
+          steps:    executionPlan.steps.length,
+          warnings: validation.warnings,
+        });
+
+        session.incrementStep();
+        session.transition(TASK_STATES.EXECUTING);
+
+        // 6c. Execute plan (step-by-step, with capability gates)
+        let execResult;
+        try {
+          execResult = await PlanExecutor.execute(executionPlan, enrichedContext, emitter);
+        } catch (execErr) {
+          agentLogger.error("[Orchestrator] PlanExecutor error", execErr);
+          execResult = null;
+        }
+
+        // 6d. Generate final response using provider (plan context-enhanced)
+        // The provider generates the human-readable answer informed by plan execution
+        const planContext = buildPlanExecutionContext(executionPlan, execResult);
+        enrichedContext._planContext = planContext;
+
+        result = await this._executeViaProvider(enrichedContext, intentResult, emitter);
+        result._executionPlan = executionPlan;
+        result._execResult    = execResult;
+
+        return await this._saveMemoryAndBuildResult(
+          result, enrichedContext, conversationId, session, intentResult, emitter, executionPlan, conversationSession
         );
       }
 
-      session.incrementStep();
-
-      // ── Step 9: Save to memory ────────────────────────────────────────────
-      if (conversationSession) {
-        try {
-          conversationSession.appendMessage("user", enrichedContext.task.userPrompt, {
-            requestId: enrichedContext.requestId,
-            intent:    intentResult.intent,
-            page:      enrichedContext.location?.page,
-            moduleId:  enrichedContext.location?.moduleId,
-          });
-          conversationSession.appendMessage("assistant", providerResult.text, {
-            requestId: enrichedContext.requestId,
-            sources:   providerResult.sources,
-          });
-          await ConversationMemory.saveSession(conversationSession);
-          emitter.emit(AGENT_EVENTS.MEMORY_SAVED, { conversationId });
-        } catch (saveErr) {
-          agentLogger.warn("Memory save failed", {
-            requestId: enrichedContext.requestId,
-            error: saveErr.message,
-          });
-        }
-      }
-
-      // ── Step 10: Build result ─────────────────────────────────────────────
-      session.transition(TASK_STATES.COMPLETED);
-      plan?.complete();
-
-      const result = AgentResult.success(providerResult.text, {
-        requestId:      enrichedContext.requestId,
-        conversationId: conversationId,
-        planSummary:    plan?.toSummary() || null,
-        sources:        providerResult.sources || [],
-        metrics: {
-          durationMs: session.elapsedMs,
-          provider:   providerResult.provider,
-          model:      providerResult.model,
-        },
-        // Step 2: return context summary for frontend display
-        contextSummary: SystemPromptBuilder.buildSummaryLine(enrichedContext),
-        eventLog: emitter.getLog(),
-      });
-
-      emitter.emit(AGENT_EVENTS.RESPONSE_GENERATED, {
-        answerLength: providerResult.text?.length || 0,
-        provider:     providerResult.provider,
-      });
-
-      emitter.emit(AGENT_EVENTS.RUN_COMPLETED, {
-        requestId:  enrichedContext.requestId,
-        durationMs: session.elapsedMs,
-      });
-
-      // Structured log on every successful request
-      agentLogger.info("Agent run completed", {
-        requestId:  enrichedContext.requestId,
-        userId:     enrichedContext.user.id,
-        role:       enrichedContext.user.role,
-        intent:     intentResult.intent,
-        page:       enrichedContext.location?.page,
-        moduleId:   enrichedContext.location?.moduleId,
-        durationMs: session.elapsedMs,
-        provider:   providerResult.provider,
-      });
-
-      return result;
+      // ── Steps 7-8: Save memory + build result (fallback if something skipped return) ────
+      return await this._saveMemoryAndBuildResult(
+        result, enrichedContext, conversationId, session, intentResult, emitter, null, conversationSession
+      );
 
     } catch (err) {
       session.transitionIfValid(TASK_STATES.FAILED);
@@ -257,9 +274,7 @@ class AgentOrchestrator {
       return AgentResult.fromAgentError(agentErr, {
         requestId:      context.requestId,
         conversationId: context.conversationId,
-        metrics: {
-          durationMs: session.elapsedMs,
-        },
+        metrics: { durationMs: session.elapsedMs },
         eventLog: emitter.getLog(),
       });
     }
@@ -268,29 +283,122 @@ class AgentOrchestrator {
   // ── Private: Direct Provider Execution ─────────────────────────────────
 
   async _executeViaProvider(context, intentResult, emitter) {
-    // Build messages array from conversation history + current message
     const messages = [
-      ...ConversationMemory.formatForLLM(context.conversation.recentMessages),
+      ...ConversationMemory.formatForLLM(context.conversation?.recentMessages || []),
       { role: "user", content: context.task.userPrompt },
     ];
 
-    // Use SystemPromptBuilder for context-aware, structured system prompt (Step 2)
     const systemPrompt = context.toSystemPrompt
       ? context.toSystemPrompt()
       : SystemPromptBuilder.build(context);
 
+    // If plan context is available (COMPLEX path), augment system prompt
+    const finalSystemPrompt = context._planContext
+      ? `${systemPrompt}\n\n--- EXECUTION CONTEXT ---\n${context._planContext}`
+      : systemPrompt;
+
     return ProviderRouter.generate(
-      {
-        messages,
-        agentContext: context,
-        systemPrompt,
-      },
-      {
-        complexity: intentResult.complexity,
-        emitter,
-      }
+      { messages, agentContext: context, systemPrompt: finalSystemPrompt },
+      { complexity: intentResult.complexity, emitter }
     );
   }
+
+  // ── Private: Save memory + build result ────────────────────────────────
+
+  async _saveMemoryAndBuildResult(result, enrichedContext, conversationId, session, intentResult, emitter, plan, conversationSession) {
+    // Save conversation memory
+    if (conversationSession) {
+      try {
+        conversationSession.appendMessage(
+          "user", enrichedContext.task.userPrompt,
+          { requestId: enrichedContext.requestId, intent: intentResult?.intent, page: enrichedContext.location?.page }
+        );
+        conversationSession.appendMessage(
+          "assistant", result.text,
+          { requestId: enrichedContext.requestId, sources: result.sources }
+        );
+        await ConversationMemory.saveSession(conversationSession);
+        emitter.emit(AGENT_EVENTS.MEMORY_SAVED, { conversationId });
+      } catch (saveErr) {
+        agentLogger.warn("Memory save failed", { requestId: enrichedContext.requestId, error: saveErr.message });
+      }
+    }
+
+    return this._buildResult(result, enrichedContext, conversationId, session, plan, emitter);
+  }
+
+
+  // ── Private: Build AgentResult ─────────────────────────────────────────
+
+  _buildResult(result, enrichedContext, conversationId, session, plan, emitter) {
+    session.transitionIfValid(TASK_STATES.COMPLETED);
+    plan?.complete?.();
+
+    const agentResult = AgentResult.success(result.text, {
+      requestId:      enrichedContext.requestId,
+      conversationId: conversationId,
+      planSummary:    plan?.toSummary() || result._lightPlanSummary || null,
+      sources:        result.sources || [],
+      metrics: {
+        durationMs: session.elapsedMs,
+        provider:   result.provider,
+        model:      result.model,
+      },
+      contextSummary: SystemPromptBuilder.buildSummaryLine(enrichedContext),
+      eventLog: emitter.getLog(),
+    });
+
+    // Step 3: include plan client-safe data in _agent field for future frontend use
+    if (plan) {
+      agentResult._planClientSafe = plan.toClientSafe();
+    }
+
+    emitter.emit(AGENT_EVENTS.RESPONSE_GENERATED, {
+      answerLength: result.text?.length || 0,
+      provider:     result.provider,
+    });
+
+    emitter.emit(AGENT_EVENTS.RUN_COMPLETED, {
+      requestId:  enrichedContext.requestId,
+      durationMs: session.elapsedMs,
+    });
+
+    agentLogger.info("Agent run completed", {
+      requestId:  enrichedContext.requestId,
+      userId:     enrichedContext.user.id,
+      role:       enrichedContext.user.role,
+      intent:     enrichedContext.task?.intent?.intent,
+      complexity: enrichedContext.task?.intent?.complexity,
+      page:       enrichedContext.location?.page,
+      durationMs: session.elapsedMs,
+      provider:   result.provider,
+      planId:     plan?.planId || null,
+    });
+
+    return agentResult;
+  }
+}
+
+// ── Helper: Summarize plan execution for system prompt injection ──────────
+
+function buildPlanExecutionContext(plan, execResult) {
+  if (!execResult) return null;
+
+  const lines = [
+    `Task Plan: ${plan.goal}`,
+    `Complexity: ${plan.complexity}`,
+    `Steps completed: ${execResult.completedCount}/${plan.steps.length}`,
+  ];
+
+  if (execResult.blockedCount > 0) {
+    lines.push(`Note: ${execResult.blockedCount} step(s) were blocked (tool/capability not yet available).`);
+  }
+
+  if (execResult.stopReason === "WAITING_FOR_CONFIRMATION") {
+    lines.push("IMPORTANT: This action requires explicit user confirmation before proceeding.");
+  }
+
+  return lines.join("\n");
 }
 
 // ── Singleton ─────────────────────────────────────────────────────────────

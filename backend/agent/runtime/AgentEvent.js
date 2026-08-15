@@ -27,9 +27,20 @@ const AGENT_EVENTS = Object.freeze({
   // Intent
   INTENT_DETECTED:      "INTENT_DETECTED",
 
-  // Planning
+  // Planning — Step 3: granular plan/step events
   PLAN_CREATED:         "PLAN_CREATED",
   PLAN_SKIPPED:         "PLAN_SKIPPED",   // Simple query — no plan needed
+  PLAN_VALIDATED:       "PLAN_VALIDATED", // Step 3
+  PLAN_COMPLETED:       "PLAN_COMPLETED", // Step 3
+  PLAN_FAILED:          "PLAN_FAILED",    // Step 3
+
+  // Step events — Step 3
+  STEP_READY:           "STEP_READY",
+  STEP_STARTED:         "STEP_STARTED",
+  STEP_COMPLETED:       "STEP_COMPLETED",
+  STEP_FAILED:          "STEP_FAILED",
+  STEP_BLOCKED:         "STEP_BLOCKED",
+  WAITING_FOR_CONFIRMATION: "WAITING_FOR_CONFIRMATION",
 
   // Task
   TASK_STARTED:         "TASK_STARTED",
@@ -71,6 +82,14 @@ const EVENT_UI_LABELS = Object.freeze({
   CONTEXT_RESOLVED:  "Identifying your session…",
   INTENT_DETECTED:   "Analysing request…",
   PLAN_CREATED:      "Preparing task…",
+  PLAN_VALIDATED:    "Plan validated…",
+  PLAN_COMPLETED:    "Task complete",
+  STEP_READY:        "Step ready…",
+  STEP_STARTED:      "Executing step…",
+  STEP_COMPLETED:    "Step complete",
+  STEP_FAILED:       "Step failed",
+  STEP_BLOCKED:      "Step unavailable",
+  WAITING_FOR_CONFIRMATION: "Awaiting confirmation…",
   TASK_STARTED:      "Processing…",
   PROVIDER_SELECTED: "Connecting to AI…",
   PROVIDER_FALLBACK: "Switching AI provider…",

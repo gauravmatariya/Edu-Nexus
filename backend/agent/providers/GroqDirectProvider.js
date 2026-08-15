@@ -136,7 +136,7 @@ class GroqDirectProvider extends AIProvider {
           model:            this.model,
           messages:         groqMessages,
           response_format:  { type: "json_object" },
-          max_tokens:       512,
+          max_tokens:       1500,
           temperature:      0.1,
         },
         {

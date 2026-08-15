@@ -24,16 +24,20 @@ const logger = require("../../utils/logger");
 
 // ── Intent Types ──────────────────────────────────────────────────────────
 const INTENTS = Object.freeze({
-  GENERAL_CHAT:    "GENERAL_CHAT",
-  EDUNEXUS_QUESTION:"EDUNEXUS_QUESTION",
-  DATA_QUERY:      "DATA_QUERY",
-  FORM_TASK:       "FORM_TASK",
-  AUTOFILL_TASK:   "AUTOFILL_TASK",
-  ANALYTICS_TASK:  "ANALYTICS_TASK",
-  MODULE_TASK:     "MODULE_TASK",
-  WORKFLOW_TASK:   "WORKFLOW_TASK",
-  ACCOUNT_TASK:    "ACCOUNT_TASK",
-  UNKNOWN:         "UNKNOWN",
+  GENERAL_CHAT:      "GENERAL_CHAT",
+  EDUNEXUS_QUESTION: "EDUNEXUS_QUESTION",
+  DATA_QUERY:        "DATA_QUERY",
+  DATA_ANALYSIS:     "DATA_ANALYSIS",    // Step 3
+  FORM_TASK:         "FORM_TASK",
+  AUTOFILL_TASK:     "AUTOFILL_TASK",
+  ANALYTICS_TASK:    "ANALYTICS_TASK",
+  MODULE_TASK:       "MODULE_TASK",
+  DOCUMENT_TASK:     "DOCUMENT_TASK",    // Step 3
+  FILE_TASK:         "FILE_TASK",        // Step 3
+  WORKFLOW_TASK:     "WORKFLOW_TASK",
+  ACCOUNT_TASK:      "ACCOUNT_TASK",
+  NOTIFICATION_TASK: "NOTIFICATION_TASK",// Step 3
+  UNKNOWN:           "UNKNOWN",
 });
 
 // ── Complexity Levels ─────────────────────────────────────────────────────
@@ -79,6 +83,26 @@ const MODULE_PATTERNS = [
 const ANALYTICS_PATTERNS = [
   /\b(analytics|analysis|report|trend|chart|graph|accreditation|naac|nirf|nba)\b/i,
   /\b(analyze|analyse|report generate|report banao)\b/i,
+];
+
+const DOCUMENT_PATTERNS = [
+  /\b(document|doc|pdf|upload|download|vault|certificate|letter)\b/i,
+  /\b(attachment|annexure|appendix|scan|ocr)\b/i,
+];
+
+const FILE_PATTERNS = [
+  /\b(excel|xlsx|csv|export|generate file|download file|file banao)\b/i,
+  /\b(spreadsheet|workbook|table generate|export karo)\b/i,
+];
+
+const NOTIFICATION_PATTERNS = [
+  /\b(notify|notification|alert|send message|remind|email|inform)\b/i,
+  /\b(bhejo|inform karo|send karo|message karo)\b/i,
+];
+
+const DATA_ANALYSIS_PATTERNS = [
+  /\b(analyze|analyse|identify missing|missing kya hai|gap analysis|pattern)\b/i,
+  /\b(incomplete records|missing values|data quality|summarize data|data summary)\b/i,
 ];
 
 const WORKFLOW_PATTERNS = [
@@ -191,6 +215,42 @@ function checkDomainPatterns(message) {
       requiresConfirmation: false,
     };
   }
+  if (FILE_PATTERNS.some(p => p.test(message))) {
+    return {
+      intent:               INTENTS.FILE_TASK,
+      complexity:           COMPLEXITY.COMPLEX,
+      confidence:           0.78,
+      requiresTools:        true,
+      requiresConfirmation: false,
+    };
+  }
+  if (DOCUMENT_PATTERNS.some(p => p.test(message))) {
+    return {
+      intent:               INTENTS.DOCUMENT_TASK,
+      complexity:           COMPLEXITY.MODERATE,
+      confidence:           0.76,
+      requiresTools:        true,
+      requiresConfirmation: false,
+    };
+  }
+  if (NOTIFICATION_PATTERNS.some(p => p.test(message))) {
+    return {
+      intent:               INTENTS.NOTIFICATION_TASK,
+      complexity:           COMPLEXITY.MODERATE,
+      confidence:           0.75,
+      requiresTools:        true,
+      requiresConfirmation: true, // Sending messages requires confirmation
+    };
+  }
+  if (DATA_ANALYSIS_PATTERNS.some(p => p.test(message))) {
+    return {
+      intent:               INTENTS.DATA_ANALYSIS,
+      complexity:           COMPLEXITY.COMPLEX,
+      confidence:           0.80,
+      requiresTools:        true,
+      requiresConfirmation: false,
+    };
+  }
   if (WORKFLOW_PATTERNS.some(p => p.test(message))) {
     return {
       intent:               INTENTS.WORKFLOW_TASK,
@@ -210,7 +270,7 @@ async function llmClassify(message, context) {
   const systemPrompt = `You are an intent classifier for EduNexus, an institutional management platform.
 Classify the user message and return ONLY valid JSON with these fields:
 {
-  "intent": one of [GENERAL_CHAT, EDUNEXUS_QUESTION, DATA_QUERY, FORM_TASK, AUTOFILL_TASK, ANALYTICS_TASK, MODULE_TASK, WORKFLOW_TASK, ACCOUNT_TASK, UNKNOWN],
+  "intent": one of [GENERAL_CHAT, EDUNEXUS_QUESTION, DATA_QUERY, DATA_ANALYSIS, FORM_TASK, AUTOFILL_TASK, ANALYTICS_TASK, MODULE_TASK, DOCUMENT_TASK, FILE_TASK, WORKFLOW_TASK, ACCOUNT_TASK, NOTIFICATION_TASK, UNKNOWN],
   "complexity": one of [SIMPLE, MODERATE, COMPLEX, CRITICAL],
   "confidence": number between 0 and 1,
   "requiresTools": boolean,
