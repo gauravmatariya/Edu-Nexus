@@ -11,5 +11,16 @@
   "rules": {
     "no-unused-vars": "warn",
     "no-undef": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.js", "**/*.spec.js", "tests/**/*.js"],
+      "env": {
+        "jest": true
+      },
+      "rules": {
+        "no-unused-vars": "warn"
+      }
+    }
+  ]
 }

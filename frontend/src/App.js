@@ -28,6 +28,7 @@ import GlobalAIChat from "./components/common/GlobalAIChat";
 import useAuth  from "./hooks/useAuth";
 import useToast from "./hooks/useToast";
 import { useSSE } from "./hooks/useSSE"; // Phase 4: Real-time sync
+import { useIntelligence } from "./contexts/IntelligenceContext"; // Step 2: page context sync
 
 // API
 import {
@@ -92,6 +93,8 @@ function App() {
   const { toast, showToast } = useToast();
   // Phase 4: SSE real-time sync — mount at root so all views receive live events
   useSSE();
+  // Step 2: page context sync for Copilot
+  const { updatePage } = useIntelligence();
 
   // ── View routing ────────────────────────────────────────────────────────
   const [currentView, setCurrentView] = useState("adminDashboard");
@@ -110,12 +113,29 @@ function App() {
   const [isDriveConnected, setIsDriveConnected] = useState(false);
   const [driveUserName,    setDriveUserName]    = useState(null);
 
-  // ── Set default view when user logs in ────────────────────────────────
+  // ── Set default view when user logs in ──────────────────────────────────
   useEffect(() => {
     if (isLoggedIn && loggedInUser?.role) {
       setCurrentView(getDefaultView(loggedInUser.role));
     }
   }, [isLoggedIn, loggedInUser?.role]);
+
+  // Step 2: Sync currentView into IntelligenceContext so Copilot knows current page
+  useEffect(() => {
+    if (updatePage && currentView) {
+      // VIEW_TITLES is defined in TopNavbar but we mirror the key map here
+      const VIEW_LABELS = {
+        adminDashboard: "Dashboard", facultyDashboard: "Dashboard", studentDashboard: "Dashboard",
+        userManagement: "Manage Users", excelManager: "Data Manager", moduleManager: "Add New Module",
+        addData: "Add Data", studentRecords: "My Records", facultyData: "Faculty Data",
+        userProfile: "My Profile", assignedModules: "My Modules", queueDashboard: "Processing Queue",
+        aiCopilot: "AI Copilot", institutionalIntelligence: "Institutional Intelligence",
+        documentVault: "Document Vault", exportCenter: "Export Center",
+        archivalConsole: "Archival Console", auditTrail: "Audit Trail",
+      };
+      updatePage(currentView, VIEW_LABELS[currentView] || currentView);
+    }
+  }, [currentView, updatePage]);
 
   // ── Protected view enforcement ────────────────────────────────────────
   const safeSetCurrentView = useCallback((view, assignmentId = null, batchId = null) => {

@@ -44,11 +44,15 @@ class AgentContext {
     // User identity — always from server-side auth, never from client
     this.user = {
       id:           data.user.id,
+      mongoId:      data.user.mongoId      || null,
       role:         data.user.role,
       username:     data.user.username,
+      name:         data.user.name         || null,  // Enriched by ContextEnricher
+      displayName:  data.user.displayName  || data.user.username || null,
+      email:        data.user.email        || null,  // Enriched by ContextEnricher
       instituteId:  data.user.instituteId,
       departmentId: data.user.departmentId || null,
-      permissions:  data.user.permissions || [],
+      permissions:  data.user.permissions  || [],
       // Never stored: password, tokens, API keys
     };
 
@@ -76,6 +80,10 @@ class AgentContext {
 
     // Capabilities — derived server-side from role (NOT from client input)
     this.capabilities = data.capabilities;
+
+    // Step 2: Context source tracking and confidence
+    this.contextSources = data.contextSources || {};
+    this.contextStatus  = data.contextStatus  || {};
 
     // Raw timestamp
     this.createdAt = new Date().toISOString();
@@ -167,8 +175,49 @@ class AgentContext {
       instituteId:    this.user.instituteId,
       page:           this.location.page,
       route:          this.location.route,
+      moduleId:       this.location.moduleId,
+      formId:         this.location.formId,
+      academicYear:   this.location.academicYear,
       intent:         this.task.intent,
       messageLength:  this.task.userPrompt?.length || 0,
+    };
+  }
+
+  /**
+   * Build a structured system prompt from this context.
+   * Delegates to SystemPromptBuilder.
+   */
+  toSystemPrompt() {
+    const { SystemPromptBuilder } = require("../context/SystemPromptBuilder");
+    return SystemPromptBuilder.build(this);
+  }
+
+  /**
+   * Debug-safe representation for diagnostic endpoint.
+   * NEVER includes passwords, tokens, full permissions, MongoDB IDs.
+   */
+  toDebugSafe() {
+    return {
+      requestId:      this.requestId,
+      sessionId:      this.sessionId,
+      conversationId: this.conversationId,
+      createdAt:      this.createdAt,
+      user: {
+        id:          this.user.id,
+        role:        this.user.role,
+        username:    this.user.username,
+        displayName: this.user.displayName,
+        name:        this.user.name,
+        instituteId: this.user.instituteId,
+        departmentId:this.user.departmentId,
+      },
+      location:       { ...this.location },
+      contextSources: this.contextSources || {},
+      contextStatus:  this.contextStatus  || {},
+      task: {
+        messageLength: this.task?.userPrompt?.length || 0,
+        intent:        this.task?.intent || null,
+      },
     };
   }
 }

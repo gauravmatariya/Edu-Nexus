@@ -28,7 +28,7 @@ const TABS = {
 };
 
 const SEVERITY_COLORS = {
-  Critical: { bg: "rgba(239,68,68,0.12)",  border: "#ef4444", text: "#fca5a5" },
+  Critical: { bg: "rgba(239,68,68,0.12)",  border: "#f54b4bff", text: "#fca5a5" },
   High:     { bg: "rgba(249,115,22,0.12)", border: "#f97316", text: "#fdba74" },
   Medium:   { bg: "rgba(234,179,8,0.12)",  border: "#eab308", text: "#fde047" },
   Low:      { bg: "rgba(34,197,94,0.12)",  border: "#22c55e", text: "#86efac" },

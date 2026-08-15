@@ -45,15 +45,17 @@ async function callGroqDirect(messages) {
 
 /**
  * IntelligenceChat — Premium AI Copilot floating chat panel.
- * Phase 15: Full backend integration with Groq direct fallback.
- * Works on both local dev (via Node proxy → Python AI) and production
- * Vercel deployments (direct Groq API call when backend is offline).
+ * Step 2: Full personal context integration.
+ *   - Sends structured locationContext (page, module, form, year) on every request
+ *   - Persists conversationId for conversation continuity across messages
+ *   - Context bar shows current page / module when available
  */
-export default function IntelligenceChat({ isOpen, onClose, contextData }) {
+export default function IntelligenceChat({ isOpen, onClose, locationContext }) {
   const [messages, setMessages]       = useState([]);
   const [input, setInput]             = useState("");
   const [isLoading, setIsLoading]     = useState(false);
-  const [sessionId, setSessionId]     = useState(null);
+  const [conversationId, setConversationId] = useState(null); // Step 2: persist conversation
+  const [sessionId, setSessionId]     = useState(null);       // legacy compat
   const [aiStatus, setAiStatus]       = useState("checking");
   // Track conversation for Groq fallback context
   const groqHistoryRef = useRef([{ role: "system", content: SYSTEM_PROMPT }]);
@@ -97,17 +99,22 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
     setInput("");
     setIsLoading(true);
 
-    // ── Path 1: Try backend proxy (local dev) ───────────────────────────────
+    // ── Path 1: Try backend proxy (local dev) ────────────────────────────────────
     if (aiStatus === "ready") {
       try {
+        // Step 2: Send structured locationContext with page/module/form/year
         const res = await backendApi.post("/api/chat/message", {
           message:          userInput,
-          sessionId:        sessionId || null,
-          workspaceContext: contextData?.workspace_state || null,
+          conversationId:   conversationId || null,   // Step 2: continue conversation
+          sessionId:        sessionId || null,         // legacy compat
+          locationContext:  locationContext || null,   // Step 2: page/module context
         }, { timeout: 30000 });
 
         const data = res.data;
-        if (data.session_id) setSessionId(data.session_id);
+
+        // Step 2: persist conversationId from response for next message
+        if (data.conversationId) setConversationId(data.conversationId);
+        if (data.session_id)     setSessionId(data.session_id);
 
         const responseContent =
           data?.message?.content ||
@@ -183,13 +190,21 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
   const clearChat = () => {
     setMessages([]);
     setSessionId(null);
+    setConversationId(null); // Step 2: reset conversation on clear
     // Reset Groq history to just system prompt
     groqHistoryRef.current = [{ role: "system", content: SYSTEM_PROMPT }];
   };
 
-  const contextLabel = contextData?.workspace_state?.module_id
-    ? `Module: ${contextData.workspace_state.module_id}`
+  // Step 2: context-aware label for context bar
+  const contextLabel = locationContext?.page
+    ? locationContext.page
+    : locationContext?.moduleId
+    ? `Module: ${locationContext.moduleId}`
     : "General Context";
+
+  const moduleLabel = locationContext?.moduleId
+    ? ` · ${locationContext.moduleId}`
+    : "";
 
   const statusConfig = {
     "ready":       { dot: "#22c55e", label: "AI Ready",     pulse: true  },
@@ -249,12 +264,18 @@ export default function IntelligenceChat({ isOpen, onClose, contextData }) {
             </div>
           </div>
 
-          {/* ── Context bar ── */}
+          {/* ── Context bar — Step 2: shows page + module ── */}
           <div className="chat-context-bar">
             <span className="context-chip">
-              <span className="context-chip-icon">⚡</span>
-              {contextLabel}
+              <span className="context-chip-icon">📍</span>
+              {contextLabel}{moduleLabel}
             </span>
+            {locationContext?.academicYear && (
+              <span className="context-chip" style={{ marginLeft: 6 }}>
+                <span className="context-chip-icon">📅</span>
+                {locationContext.academicYear}
+              </span>
+            )}
             {aiStatus === "groq-direct" && (
               <span className="context-chip" style={{ marginLeft: 8, background: "rgba(168,85,247,0.15)", borderColor: "rgba(168,85,247,0.3)", color: "#c084fc" }}>
                 Direct Mode

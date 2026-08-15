@@ -1,9 +1,14 @@
 /**
  * routes/chat.js — AI Conversational Interface
  *
- * Phase: Agent Runtime Foundation (Step 1)
+ * Step 2 updates:
+ *   - Merges workspaceContext (legacy) + locationContext (new) fields together
+ *   - Returns conversationId in response for frontend conversation continuity
+ *   - Backward-compatible with existing frontend (sessionId still accepted)
  *
- * Behavior:
+ * External API contract:
+ *   Request:  { message, sessionId?, conversationId?, workspaceContext?, locationContext? }
+ *   Response: { message: { content, sources }, session_id, conversationId, response, _agent? }
  *   1. Requests are authenticated via authenticateToken middleware (unchanged)
  *   2. POST /message now delegates to AgentRuntime.handleRequest()
  *   3. AgentRuntime returns an AgentResult, which is converted to the
@@ -53,15 +58,30 @@ console.log(`[chat.js] Agent Runtime       = ENABLED`);
  */
 router.post("/message", authenticateToken, async (req, res) => {
   try {
-    // Map older "sessionId" field to "conversationId" for AgentRuntime
-    // without breaking existing frontend that sends sessionId
+    // ── Step 2: Normalize all context fields ────────────────────────────
+    // Accept both legacy workspaceContext and new locationContext.
+    // Merge them together so module_id / form_id / page all reach the agent.
+    const workspace = req.body.workspaceContext || {};
+    const location  = req.body.locationContext  || {};
+
+    // Build merged locationContext: explicit locationContext fields win over workspace
+    req.body.locationContext = {
+      // From workspace (legacy — module/form state only)
+      moduleId:     workspace.module_id   || workspace.moduleId   || null,
+      formId:       workspace.form_id     || workspace.formId     || null,
+      sectionId:    workspace.section_id  || workspace.sectionId  || null,
+      // From locationContext (new — page + module + form + year)
+      route:        location.route        || workspace.currentView  || null,
+      page:         location.page         || workspace.pageName     || null,
+      academicYear: location.academicYear  || workspace.academicYear || null,
+    };
+    // If explicit locationContext has moduleId/formId they override workspace
+    if (location.moduleId)    req.body.locationContext.moduleId    = location.moduleId;
+    if (location.formId)      req.body.locationContext.formId      = location.formId;
+
+    // Map sessionId → conversationId (backward-compat)
     if (req.body.sessionId && !req.body.conversationId) {
       req.body.conversationId = req.body.sessionId;
-    }
-
-    // Map workspaceContext → locationContext if frontend sends workspaceContext
-    if (req.body.workspaceContext && !req.body.locationContext) {
-      req.body.locationContext = req.body.workspaceContext;
     }
 
     // Delegate to Agent Runtime (NEVER throws)
@@ -70,7 +90,14 @@ router.post("/message", authenticateToken, async (req, res) => {
     // Convert to backward-compatible response shape
     const response = result.toBackwardCompatResponse();
 
-    // HTTP status: 200 for success, 503 for provider failure, 401 for auth
+    // Step 2: include conversationId in response so frontend can persist it
+    if (result.conversationId) {
+      response.conversationId = result.conversationId;
+      // Also set as session_id for existing code that reads session_id
+      if (!response.session_id) response.session_id = result.conversationId;
+    }
+
+    // HTTP status
     const status =
       result.success ? 200 :
       result.errorCode === "AI_ALL_PROVIDERS_FAILED" ? 503 :
