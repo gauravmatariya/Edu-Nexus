@@ -1,0 +1,534 @@
+/* Cyberpunk Dashboard CSS */
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+.cyber-dashboard-wrapper {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999;
+  background-color: #050508;
+  background-image: 
+    linear-gradient(rgba(0, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  color: #fff;
+  font-family: 'Rajdhani', sans-serif;
+  display: flex;
+  overflow: hidden;
+}
+
+/* Glassmorphism Panel Base */
+.cyber-glass-panel {
+  background: rgba(10, 15, 25, 0.6);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(0, 255, 255, 0.1);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* ── LEFT SIDEBAR ── */
+.cyber-sidebar {
+  width: 280px;
+  height: 100%;
+  border-right: 1px solid rgba(0, 255, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  background: rgba(5, 8, 15, 0.8);
+  backdrop-filter: blur(20px);
+  box-shadow: 4px 0 24px rgba(0, 255, 255, 0.05);
+  z-index: 10;
+}
+
+.cyber-logo {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  color: #fff;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  margin-bottom: 40px;
+  text-shadow: 0 0 10px rgba(0, 255, 255, 0.8), 0 0 20px rgba(0, 255, 255, 0.4);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cyber-logo-icon {
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, #00f2fe, #4facfe);
+  border-radius: 8px;
+  box-shadow: 0 0 15px #00f2fe;
+}
+
+.cyber-user-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 40px;
+  padding: 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.cyber-user-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: url('https://ui-avatars.com/api/?name=Gaurav+Patel&background=0D8ABC&color=fff') center/cover;
+  border: 2px solid #00f2fe;
+  box-shadow: 0 0 10px rgba(0, 242, 254, 0.5);
+}
+
+.cyber-user-info h4 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.cyber-user-info p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #8892b0;
+}
+
+.cyber-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cyber-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 500;
+  color: #a8b2d1;
+  text-decoration: none;
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+.cyber-nav-item:hover {
+  background: rgba(0, 242, 254, 0.05);
+  color: #fff;
+}
+
+.cyber-nav-item.active {
+  background: linear-gradient(90deg, rgba(0, 242, 254, 0.15), transparent);
+  color: #00f2fe;
+  border-left: 4px solid #00f2fe;
+  box-shadow: inset 20px 0 20px -20px rgba(0, 242, 254, 0.5);
+  text-shadow: 0 0 8px rgba(0, 242, 254, 0.6);
+}
+
+/* ── MAIN CONTENT ── */
+.cyber-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 32px 32px;
+}
+
+/* Scrollbar */
+.cyber-main::-webkit-scrollbar { width: 8px; }
+.cyber-main::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); }
+.cyber-main::-webkit-scrollbar-thumb { background: rgba(0, 242, 254, 0.3); border-radius: 4px; }
+.cyber-main::-webkit-scrollbar-thumb:hover { background: rgba(0, 242, 254, 0.6); }
+
+/* ── TOP HEADER ── */
+.cyber-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 0;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: linear-gradient(180deg, #050508 60%, transparent);
+}
+
+.cyber-breadcrumb {
+  font-size: 14px;
+  color: #8892b0;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.cyber-breadcrumb span {
+  color: #00f2fe;
+  font-weight: 600;
+}
+
+.cyber-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.cyber-icon-btn {
+  background: none;
+  border: none;
+  color: #a8b2d1;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.3s;
+}
+
+.cyber-icon-btn:hover {
+  color: #00f2fe;
+  filter: drop-shadow(0 0 8px rgba(0, 242, 254, 0.8));
+}
+
+.cyber-header-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 8px 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cyber-header-profile-img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #a200ff, #ff007f);
+}
+
+/* ── HERO SECTION ── */
+.cyber-hero-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 24px;
+  margin-bottom: 32px;
+}
+
+.cyber-welcome-card {
+  position: relative;
+  padding: 40px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  border: 1px solid transparent;
+  background: linear-gradient(rgba(10, 15, 25, 0.8), rgba(10, 15, 25, 0.8)) padding-box,
+              linear-gradient(135deg, #00f2fe, #a200ff, #ff007f) border-box;
+}
+
+.cyber-welcome-card::before {
+  content: '';
+  position: absolute;
+  top: -50%; left: -50%; width: 200%; height: 200%;
+  background: radial-gradient(circle, rgba(0,242,254,0.1) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.cyber-welcome-card h1 {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 36px;
+  margin: 0 0 16px 0;
+  background: linear-gradient(to right, #fff, #a8b2d1);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.cyber-welcome-card p {
+  color: #a8b2d1;
+  font-size: 16px;
+  max-width: 80%;
+  line-height: 1.6;
+  margin-bottom: 32px;
+}
+
+.cyber-btn-glow {
+  background: linear-gradient(90deg, #00f2fe, #4facfe);
+  color: #000;
+  border: none;
+  padding: 12px 32px;
+  border-radius: 8px;
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+  box-shadow: 0 0 20px rgba(0, 242, 254, 0.6);
+  transition: all 0.3s;
+}
+
+.cyber-btn-glow:hover {
+  box-shadow: 0 0 30px rgba(0, 242, 254, 0.8), 0 0 10px #fff inset;
+  transform: translateY(-2px);
+}
+
+.cyber-profile-overview {
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1px solid rgba(162, 0, 255, 0.3);
+  box-shadow: 0 0 30px rgba(162, 0, 255, 0.1) inset;
+}
+
+.cyber-profile-overview img {
+  width: 80px; height: 80px;
+  border-radius: 50%;
+  border: 2px solid #a200ff;
+  box-shadow: 0 0 20px rgba(162, 0, 255, 0.6);
+  margin-bottom: 16px;
+}
+
+.cyber-profile-overview h3 { margin: 0 0 8px 0; font-size: 22px; color: #fff; }
+.cyber-profile-overview p { margin: 0; color: #00f2fe; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+
+/* ── KPI CARDS ── */
+.cyber-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+  margin-bottom: 32px;
+}
+
+.cyber-kpi-card {
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.3s;
+}
+
+.cyber-kpi-card:hover { transform: translateY(-5px); }
+
+.cyber-kpi-icon {
+  width: 64px; height: 64px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+}
+
+.cyber-kpi-info h4 { margin: 0; color: #a8b2d1; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }
+.cyber-kpi-info .value { margin: 8px 0 0 0; font-family: 'Orbitron', sans-serif; font-size: 32px; font-weight: 700; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.3); }
+
+/* KPI Colors */
+.cyber-kpi-card.cyan { border-bottom: 3px solid #00f2fe; box-shadow: 0 10px 30px -10px rgba(0,242,254,0.3); }
+.cyber-kpi-card.cyan .cyber-kpi-icon { background: rgba(0,242,254,0.1); color: #00f2fe; box-shadow: 0 0 20px rgba(0,242,254,0.4) inset; }
+
+.cyber-kpi-card.purple { border-bottom: 3px solid #a200ff; box-shadow: 0 10px 30px -10px rgba(162,0,255,0.3); }
+.cyber-kpi-card.purple .cyber-kpi-icon { background: rgba(162,0,255,0.1); color: #a200ff; box-shadow: 0 0 20px rgba(162,0,255,0.4) inset; }
+
+.cyber-kpi-card.blue { border-bottom: 3px solid #0055ff; box-shadow: 0 10px 30px -10px rgba(0,85,255,0.3); }
+.cyber-kpi-card.blue .cyber-kpi-icon { background: rgba(0,85,255,0.1); color: #0055ff; box-shadow: 0 0 20px rgba(0,85,255,0.4) inset; }
+
+.cyber-kpi-card.orange { border-bottom: 3px solid #ff7b00; box-shadow: 0 10px 30px -10px rgba(255,123,0,0.3); }
+.cyber-kpi-card.orange .cyber-kpi-icon { background: rgba(255,123,0,0.1); color: #ff7b00; box-shadow: 0 0 20px rgba(255,123,0,0.4) inset; }
+
+/* ── ENTERPRISE AI ANALYTICS ── */
+.cyber-section-title {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 20px;
+  color: #fff;
+  margin: 0 0 24px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cyber-section-title::before {
+  content: '';
+  width: 8px; height: 24px;
+  background: #00f2fe;
+  box-shadow: 0 0 10px #00f2fe;
+  border-radius: 4px;
+}
+
+.cyber-ai-section {
+  padding: 32px;
+  margin-bottom: 32px;
+  border: 1px solid rgba(0, 242, 254, 0.2);
+}
+
+.cyber-progress-container { margin-bottom: 32px; }
+.cyber-progress-header { display: flex; justify-content: space-between; margin-bottom: 12px; font-weight: 600; font-size: 16px; color: #00f2fe; letter-spacing: 1px; }
+.cyber-progress-bar-bg { width: 100%; height: 12px; background: rgba(255,255,255,0.05); border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }
+.cyber-progress-bar-fill { height: 100%; background: linear-gradient(90deg, #00f2fe, #a200ff, #ff007f); box-shadow: 0 0 15px rgba(0,242,254,0.8); width: 100%; }
+
+.cyber-ai-grid {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 32px;
+}
+
+.cyber-donut-chart {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 200px;
+  position: relative;
+}
+
+.cyber-donut-circle {
+  width: 160px; height: 160px;
+  border-radius: 50%;
+  background: conic-gradient(#00f2fe 0% 33%, #a200ff 33% 66%, #ff007f 66% 100%);
+  display: flex; justify-content: center; align-items: center;
+  box-shadow: 0 0 30px rgba(162,0,255,0.4);
+  position: relative;
+}
+
+.cyber-donut-circle::before {
+  content: '';
+  position: absolute; width: 120px; height: 120px;
+  background: #0a0f19; border-radius: 50%;
+  box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+}
+
+.cyber-donut-text {
+  position: absolute;
+  text-align: center;
+  font-family: 'Orbitron', sans-serif;
+}
+
+.cyber-donut-text h3 { margin: 0; font-size: 28px; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+.cyber-donut-text p { margin: 0; font-size: 10px; color: #00f2fe; letter-spacing: 1px; }
+
+.cyber-metric-boxes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.cyber-metric-box {
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.05);
+  border-radius: 12px;
+  padding: 24px 16px;
+  text-align: center;
+  transition: all 0.3s;
+}
+
+.cyber-metric-box:hover {
+  background: rgba(0,242,254,0.05);
+  border-color: rgba(0,242,254,0.3);
+  box-shadow: 0 0 20px rgba(0,242,254,0.1);
+}
+
+.cyber-metric-box h4 { margin: 0 0 12px 0; color: #a8b2d1; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+.cyber-metric-box .value { margin: 0; font-family: 'Orbitron', sans-serif; font-size: 28px; font-weight: 700; color: #fff; }
+.cyber-metric-box .cyan-text { color: #00f2fe; text-shadow: 0 0 10px rgba(0,242,254,0.4); }
+
+/* ── CHARTS & QUICK OPERATIONS ── */
+.cyber-bottom-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 32px;
+}
+
+.cyber-chart-area {
+  padding: 24px;
+}
+
+.cyber-bar-chart {
+  display: flex;
+  align-items: flex-end;
+  height: 200px;
+  gap: 16px;
+  padding-top: 20px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  border-left: 1px solid rgba(255,255,255,0.1);
+}
+
+.cyber-bar {
+  flex: 1;
+  border-radius: 4px 4px 0 0;
+  position: relative;
+  min-height: 10%;
+}
+
+.cyber-bar::after {
+  content: attr(data-value);
+  position: absolute; top: -25px; left: 50%; transform: translateX(-50%);
+  color: #fff; font-size: 12px; font-weight: 600;
+}
+
+.cyber-bar.c-cyan { background: linear-gradient(180deg, #00f2fe, rgba(0,242,254,0.1)); box-shadow: 0 0 15px rgba(0,242,254,0.4); }
+.cyber-bar.c-purple { background: linear-gradient(180deg, #a200ff, rgba(162,0,255,0.1)); box-shadow: 0 0 15px rgba(162,0,255,0.4); }
+.cyber-bar.c-green { background: linear-gradient(180deg, #00ff88, rgba(0,255,136,0.1)); box-shadow: 0 0 15px rgba(0,255,136,0.4); }
+
+.cyber-mini-metrics {
+  display: flex;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.cyber-mini-metric {
+  flex: 1;
+  background: rgba(255,0,127,0.05);
+  border: 1px solid rgba(255,0,127,0.2);
+  padding: 16px;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cyber-mini-metric span { color: #ff007f; font-weight: 600; letter-spacing: 1px; }
+.cyber-mini-metric strong { font-family: 'Orbitron', sans-serif; font-size: 24px; color: #fff; text-shadow: 0 0 10px rgba(255,0,127,0.6); }
+
+.cyber-quick-ops {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cyber-quick-op-btn {
+  background: rgba(10, 15, 25, 0.6);
+  border: 1px solid #00f2fe;
+  padding: 16px 20px;
+  border-radius: 12px;
+  color: #fff;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  box-shadow: 0 0 15px rgba(0, 242, 254, 0.1) inset;
+  transition: all 0.3s;
+}
+
+.cyber-quick-op-btn:hover {
+  background: rgba(0, 242, 254, 0.1);
+  box-shadow: 0 0 20px rgba(0, 242, 254, 0.4) inset, 0 0 15px rgba(0, 242, 254, 0.4);
+  transform: translateX(-5px);
+}
+
+.cyber-quick-op-btn i {
+  color: #00f2fe;
+  font-size: 20px;
+}
