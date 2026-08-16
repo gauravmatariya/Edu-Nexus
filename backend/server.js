@@ -273,7 +273,11 @@ app.use("/api/agent", agentRoutes);
 const internalAIRoutes = require("./routes/internalAI");
 app.use("/internal/ai", internalAIRoutes);
 
-
+// ── Step 8: Internal AI Action Endpoints (write operations) ───────────────
+// Controlled write actions: module create/update/send, submission, notifications.
+// Same x-internal-api-key auth. NOT public. Never exposes passwords or roles.
+const internalAIActionsRoutes = require("./routes/internalAIActions");
+app.use("/internal/ai/action", internalAIActionsRoutes);
 
 // Institutional Intelligence Analytics
 const analyticsRoutes = require("./routes/analytics");

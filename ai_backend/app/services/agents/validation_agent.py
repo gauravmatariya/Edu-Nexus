@@ -312,3 +312,158 @@ class ValidationAgent(BaseAgent):
             base -= 0.1 * min(issues, 3)
         
         return max(0.2, round(base, 2))
+
+    # ── Step 8: Action Validation ─────────────────────────────────────────
+
+    async def validate_action_preconditions(
+        self,
+        action_name: str,
+        arguments: Dict[str, Any],
+        user_context: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """
+        Pre-execution precondition checks for write actions.
+
+        Returns { valid: bool, issues: List[str], warnings: List[str] }
+        """
+        issues: List[str] = []
+        warnings: List[str] = []
+
+        try:
+            from app.services.tools.node_client import node_client
+
+            if action_name == "module.update":
+                module_id = arguments.get("module_id", "")
+                if not module_id:
+                    issues.append("module_id is missing from update arguments.")
+                else:
+                    try:
+                        resp = await node_client.get_module(module_id, user_context)
+                        if not resp.get("module"):
+                            issues.append(f"Module '{module_id}' not found or not accessible.")
+                        elif resp.get("module", {}).get("isDefault"):
+                            issues.append(f"Module '{module_id}' is a default system module and cannot be updated by AI.")
+                    except Exception:
+                        warnings.append(f"Could not verify module '{module_id}' existence (precondition check skipped).")
+
+            elif action_name in ("submission.save_progress", "submission.submit"):
+                assignment_id = arguments.get("assignment_id", "")
+                if not assignment_id:
+                    issues.append("assignment_id is missing from submission arguments.")
+
+            elif action_name == "notification.announce":
+                message = arguments.get("message", "")
+                if not message or not message.strip():
+                    issues.append("Announcement message cannot be empty.")
+                elif len(message) > 1000:
+                    issues.append("Announcement message exceeds 1000 character limit.")
+
+            elif action_name == "module.create":
+                name   = arguments.get("name", "")
+                fields = arguments.get("fields", [])
+                if not name or not name.strip():
+                    issues.append("Module name is required.")
+                if not isinstance(fields, list) or len(fields) == 0:
+                    issues.append("At least one field is required.")
+
+        except Exception as exc:
+            logger.warning("[ValidationAgent] Precondition check error: %s", exc)
+            warnings.append("Precondition checks could not complete fully.")
+
+        return {
+            "valid":    len(issues) == 0,
+            "issues":   issues,
+            "warnings": warnings,
+        }
+
+    def validate_action_arguments(
+        self,
+        action_name: str,
+        arguments: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """
+        Validate argument types and presence against the action schema.
+
+        Returns { valid: bool, issues: List[str] }
+
+        This is a static check — no DB calls.
+        """
+        from app.services.actions.action_registry import action_registry
+
+        issues: List[str] = []
+        tool = action_registry.get(action_name)
+        if not tool:
+            return {"valid": False, "issues": [f"Unknown action: {action_name}"]}
+
+        schema = tool.input_schema or {}
+        for field_name, field_spec in schema.items():
+            if isinstance(field_spec, dict) and field_spec.get("required"):
+                if field_name not in arguments:
+                    issues.append(f"Required argument '{field_name}' is missing.")
+                elif arguments[field_name] is None:
+                    issues.append(f"Required argument '{field_name}' cannot be null.")
+
+        # Type-specific validations
+        if action_name in ("submission.save_progress", "submission.submit"):
+            form_data = arguments.get("form_data", {})
+            if not isinstance(form_data, dict):
+                issues.append("form_data must be a dictionary.")
+
+        if action_name in ("module.create", "module.send"):
+            role_access = arguments.get("role_access") or arguments.get("target_roles", [])
+            invalid_roles = [r for r in role_access if r not in ("faculty", "student", "admin", "institute_admin")]
+            if invalid_roles:
+                issues.append(f"Invalid roles: {invalid_roles}. Valid: faculty, student, admin, institute_admin.")
+
+        return {"valid": len(issues) == 0, "issues": issues}
+
+    async def verify_post_action_state(
+        self,
+        action_name: str,
+        resource_id: str,
+        expected_state: Dict[str, Any],
+        user_context: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """
+        Post-action verification: read-back resource and confirm expected state.
+
+        Returns { verified: bool, actual_state: dict, mismatches: list }
+        """
+        mismatches: List[str] = []
+        actual_state: Dict[str, Any] = {}
+
+        try:
+            from app.services.tools.node_client import node_client
+
+            if action_name in ("module.create", "module.update"):
+                resp = await node_client.get_module(resource_id, user_context)
+                mod = resp.get("module", {})
+                actual_state = {
+                    "moduleId": mod.get("moduleId"),
+                    "name":     mod.get("name"),
+                    "icon":     mod.get("icon"),
+                }
+                for key, expected_val in expected_state.items():
+                    actual_val = mod.get(key)
+                    if actual_val != expected_val:
+                        mismatches.append(
+                            f"Field '{key}': expected={expected_val!r}, actual={actual_val!r}"
+                        )
+            else:
+                # For other actions, trust Node's 200 response
+                actual_state = {"trusted_node_response": True}
+
+        except Exception as exc:
+            logger.warning("[ValidationAgent] Post-action verify error: %s", exc)
+            return {
+                "verified":    False,
+                "actual_state": {},
+                "mismatches":  [f"Verification failed: {exc}"],
+            }
+
+        return {
+            "verified":     len(mismatches) == 0,
+            "actual_state": actual_state,
+            "mismatches":   mismatches,
+        }
+

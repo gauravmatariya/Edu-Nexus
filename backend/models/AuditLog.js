@@ -151,6 +151,16 @@ const auditLogSchema = new mongoose.Schema(
         "tamper_detected",                // checksum mismatch on document
         "access_denied_document",         // unauthorized document access attempt
         "integrity_report_generated",     // IntegrityReport created
+
+        // ── AI Action Events (Step 8) ─────────────────────────────────────
+        "ai_action_requested",            // agent requested a write action
+        "ai_action_confirmed",            // user confirmed the action
+        "ai_action_denied",               // permission check denied the action
+        "ai_action_completed",            // action fully completed and verified
+        "ai_action_failed",               // action failed (Node error)
+        "ai_action_rolled_back",          // compensation executed
+        "ai_dry_run_executed",            // dry-run preview generated (no DB write)
+        "ai_action_partially_completed",  // bulk action had partial failures
       ],
     },
 

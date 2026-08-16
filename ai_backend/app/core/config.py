@@ -112,6 +112,25 @@ class Settings(BaseSettings):
     AUTOFILL_MAX_FILE_MB: int = 20
     ARTIFACT_EXPIRY_HOURS: int = 72
 
+    # ── Step 8: Controlled Action System ──────────────────────────────────────
+    # Risk threshold at or above which confirmation is required (LOW|MEDIUM|HIGH|CRITICAL)
+    AGENT_ACTION_CONFIRM_THRESHOLD: str = "MEDIUM"
+    # Maximum records in a single bulk action (e.g. module.send)
+    AGENT_MAX_BULK_RECORDS: int = 100
+    # Seconds before a pending confirmation token expires
+    AGENT_CONFIRMATION_EXPIRY_SECONDS: int = 300
+    # Per-user per-minute write action limit
+    AGENT_ACTION_RATE_LIMIT_PER_MIN: int = 10
+    # Per-task lifetime write action limit (across all steps)
+    AGENT_ACTION_RATE_LIMIT_PER_TASK: int = 50
+    # Default to dry_run=True when action agent is invoked without explicit flag
+    AGENT_ACTION_DRY_RUN_DEFAULT: bool = True
+    # How long Python-side audit records are retained (days, 0 = forever)
+    AGENT_ACTION_AUDIT_RETENTION_DAYS: int = 90
+    # Action endpoint timeout in seconds (longer than read timeout)
+    AGENT_ACTION_TIMEOUT_S: float = 15.0
+
+
     # Logging
     LOG_LEVEL: str = "INFO"
     ENABLE_JSON_LOGS: bool = True

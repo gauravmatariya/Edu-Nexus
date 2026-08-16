@@ -109,9 +109,22 @@ class AgentRegistry:
             self._register(AutofillAgent)
         except Exception as e:
             logger.warning(f"[AgentRegistry] Could not load AutofillAgent: {e}")
-        
+
+        # ── Step 8: Register all action tool definitions ──────────────────
+        # Note: WorkflowAgent, ModuleActionAgent, SubmissionActionAgent,
+        # NotificationActionAgent, and ProfileActionAgent are plain orchestration
+        # classes (not BaseAgent subclasses). They are accessed as singletons
+        # directly (e.g. from app.services.agents.workflow_agent import workflow_agent).
+        # Only the ActionToolDefinitions need to be registered here.
+        try:
+            from app.services.actions.action_definitions import register_all_action_tools
+            register_all_action_tools()
+            logger.info("[AgentRegistry] Action tool definitions registered.")
+        except Exception as e:
+            logger.warning(f"[AgentRegistry] Could not register action tools: {e}")
+
         logger.info(f"[AgentRegistry] Loaded {len(self._by_name)} agents: {list(self._by_name.keys())}")
-    
+
     def _register(self, agent_class: Type[BaseAgent]):
         name = agent_class.name
         reg = AgentRegistration(agent_class)
