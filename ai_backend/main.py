@@ -20,6 +20,7 @@ from app.api.routes.v1 import health, document, module, autofill, knowledge, cop
 from app.api.routes.v1.ocr import router as ocr_router
 from app.api.routes.status import router as status_router
 from app.api.routes.v1.intelligence import router as intelligence_router
+from app.api.routes.v1.multi_agent import router as multi_agent_router  # Step 6
 
 import sys
 import logging
@@ -159,6 +160,7 @@ app.include_router(analytics.router, prefix=f"{settings.API_V1_STR}/analytics", 
 app.include_router(export.router, prefix=f"{settings.API_V1_STR}/export", tags=["export"])
 app.include_router(governance.router, prefix=f"{settings.API_V1_STR}/governance", tags=["governance"])
 app.include_router(intelligence_router, prefix=f"{settings.API_V1_STR}/intelligence", tags=["intelligence"])
+app.include_router(multi_agent_router, prefix=f"{settings.API_V1_STR}", tags=["multi-agent"])  # Step 6
 
 # Status & Test routes (called by Node.js gateway for health checks)
 app.include_router(status_router, prefix=settings.API_V1_STR, tags=["status"])

@@ -2,12 +2,13 @@
 app/services/agents/data_agent.py — DataAgent
 
 Step 4: Orchestrates read-only data retrieval for AI responses.
+Step 6: Upgraded to extend BaseAgent for multi-agent compatibility.
 
 Design:
   - Receives a data task (intent + user prompt + agent context)
   - Selects relevant tool(s) from the ToolRegistry based on intent
   - Executes them through ToolExecutor (capability-checked, timed)
-  - Returns DataAgentResult with structured data for LLM grounding
+  - Returns DataAgentResult (legacy) or AgentOutput (Step 6)
   - Optionally runs DataAnalyzer for summary/count questions
   - NEVER writes data
   - NEVER accesses the database directly
@@ -25,11 +26,20 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from ..tools.tool_executor import ToolExecutor, ToolErrorCode
 from ..tools.tool_schemas import ToolResult
 from ..analytics.data_analyzer import DataAnalyzer
+from ..agents.agent_context import AgentMessage, AgentOutput, TaskContext, AgentEventType
+
+try:
+    from ..agents.base_agent import BaseAgent
+    from ..ai.provider_registry import ModelCapability
+    _BASE_AVAILABLE = True
+except ImportError:
+    BaseAgent = object
+    _BASE_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
 
@@ -139,11 +149,14 @@ class DataAgentResult:
 
 # ── DataAgent ─────────────────────────────────────────────────────────────
 
-class DataAgent:
+class DataAgent(BaseAgent if _BASE_AVAILABLE else object):
     """
     Orchestrates read-only data retrieval for AI response grounding.
 
-    Usage:
+    Step 6: Now extends BaseAgent for multi-agent compatibility.
+    Backward compatible: run() still works as before.
+
+    Usage (legacy):
         agent = DataAgent()
         result = await agent.run(
             intent="DATA_QUERY",
@@ -151,10 +164,22 @@ class DataAgent:
             agent_context=context_dict,
             request_id="req-xyz",
         )
-        # result.grounding_context → inject into LLM system prompt
+
+    Usage (Step 6 multi-agent):
+        output = await agent.execute(message, ctx)  # Returns AgentOutput
     """
 
+    # BaseAgent class attributes
+    name = "DataAgent"
+    version = "2.0"
+    task_types = ["data", "data_query", "retrieval"]
+    required_model_capabilities: Set = set()
+    preferred_complexity = "moderate"
+    prefers_tools = True
+
     def __init__(self, executor: ToolExecutor = None):
+        if _BASE_AVAILABLE:
+            super().__init__()
         self._executor = executor or ToolExecutor()
 
     async def run(
@@ -230,6 +255,64 @@ class DataAgent:
             tools_executed    = tool_names,
             grounding_context = grounding,
         )
+
+    async def execute(self, message: AgentMessage, ctx: TaskContext) -> AgentOutput:
+        """
+        Step 6: BaseAgent-compatible execute() method.
+        Wraps existing run() and returns structured AgentOutput.
+        """
+        ctx.budget.consume_step()
+        ctx.emit(AgentEventType.AGENT_STARTED, self.name, {"purpose": message.purpose})
+
+        user_goal = message.input_data.get("user_goal", message.purpose)
+        agent_context = {
+            k: v for k, v in message.input_data.items()
+            if k not in ("user_goal", "purpose")
+        }
+        if not agent_context:
+            agent_context = ctx.agent_context
+
+        try:
+            result = await self.run(
+                intent="data_query",
+                user_prompt=user_goal,
+                agent_context=agent_context,
+                request_id=ctx.task_id,
+            )
+
+            # Extract records for downstream agents
+            all_records = []
+            for tr in result.tool_results:
+                if tr.success and tr.data:
+                    for key in ("results", "faculty", "students", "modules", "submissions"):
+                        if key in tr.data and isinstance(tr.data[key], list):
+                            all_records.extend(tr.data[key])
+
+            findings = []
+            if result.summary:
+                total = result.summary.get("total", 0)
+                if total:
+                    findings.append(f"Total records: {total}")
+
+            for err in result.errors[:3]:
+                findings.append(f"Tool error: {err}")
+
+            return AgentOutput.success_result(
+                agent=self.name,
+                task_id=ctx.task_id,
+                summary=f"Data retrieved via {result.tools_executed}. {len(all_records)} records found.",
+                data={
+                    "records": all_records,
+                    "grounding_context": result.grounding_context,
+                    "summary": result.summary,
+                    "tools_executed": result.tools_executed,
+                },
+                findings=findings,
+                warnings=result.errors,
+                confidence=1.0 if result.has_data else 0.3,
+            )
+        except Exception as e:
+            return AgentOutput.failure(self.name, ctx.task_id, str(e)[:120])
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────

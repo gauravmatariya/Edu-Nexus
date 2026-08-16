@@ -34,6 +34,22 @@ class AIProviderManager(LLMProvider):
     def is_configured(self) -> bool:
         return self.local.is_configured() or self.groq.is_configured() or self.openrouter.is_configured()
 
+    def get_capabilities(self):
+        """Step 6: Return combined capabilities of all configured providers."""
+        try:
+            from app.services.ai.provider_registry import ModelCapability
+            return {
+                ModelCapability.GENERAL_CHAT, ModelCapability.REASONING, ModelCapability.PLANNING,
+                ModelCapability.TOOL_CALLING, ModelCapability.STRUCTURED_OUTPUT,
+                ModelCapability.FAST_RESPONSE, ModelCapability.CODING,
+                ModelCapability.VISION, ModelCapability.LONG_CONTEXT,
+            }
+        except ImportError:
+            return set()
+
+    def build_user_content(self, user_message: str, attachments: list = None) -> str:
+        return user_message
+
     def _is_groq_healthy(self) -> bool:
         if not self.groq.is_configured(): return False
         return time.time() > self._groq_blacklisted_until

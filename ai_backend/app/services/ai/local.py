@@ -35,6 +35,15 @@ class LocalProvider(LLMProvider):
         # For now, we assume local AI is not active unless explicitly specified.
         return getattr(settings, "LOCAL_AI_ENABLED", False)
 
+    def get_capabilities(self):
+        """Step 6: Return capabilities for local provider."""
+        try:
+            from app.services.ai.provider_registry import ModelCapability
+            return {ModelCapability.GENERAL_CHAT, ModelCapability.CODING}
+        except ImportError:
+            return set()
+
+
     def build_user_content(
         self, user_message: str, attachments: list = None
     ) -> list | str:

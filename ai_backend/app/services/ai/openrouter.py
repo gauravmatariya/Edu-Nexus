@@ -17,6 +17,18 @@ from app.services.ai.auto_model import auto_model_selector, DocumentContext
 
 logger = logging.getLogger("ai_backend.openrouter")
 
+# Import ModelCapability for get_capabilities() — Step 6 compatibility
+try:
+    from app.services.ai.provider_registry import ModelCapability as _MC
+    _OPENROUTER_CAPABILITIES = {
+        _MC.GENERAL_CHAT, _MC.REASONING, _MC.PLANNING, _MC.TOOL_CALLING,
+        _MC.STRUCTURED_OUTPUT, _MC.VISION, _MC.LONG_CONTEXT, _MC.DOCUMENT_ANALYSIS,
+        _MC.FAST_RESPONSE, _MC.CODING,
+    }
+except ImportError:
+    _MC = None
+    _OPENROUTER_CAPABILITIES = set()
+
 
 class TokenUsageTracker:
     """Tracks token usage with a rolling window for analytics."""
@@ -87,6 +99,10 @@ class OpenRouterProvider(LLMProvider):
     def is_configured(self) -> bool:
         key = settings.OPENROUTER_API_KEY
         return bool(key and key.strip().startswith("sk-or-"))
+
+    def get_capabilities(self):
+        """Step 6: Return OpenRouter capabilities for model routing."""
+        return _OPENROUTER_CAPABILITIES
 
     def get_token_stats(self) -> dict:
         return self._token_tracker.get_stats()

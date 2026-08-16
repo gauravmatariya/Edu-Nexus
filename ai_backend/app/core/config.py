@@ -17,21 +17,69 @@ class Settings(BaseSettings):
     def effective_mongo_uri(self) -> str:
         return self.MONGO_URI
 
-    # Groq (Primary)
-    GROQ_API_KEY: str = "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"
+    # Groq (Primary fast provider)
+    GROQ_API_KEY: str = ""
     GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
     GROQ_DEFAULT_MODEL: str = "llama-3.3-70b-versatile"
 
-    # OpenRouter (Fallback)
-    OPENROUTER_API_KEY: str = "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"
+    # OpenRouter (Overflow/Fallback)
+    OPENROUTER_API_KEY: str = ""
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
     AI_MODEL: str = "google/gemma-4-31b-it:free"
     DEFAULT_MODEL: str = "google/gemma-4-31b-it:free"
     AI_MODEL_FALLBACK: str = "meta-llama/llama-3.3-70b-instruct:free"
-    AI_MODEL_FALLBACKS: str = "google/gemma-4-31b-it:free"
+    AI_MODEL_FALLBACKS: str = "meta-llama/llama-3.3-70b-instruct:free"
     OPENAI_TIMEOUT_MS: int = 180000
     OPENAI_MAX_TOKENS: int = 16384
     AI_CHUNK_MAX_TOKENS: int = 8192
+
+    # ── Step 6: New AI Providers ──────────────────────────────────────────────
+    # Gemini
+    GEMINI_API_KEY: str = ""
+    GEMINI_PRIMARY_MODEL: str = "gemini-2.5-flash"
+
+    # NVIDIA NIM
+    NVIDIA_API_KEY: str = ""
+    NVIDIA_PRIMARY_MODEL: str = "nvidia/llama-3.1-nemotron-ultra-253b-v1"
+    NVIDIA_EMBEDDING_MODEL: str = "nvidia/nv-embedqa-e5-v5"
+
+    # DeepSeek
+    DEEPSEEK_API_KEY: str = ""
+    DEEPSEEK_PRIMARY_MODEL: str = "deepseek-chat"
+
+    # ── Step 6: Multi-Provider Routing ───────────────────────────────────────
+    AI_DEFAULT_PROVIDER: str = "groq"
+    AI_FALLBACK_PROVIDER: str = "openrouter"
+
+    # Role-specific provider assignments (blank = auto-routing)
+    AI_PLANNER_PROVIDER: str = "gemini"
+    AI_SUPERVISOR_PROVIDER: str = "gemini"
+    AI_DATA_PROVIDER: str = "groq"
+    AI_ANALYTICS_PROVIDER: str = "groq"
+    AI_FORM_PROVIDER: str = "gemini"
+    AI_VALIDATION_PROVIDER: str = "nvidia"
+    AI_KNOWLEDGE_PROVIDER: str = "groq"
+
+    # Role-specific overrides (highest priority, optional)
+    AI_ROLE_SUPERVISOR_PROVIDER: str = ""
+    AI_ROLE_PLANNER_PROVIDER: str = ""
+    AI_ROLE_DATA_PROVIDER: str = ""
+    AI_ROLE_ANALYTICS_PROVIDER: str = ""
+    AI_ROLE_FORM_PROVIDER: str = ""
+    AI_ROLE_VALIDATOR_PROVIDER: str = ""
+
+    # ── Step 6: Agent Execution Budgets ───────────────────────────────────────
+    AGENT_MAX_STEPS: int = 15
+    AGENT_MAX_AGENT_CALLS: int = 10
+    AGENT_MAX_MODEL_CALLS: int = 15
+    AGENT_MAX_TOOL_CALLS: int = 20
+    AGENT_MAX_PARALLEL_TASKS: int = 4
+
+    # Task budgets by complexity
+    BUDGET_SIMPLE_MAX_MODEL_CALLS: int = 2
+    BUDGET_MODERATE_MAX_MODEL_CALLS: int = 5
+    BUDGET_COMPLEX_MAX_MODEL_CALLS: int = 12
+    BUDGET_CRITICAL_MAX_MODEL_CALLS: int = 15
 
     # Auto Model & Hybrid Orchestrator
     AI_MODEL_STRATEGY: str = "auto"  # auto | manual | cost_optimized | quality_first
@@ -51,7 +99,7 @@ class Settings(BaseSettings):
 
     # Security/Environment
     API_KEY: str = ""
-    AI_ENGINE_API_KEY: str
+    AI_ENGINE_API_KEY: str = ""
     FRONTEND_URL: str = "http://localhost:3000"
     MAX_UPLOAD_SIZE: int = 52428800  # 50 MB
     MAX_FILE_SIZE_MB: int = 50

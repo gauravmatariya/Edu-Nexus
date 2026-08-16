@@ -28,6 +28,15 @@ from typing import Any, Dict, List, Optional
 
 from ..tools.tool_executor import ToolExecutor, ToolErrorCode
 from ..tools.tool_schemas import ToolResult, KnowledgeSearchOutput
+from ..agents.agent_context import AgentMessage, AgentOutput, TaskContext, AgentEventType
+
+try:
+    from ..agents.base_agent import BaseAgent
+    from ..ai.provider_registry import ModelCapability
+    _BASE_AVAILABLE = True
+except ImportError:
+    BaseAgent = object
+    _BASE_AVAILABLE = False
 
 logger = logging.getLogger("ai_backend.agents.knowledge")
 
@@ -97,15 +106,28 @@ def _enrich_query(user_prompt: str, agent_context: Dict[str, Any]) -> str:
 
 # ── KnowledgeAgent ────────────────────────────────────────────────────────────
 
-class KnowledgeAgent:
+class KnowledgeAgent(BaseAgent if _BASE_AVAILABLE else object):
     """
     Retrieves and evaluates EduNexus knowledge for AI-grounded responses.
+
+    Step 6: Now extends BaseAgent for multi-agent compatibility.
+    Backward compatible: run() still works as before.
 
     Does NOT access the database directly.
     All retrieval goes through ToolExecutor → knowledge.search → retrieval_pipeline.
     """
 
+    # BaseAgent class attributes
+    name = "KnowledgeAgent"
+    version = "2.0"
+    task_types = ["knowledge", "rag", "search"]
+    required_model_capabilities = set()
+    preferred_complexity = "moderate"
+    prefers_tools = True
+
     def __init__(self, executor: Optional[ToolExecutor] = None):
+        if _BASE_AVAILABLE:
+            super().__init__()
         self._executor = executor or ToolExecutor()
 
     async def run(
@@ -192,6 +214,56 @@ class KnowledgeAgent:
             len(relevant_chunks), search_method, user_prompt[:60]
         )
         return result
+
+    async def execute(self, message: AgentMessage, ctx: TaskContext) -> AgentOutput:
+        """
+        Step 6: BaseAgent-compatible execute() method.
+        Wraps existing run() and returns structured AgentOutput.
+        """
+        ctx.budget.consume_step()
+        ctx.emit(AgentEventType.AGENT_STARTED, self.name, {"purpose": message.purpose})
+
+        user_goal = message.input_data.get("user_goal", message.purpose)
+        agent_context = {
+            k: v for k, v in message.input_data.items()
+            if k not in ("user_goal", "purpose")
+        }
+        if not agent_context:
+            agent_context = ctx.agent_context
+
+        try:
+            result = await self.run(
+                user_prompt=user_goal,
+                agent_context=agent_context,
+                request_id=ctx.task_id,
+            )
+
+            if result.is_complete_failure:
+                return AgentOutput.failure(self.name, ctx.task_id, result.error or "Knowledge retrieval failed")
+
+            findings = []
+            if result.has_knowledge:
+                findings.append(f"Retrieved {len(result.citations)} knowledge citations")
+            elif result.insufficient_evidence:
+                findings.append("No relevant knowledge found")
+
+            return AgentOutput.success_result(
+                agent=self.name,
+                task_id=ctx.task_id,
+                summary=f"Knowledge retrieval completed using {result.tools_executed}.",
+                data={
+                    "has_knowledge": result.has_knowledge,
+                    "insufficient_evidence": result.insufficient_evidence,
+                    "grounding_context": result.grounding_context,
+                    "citations": result.citations,
+                    "tools_executed": result.tools_executed,
+                },
+                findings=findings,
+                warnings=[result.error] if result.error else [],
+                confidence=0.8 if result.has_knowledge else 0.4,
+            )
+        except Exception as e:
+            return AgentOutput.failure(self.name, ctx.task_id, str(e)[:120])
 
 
 # ── Formatting helpers ────────────────────────────────────────────────────────

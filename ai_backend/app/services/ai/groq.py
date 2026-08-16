@@ -14,6 +14,16 @@ from app.services.ai.provider import LLMProvider
 
 logger = logging.getLogger("ai_backend.groq")
 
+# Step 6: ModelCapability for get_capabilities()
+try:
+    from app.services.ai.provider_registry import ModelCapability as _MC
+    _GROQ_CAPABILITIES = {
+        _MC.GENERAL_CHAT, _MC.REASONING, _MC.PLANNING, _MC.TOOL_CALLING,
+        _MC.STRUCTURED_OUTPUT, _MC.FAST_RESPONSE, _MC.CODING,
+    }
+except ImportError:
+    _GROQ_CAPABILITIES = set()
+
 
 class GroqProvider(LLMProvider):
     """
@@ -41,6 +51,10 @@ class GroqProvider(LLMProvider):
     def is_configured(self) -> bool:
         key = settings.GROQ_API_KEY
         return bool(key and key.startswith("gsk_"))
+
+    def get_capabilities(self):
+        """Step 6: Return Groq capabilities for model routing."""
+        return _GROQ_CAPABILITIES
 
     def build_user_content(
         self, user_message: str, attachments: list = None
