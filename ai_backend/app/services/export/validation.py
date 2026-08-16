@@ -1,5 +1,8 @@
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
+from io import BytesIO
+
+from app.services.autofill.format_diff import FormatDiffValidator
 
 logger = logging.getLogger("ai_backend.export.validation")
 
@@ -9,6 +12,29 @@ class ExportValidationEngine:
     Runs prior to finalising an export stream to ensure structural completeness,
     formula integrity, and formatting consistency.
     """
+
+    @classmethod
+    def validate(
+        cls, 
+        original_stream: BytesIO, 
+        exported_stream: BytesIO, 
+        expected_fields: List[Dict[str, Any]], 
+        format_type: str
+    ) -> Any:
+        # We need a proper return object, let's return a dict for now or a mock object that engine.py expects.
+        # The engine expects `validation_result.is_valid` and `validation_result.formatting_warnings`
+        class ValidationResult:
+            is_valid: bool = True
+            formatting_warnings: List[str] = []
+            
+        result = ValidationResult()
+        
+        if format_type in ["xlsx", "xls"]:
+            warnings = FormatDiffValidator.validate_excel_diff(original_stream, exported_stream)
+            if warnings:
+                result.formatting_warnings = warnings
+                
+        return result
 
     @classmethod
     def verify_excel_integrity(cls, wb: Any, filled_fields: List[Dict[str, Any]]) -> Dict[str, Any]:

@@ -16,7 +16,7 @@ from app.api.middleware.request_id import RequestIDMiddleware
 from app.api.middleware.logging_middleware import LoggingMiddleware
 from app.api.middleware.metrics import MetricsMiddleware
 from app.api.middleware.limit_middleware import PayloadLimitMiddleware
-from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot, export, chat, anomaly, audit, analytics, governance
+from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot, export, chat, anomaly, audit, analytics, governance, artifact
 from app.api.routes.v1.ocr import router as ocr_router
 from app.api.routes.status import router as status_router
 from app.api.routes.v1.intelligence import router as intelligence_router
@@ -158,6 +158,7 @@ app.include_router(anomaly.router, prefix=f"{settings.API_V1_STR}/anomaly", tags
 app.include_router(audit.router, prefix=f"{settings.API_V1_STR}/audit", tags=["audit"])
 app.include_router(analytics.router, prefix=f"{settings.API_V1_STR}/analytics", tags=["analytics"])
 app.include_router(export.router, prefix=f"{settings.API_V1_STR}/export", tags=["export"])
+app.include_router(artifact.router, prefix=f"{settings.API_V1_STR}/artifact", tags=["artifact"])
 app.include_router(governance.router, prefix=f"{settings.API_V1_STR}/governance", tags=["governance"])
 app.include_router(intelligence_router, prefix=f"{settings.API_V1_STR}/intelligence", tags=["intelligence"])
 app.include_router(multi_agent_router, prefix=f"{settings.API_V1_STR}", tags=["multi-agent"])  # Step 6

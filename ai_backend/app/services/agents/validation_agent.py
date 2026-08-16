@@ -55,8 +55,12 @@ class ValidationAgent(BaseAgent):
         
         input_data = message.input_data
         
-        # 1. Programmatic validation (fast, no model call)
-        programmatic_results = self._validate_programmatically(input_data)
+        # 1. Check if this is an artifact validation task
+        if input_data.get("artifact_validation"):
+            programmatic_results = self._validate_artifact(input_data)
+        else:
+            # 1. Programmatic validation (fast, no model call)
+            programmatic_results = self._validate_programmatically(input_data)
         
         # 2. Model-assisted validation for complex cases (if budget allows and needed)
         model_results = {}
@@ -193,6 +197,43 @@ class ValidationAgent(BaseAgent):
             "confirmed": confirmed,
             "checks_run": checks_run,
             "needs_semantic_check": needs_semantic or len(data_to_check) > 5,
+        }
+        
+    def _validate_artifact(self, input_data: Dict) -> Dict[str, Any]:
+        """Validate generated artifact against original template."""
+        issues = []
+        confirmed = []
+        checks_run = ["artifact_structure", "format_preservation"]
+        
+        original_stream = input_data.get("template_stream")
+        exported_stream = input_data.get("generated_stream")
+        format_type = input_data.get("format_type", "xlsx")
+        
+        if not original_stream or not exported_stream:
+            issues.append({"field": "streams", "severity": "error", "message": "Missing streams for validation"})
+            return {"issues": issues, "confirmed": confirmed, "checks_run": checks_run, "needs_semantic_check": False}
+            
+        from app.services.export.validation import ExportValidationEngine
+        
+        # We need to make sure streams are at position 0
+        original_stream.seek(0)
+        exported_stream.seek(0)
+        
+        validation_result = ExportValidationEngine.validate(
+            original_stream, exported_stream, [], format_type
+        )
+        
+        if validation_result.formatting_warnings:
+            for w in validation_result.formatting_warnings:
+                issues.append({"field": "format_diff", "severity": "warning", "message": w})
+        else:
+            confirmed.append("No formatting differences detected.")
+            
+        return {
+            "issues": issues,
+            "confirmed": confirmed,
+            "checks_run": checks_run,
+            "needs_semantic_check": False,
         }
 
     async def _validate_with_model(

@@ -1,5 +1,33 @@
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
+from enum import Enum
+
+# ── Step 7: Autofill Enums & Models ───────────────────────────────────────────
+
+class FieldStatus(str, Enum):
+    AVAILABLE = "AVAILABLE"
+    MISSING = "MISSING"
+    AMBIGUOUS = "AMBIGUOUS"
+    INVALID = "INVALID"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+
+
+class AutofillDecision(str, Enum):
+    FILL = "FILL"
+    LEAVE_BLANK = "LEAVE_BLANK"
+    NEEDS_REVIEW = "NEEDS_REVIEW"
+    USE_DEFAULT = "USE_DEFAULT"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    INVALID = "INVALID"
+
+
+class FieldProvenance(BaseModel):
+    source: str
+    source_reference: Optional[str] = None
+    method: str
+    confidence: float
+    transformation: Optional[str] = None
+    validation_status: Optional[str] = None
 
 
 class AutoFillConflict(BaseModel):
@@ -20,6 +48,12 @@ class AutoFillField(BaseModel):
     conflict: Optional[AutoFillConflict] = None
     warnings: List[str] = []
     validation_errors: List[str] = []  # Phase 6: post-fill validation
+    
+    # Step 7 Extensions
+    status: FieldStatus = FieldStatus.AVAILABLE
+    decision: AutofillDecision = AutofillDecision.LEAVE_BLANK
+    provenance: Optional[FieldProvenance] = None
+    target_location: Optional[Dict[str, Any]] = None  # e.g., cell reference
 
 
 class AutoFillSection(BaseModel):

@@ -104,6 +104,14 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE: int = 52428800  # 50 MB
     MAX_FILE_SIZE_MB: int = 50
 
+    # Step 7: Autofill Engine
+    AUTOFILL_FUZZY_THRESHOLD: int = 82
+    AUTOFILL_SEMANTIC_THRESHOLD: float = 0.70
+    AUTOFILL_MIN_CONFIDENCE: int = 65
+    AUTOFILL_OUTPUT_DIR: str = "./autofill_output"
+    AUTOFILL_MAX_FILE_MB: int = 20
+    ARTIFACT_EXPIRY_HOURS: int = 72
+
     # Logging
     LOG_LEVEL: str = "INFO"
     ENABLE_JSON_LOGS: bool = True

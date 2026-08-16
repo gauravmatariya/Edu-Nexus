@@ -103,6 +103,12 @@ class AgentRegistry:
             self._register(KnowledgeAgent)
         except Exception as e:
             logger.warning(f"[AgentRegistry] Could not load KnowledgeAgent: {e}")
+            
+        try:
+            from app.services.agents.autofill_agent import AutofillAgent
+            self._register(AutofillAgent)
+        except Exception as e:
+            logger.warning(f"[AgentRegistry] Could not load AutofillAgent: {e}")
         
         logger.info(f"[AgentRegistry] Loaded {len(self._by_name)} agents: {list(self._by_name.keys())}")
     
