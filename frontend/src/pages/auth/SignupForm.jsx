@@ -35,7 +35,7 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
 
     const { name, username, email, password, role, instituteName } = formData;
     if (!name || !username || !email || !password || !role) {
-      return setError("Please fill all required fields (Name, Username, Email, Password, Role).");
+      return setError("Please fill all required fields.");
     }
     if (!instituteName) {
       return setError("Please specify an institute.");
@@ -43,7 +43,6 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
 
     setIsLoading(true);
     try {
-      // Send ALL form data to backend — NO localStorage storage of user data
       const res = await backendApi.post("/signup", formData, { timeout: 8000 });
 
       if (res.data.success) {
@@ -65,39 +64,44 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
     }
   };
 
+  const inputStyle = {
+    background: "transparent", border: "none", color: "#fff", padding: "1rem 1.25rem", width: "100%", outline: "none", boxSizing: "border-box"
+  };
+
   return (
-    <form className="login-form signup-form" onSubmit={handleSubmit} noValidate>
-      {/* ── Error / Success banners ── */}
-      {error      && <div className="login-error shake">⚠️ {error}</div>}
-      {successMsg && <div className="login-success">✅ {successMsg}</div>}
+    <form className="premium-form" onSubmit={handleSubmit} noValidate>
+      {error      && <div className="premium-error shake">⚠️ {error}</div>}
+      {successMsg && <div className="premium-error" style={{background: "rgba(16, 185, 129, 0.1)", borderColor: "rgba(16, 185, 129, 0.3)", color: "#6ee7b7"}}>✅ {successMsg}</div>}
 
-      {/* ── Full Name (full-width) ── */}
-      <div className="login-field full-width">
-        <label>FULL NAME</label>
-        <div className="login-input-wrap">
-          <input
-            id="signup-name"
-            type="text"
-            name="name"
-            placeholder="Your full name"
-            value={formData.name}
-            onChange={handleChange}
-            disabled={isLoading}
-            autoComplete="name"
-            required
-          />
+      <div style={{ display: "flex", gap: "1rem" }}>
+        {/* Full Name */}
+        <div className="premium-input-group" style={{ flex: 1 }}>
+          <label htmlFor="signup-name">Full Name</label>
+          <div className="premium-input-wrapper">
+            <input
+              id="signup-name"
+              type="text"
+              name="name"
+              className="premium-input"
+              placeholder="Your full name"
+              value={formData.name}
+              onChange={handleChange}
+              disabled={isLoading}
+              autoComplete="name"
+              required
+            />
+          </div>
         </div>
-      </div>
-
-      {/* ── Username | Email (side-by-side) ── */}
-      <div className="signup-row">
-        <div className="login-field">
-          <label>USERNAME</label>
-          <div className="login-input-wrap">
+        
+        {/* Username */}
+        <div className="premium-input-group" style={{ flex: 1 }}>
+          <label htmlFor="signup-username">Username</label>
+          <div className="premium-input-wrapper">
             <input
               id="signup-username"
               type="text"
               name="username"
+              className="premium-input"
               placeholder="e.g. john_doe"
               value={formData.username}
               onChange={handleChange}
@@ -107,14 +111,18 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
             />
           </div>
         </div>
+      </div>
 
-        <div className="login-field">
-          <label>EMAIL ID</label>
-          <div className="login-input-wrap">
+      <div style={{ display: "flex", gap: "1rem" }}>
+        {/* Email */}
+        <div className="premium-input-group" style={{ flex: 1 }}>
+          <label htmlFor="signup-email">Email</label>
+          <div className="premium-input-wrapper">
             <input
               id="signup-email"
               type="email"
               name="email"
+              className="premium-input"
               placeholder="you@example.com"
               value={formData.email}
               onChange={handleChange}
@@ -124,135 +132,100 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
             />
           </div>
         </div>
-      </div>
-
-      {/* ── Mobile Number | Date of Birth (side-by-side) ── */}
-      <div className="signup-row">
-        <div className="login-field">
-          <label>MOBILE NUMBER</label>
-          <div className="login-input-wrap">
+        {/* Password */}
+        <div className="premium-input-group" style={{ flex: 1 }}>
+          <label htmlFor="signup-password">Password</label>
+          <div className="premium-input-wrapper">
             <input
-              id="signup-mobile"
-              type="tel"
-              name="mobile"
-              placeholder="10-digit number"
-              value={formData.mobile}
+              id="signup-password"
+              type={showPassword ? "text" : "password"}
+              name="password"
+              className="premium-input"
+              placeholder="Password"
+              value={formData.password}
               onChange={handleChange}
               disabled={isLoading}
-              maxLength={10}
+              autoComplete="new-password"
+              required
             />
-          </div>
-        </div>
-
-        <div className="login-field">
-          <label>DATE OF BIRTH</label>
-          <div className="login-input-wrap">
-            <input
-              id="signup-dob"
-              type="date"
-              name="dob"
-              value={formData.dob}
-              onChange={handleChange}
-              disabled={isLoading}
-            />
+            <button
+              type="button"
+              className="premium-pw-toggle"
+              onClick={() => setShowPassword((v) => !v)}
+              tabIndex={-1}
+            >
+              {showPassword ? "🙈" : "👁️"}
+            </button>
           </div>
         </div>
       </div>
 
-      {/* ── Enrollment No (half-width) ── */}
-      <div className="signup-row">
-        <div className="login-field">
-          <label>ENROLLMENT NO.</label>
-          <div className="login-input-wrap">
-            <input
-              id="signup-enrollment"
-              type="text"
-              name="enrollment_no"
-              placeholder="Unique enrollment number"
-              value={formData.enrollment_no}
-              onChange={handleChange}
-              disabled={isLoading}
-            />
-          </div>
-        </div>
-
-        <div className="login-field">
-          <label>INSTITUTE NAME *</label>
-          <div className="login-input-wrap">
+      <div style={{ display: "flex", gap: "1rem" }}>
+        {/* Institute */}
+        <div className="premium-input-group" style={{ flex: 1 }}>
+          <label htmlFor="signup-institute">Institute *</label>
+          <div className="premium-input-wrapper">
             <select
               id="signup-institute"
               name="instituteName"
               value={formData.instituteName}
               onChange={handleChange}
               disabled={isLoading}
-              style={{ width: "100%", padding: "10px", borderRadius: "var(--radius-md)", border: "1px solid var(--surface-border)", background: "var(--bg-secondary)", color: "var(--text-primary)" }}
+              style={{ ...inputStyle, appearance: "none" }}
             >
-              <option value="">Select Institute</option>
-              <option value="UVPCE">UVPCE</option>
-              <option value="BSPP">BSPP</option>
-              <option value="VMPatel">VMPatel</option>
+              <option value="" style={{color: "#000"}}>Select Institute</option>
+              <option value="UVPCE" style={{color: "#000"}}>UVPCE</option>
+              <option value="BSPP" style={{color: "#000"}}>BSPP</option>
+              <option value="VMPatel" style={{color: "#000"}}>VMPatel</option>
             </select>
+          </div>
+        </div>
+
+        {/* Role Selector (simplified as a select for space, or buttons) */}
+        <div className="premium-input-group" style={{ flex: 1 }}>
+          <label>Role</label>
+          <div style={{ display: "flex", gap: "0.5rem" }}>
+            <button
+              type="button"
+              onClick={() => handleRoleSelect("student")}
+              style={{ 
+                flex: 1, 
+                padding: "0.75rem", 
+                background: formData.role === "student" ? "var(--premium-accent-glow)" : "rgba(255,255,255,0.05)",
+                border: "1px solid rgba(255,255,255,0.1)",
+                color: "#fff",
+                borderRadius: "8px",
+                cursor: "pointer",
+                transition: "all 0.3s"
+              }}
+            >
+              Student
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRoleSelect("faculty")}
+              style={{ 
+                flex: 1, 
+                padding: "0.75rem", 
+                background: formData.role === "faculty" ? "var(--premium-accent-glow)" : "rgba(255,255,255,0.05)",
+                border: "1px solid rgba(255,255,255,0.1)",
+                color: "#fff",
+                borderRadius: "8px",
+                cursor: "pointer",
+                transition: "all 0.3s"
+              }}
+            >
+              Faculty
+            </button>
           </div>
         </div>
       </div>
 
-      {/* ── Password (full-width with eye toggle) ── */}
-      <div className="login-field full-width">
-        <label>PASSWORD</label>
-        <div className="login-input-wrap password-wrap">
-          <input
-            id="signup-password"
-            type={showPassword ? "text" : "password"}
-            name="password"
-            placeholder="Enter a password"
-            value={formData.password}
-            onChange={handleChange}
-            disabled={isLoading}
-            autoComplete="new-password"
-            required
-          />
-          <button
-            type="button"
-            className="pw-toggle"
-            aria-label={showPassword ? "Hide password" : "Show password"}
-            onClick={() => setShowPassword((v) => !v)}
-            tabIndex={-1}
-          >
-            {showPassword ? "🙈" : "👁️"}
-          </button>
-        </div>
-      </div>
-
-      {/* ── Role selector (toggle buttons) ── */}
-      <div className="login-field full-width">
-        <label>SELECT YOUR ROLE</label>
-        <div className="role-toggle-group" style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            id="role-student"
-            className={`role-toggle-btn ${formData.role === "student" ? "active" : ""}`}
-            onClick={() => handleRoleSelect("student")}
-            disabled={isLoading}
-          >
-            🎓 Student
-          </button>
-          <button
-            type="button"
-            id="role-faculty"
-            className={`role-toggle-btn ${formData.role === "faculty" ? "active" : ""}`}
-            onClick={() => handleRoleSelect("faculty")}
-            disabled={isLoading}
-          >
-            📚 Faculty
-          </button>
-        </div>
-      </div>
-
-      {/* ── Department (faculty only) ── */}
+      {/* Department (faculty only) */}
       {formData.role === "faculty" && (
-        <div className="login-field full-width">
-          <label>DEPARTMENT <span style={{ color: "var(--error)" }}>*</span></label>
-          <div className="login-input-wrap">
+        <div className="premium-input-group">
+          <label htmlFor="signup-department">Department *</label>
+          <div className="premium-input-wrapper">
             <select
               id="signup-department"
               name="department"
@@ -260,32 +233,41 @@ function SignupForm({ onSuccess, onSwitchToLogin }) {
               onChange={handleChange}
               disabled={isLoading}
               required
-              style={{ width: "100%", padding: "10px", borderRadius: "var(--radius-md)", border: "1px solid var(--surface-border)", background: "var(--bg-secondary)", color: "var(--text-primary)" }}
+              style={{ ...inputStyle, appearance: "none" }}
             >
-              <option value="">Select Department</option>
-              <option value="CE">CE – Computer Engineering</option>
-              <option value="IT">IT – Information Technology</option>
-              <option value="Civil">Civil – Civil Engineering</option>
+              <option value="" style={{color: "#000"}}>Select Department</option>
+              <option value="CE" style={{color: "#000"}}>CE – Computer Engineering</option>
+              <option value="IT" style={{color: "#000"}}>IT – Information Technology</option>
+              <option value="Civil" style={{color: "#000"}}>Civil – Civil Engineering</option>
             </select>
           </div>
         </div>
       )}
 
-      {/* ── Submit ── */}
+      {/* Submit */}
       <button
         id="signup-submit"
         type="submit"
-        className="login-btn"
+        className="premium-submit-btn"
         disabled={isLoading}
-        style={{ marginTop: "1rem" }}
       >
         {isLoading ? "Creating Account…" : "Register →"}
       </button>
 
-      <div className="login-hint" style={{ marginTop: "1rem" }}>
+      <div style={{ textAlign: "center", fontSize: "0.875rem", color: "var(--premium-text-muted)" }}>
         <p>
           Already have an account?{" "}
-          <button type="button" className="login-action-link" onClick={onSwitchToLogin}>
+          <button 
+            type="button" 
+            style={{ 
+              background: "none", 
+              border: "none", 
+              color: "var(--premium-blue)", 
+              cursor: "pointer", 
+              fontWeight: 600 
+            }} 
+            onClick={onSwitchToLogin}
+          >
             Sign In
           </button>
         </p>

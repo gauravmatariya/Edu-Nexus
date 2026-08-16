@@ -3,6 +3,7 @@ import backendApi from "../../services/api";
 
 /**
  * LoginForm — login via username + password (NOT email).
+ * Overhauled with premium styles.
  */
 function LoginForm({ onSuccess, onSwitchToSignup }) {
   const [username,     setUsername]     = useState("");
@@ -34,7 +35,7 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
       // Store minimal session identifiers only (JWT + userId + MongoDB _id)
       localStorage.setItem("auth_token",   data.token);
       localStorage.setItem("auth_userId",  data.userId);
-      localStorage.setItem("auth_mongoId", data.mongoId || data._id || "");  // real MongoDB _id for ObjectId references
+      localStorage.setItem("auth_mongoId", data.mongoId || data._id || "");
       localStorage.setItem("auth_name",    data.user?.name  || "");
       localStorage.setItem("auth_username", data.user?.username || username.trim());
       localStorage.setItem("auth_email",   data.user?.email || "");
@@ -51,15 +52,16 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
   };
 
   return (
-    <form className="login-form" onSubmit={handleSubmit} noValidate>
-      {error && <div className="login-error shake">⚠️ {error}</div>}
+    <form className="premium-form" onSubmit={handleSubmit} noValidate>
+      {error && <div className="premium-error shake">⚠️ {error}</div>}
 
       {/* Username */}
-      <div className="login-field full-width">
-        <label>USERNAME</label>
-        <div className="login-input-wrap">
+      <div className="premium-input-group">
+        <label htmlFor="login-username">Username</label>
+        <div className="premium-input-wrapper">
           <input
             id="login-username"
+            className="premium-input"
             type="text"
             placeholder="e.g. john_doe"
             value={username}
@@ -72,11 +74,12 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
       </div>
 
       {/* Password */}
-      <div className="login-field full-width">
-        <label>PASSWORD</label>
-        <div className="login-input-wrap password-wrap">
+      <div className="premium-input-group">
+        <label htmlFor="login-password">Password</label>
+        <div className="premium-input-wrapper">
           <input
             id="login-password"
+            className="premium-input"
             type={showPassword ? "text" : "password"}
             placeholder="Enter your password"
             value={password}
@@ -87,7 +90,7 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
           />
           <button
             type="button"
-            className="pw-toggle"
+            className="premium-pw-toggle"
             aria-label={showPassword ? "Hide password" : "Show password"}
             onClick={() => setShowPassword((v) => !v)}
             tabIndex={-1}
@@ -100,17 +103,26 @@ function LoginForm({ onSuccess, onSwitchToSignup }) {
       <button
         id="login-submit"
         type="submit"
-        className="login-btn"
+        className="premium-submit-btn"
         disabled={isLoading}
-        style={{ marginTop: "1rem" }}
       >
         {isLoading ? "Signing in…" : "Sign In →"}
       </button>
 
-      <div className="login-hint" style={{ marginTop: "1rem" }}>
+      <div style={{ textAlign: "center", fontSize: "0.875rem", color: "var(--premium-text-muted)" }}>
         <p>
           Need an account?{" "}
-          <button type="button" className="login-action-link" onClick={onSwitchToSignup}>
+          <button 
+            type="button" 
+            style={{ 
+              background: "none", 
+              border: "none", 
+              color: "var(--premium-blue)", 
+              cursor: "pointer", 
+              fontWeight: 600 
+            }} 
+            onClick={onSwitchToSignup}
+          >
             Register Here
           </button>
         </p>
