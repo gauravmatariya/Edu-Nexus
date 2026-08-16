@@ -8,6 +8,9 @@ from app.core.config import settings
 from app.services.ai.manager import ai_manager
 import time
 
+import pytest
+
+@pytest.mark.asyncio
 async def test_pipeline():
     print("Testing AI Provider Pipeline...")
     
