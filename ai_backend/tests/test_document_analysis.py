@@ -184,9 +184,12 @@ class TestDocumentErrorHandling:
                 "/api/v1/document/analyze",
                 files={"document": ("test.pdf", MINIMAL_PDF, "application/pdf")},
             )
-            assert res.status_code in (500, 503)
+            # The system was updated to catch LLM errors and gracefully return 200 with 0 modules
+            assert res.status_code == 200
             data = res.json()
-            assert "detail" in data or "error" in data
+            assert "modules" in data
+            assert len(data["modules"]) == 0
+
 
     def test_malformed_pdf_handled_gracefully(self, client):
         malformed = b"This is not a PDF at all."
