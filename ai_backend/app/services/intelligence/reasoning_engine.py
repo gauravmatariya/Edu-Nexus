@@ -11,6 +11,8 @@ from app.services.intelligence.prompt_templates import (
     CONVERSATIONAL_QUERY_PROMPT,
     PREDICTIVE_ANALYSIS_PROMPT,
     ANOMALY_EXPLANATION_PROMPT,
+    RAG_GROUNDED_RESPONSE_PROMPT,
+    INSUFFICIENT_EVIDENCE_RESPONSE,
 )
 
 logger = logging.getLogger("ai_backend.intelligence.reasoning")
@@ -106,3 +108,89 @@ class ReasoningEngine:
         if not context.recent_history:
             return "No recent activity."
         return json.dumps(context.recent_history, default=str)
+
+    async def grounded_chat_completion(
+        self,
+        *,
+        message:           str,
+        context:           InstitutionalContext,
+        history:           List[ChatMessage],
+        live_grounding:    str = "",
+        knowledge_context: str = "",
+        citations:         List[Dict[str, Any]] = None,
+        has_knowledge:     bool = False,
+        insufficient_evidence: bool = False,
+    ) -> str:
+        """
+        Step 5: RAG-grounded chat completion.
+
+        Merges live tool data (live_grounding) and knowledge base context
+        (knowledge_context) into a single structured prompt governed by
+        the Grounding Contract.
+
+        Rules enforced in prompt:
+          - Live data wins for current state
+          - Knowledge wins for definitions/explanations
+          - Never fabricate citations
+          - Insufficient evidence → honest response
+        """
+        # If absolutely no evidence and no context, use insufficient evidence response
+        if insufficient_evidence and not live_grounding and not knowledge_context:
+            return INSUFFICIENT_EVIDENCE_RESPONSE
+
+        # Build section blocks
+        live_data_section = ""
+        if live_grounding:
+            live_data_section = f"LIVE DATA (current authoritative state):\n{live_grounding}"
+        else:
+            live_data_section = "LIVE DATA: Not available for this query."
+
+        knowledge_section = ""
+        if has_knowledge and knowledge_context:
+            knowledge_section = f"KNOWLEDGE BASE (definitions, policies, form explanations):\n{knowledge_context}"
+        elif insufficient_evidence:
+            knowledge_section = (
+                "KNOWLEDGE BASE: No verified EduNexus knowledge found for this query.\n"
+                "Do not invent definitions or policy rules."
+            )
+        else:
+            knowledge_section = "KNOWLEDGE BASE: Not applicable for this query."
+
+        # Append citations summary if available
+        if citations:
+            cit_lines = ["\nCITATIONS (use these exact references, no others):"]
+            for i, cit in enumerate(citations[:3], 1):
+                fname = cit.get("source_filename", "")
+                section = cit.get("section", "")
+                cit_lines.append(
+                    f"  [{i}] {cit.get('title', 'EduNexus Document')}"
+                    + (f" (File: {fname})" if fname else "")
+                    + (f" — Section: {section}" if section else "")
+                )
+            knowledge_section += "\n" + "\n".join(cit_lines)
+
+        system_prompt = RAG_GROUNDED_RESPONSE_PROMPT.format(
+            role              = context.role,
+            department        = context.department or "Not specified",
+            workspace_context = self._format_workspace(context),
+            live_data_section = live_data_section,
+            knowledge_section = knowledge_section,
+            history           = "\n".join([f"{m.role}: {m.content}" for m in history[-5:]]),
+        )
+
+        try:
+            start_time = time.time()
+            response_text = await self.provider.chat_completion(
+                system_prompt=system_prompt,
+                user_message=message,
+            )
+            logger.info(
+                "[ReasoningEngine] Grounded chat in %.2fs | live=%s | knowledge=%s",
+                time.time() - start_time,
+                bool(live_grounding),
+                has_knowledge,
+            )
+            return response_text
+        except Exception as e:
+            logger.error("[ReasoningEngine] Grounded chat failed: %s", e)
+            return "I apologize, but I encountered an error while processing your request."

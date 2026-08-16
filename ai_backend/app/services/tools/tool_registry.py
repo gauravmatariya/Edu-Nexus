@@ -41,6 +41,7 @@ class ToolCategory(str, Enum):
     FORM       = "FORM"
     SUBMISSION = "SUBMISSION"
     ACADEMIC   = "ACADEMIC"
+    KNOWLEDGE  = "KNOWLEDGE"   # Step 5: RAG knowledge tools
 
 
 # ── Risk Levels ───────────────────────────────────────────────────────────
@@ -154,7 +155,11 @@ from .tool_schemas import (
     SubmissionStatusInput, SubmissionStatusOutput,
     AcademicYearOutput,
     InstituteGetCurrentOutput,
+    # Step 5: Knowledge tools
+    KnowledgeSearchInput, KnowledgeGetInput,
+    KnowledgeSearchOutput, KnowledgeChunkRecord,
 )
+from .knowledge_tools import knowledge_search_execute, knowledge_get_execute
 
 
 def _build_user_context(agent_context: Dict[str, Any]) -> Dict[str, Any]:
@@ -373,7 +378,55 @@ tool_registry.register(ToolDefinition(
     execute     = _institute_get_current,
 ))
 
+# ── Step 5: Knowledge Tools ───────────────────────────────────────────────────
+
+
+async def _knowledge_search(ctx: Dict[str, Any], args: Dict[str, Any]) -> Dict[str, Any]:
+    return await knowledge_search_execute(agent_context=ctx, args=args)
+
+
+async def _knowledge_get(ctx: Dict[str, Any], args: Dict[str, Any]) -> Dict[str, Any]:
+    return await knowledge_get_execute(agent_context=ctx, args=args)
+
+
+tool_registry.register(ToolDefinition(
+    name         = "knowledge.search",
+    description  = (
+        "Search the EduNexus Knowledge Base for documentation, form definitions, "
+        "field explanations, policies, templates, and approved institutional knowledge. "
+        "Use for 'what does this mean', 'how does this work', 'is this field mandatory' queries. "
+        "Input: query, optional module_id/form_id/department for scoped retrieval."
+    ),
+    category     = ToolCategory.KNOWLEDGE,
+    version      = "1.0",
+    read_only    = True,
+    risk_level   = RiskLevel.READ,
+    input_schema  = KnowledgeSearchInput,
+    output_schema = KnowledgeSearchOutput,
+    required_capabilities = ["canReadData"],
+    timeout_ms   = 6000,
+    execute      = _knowledge_search,
+))
+
+tool_registry.register(ToolDefinition(
+    name         = "knowledge.get",
+    description  = (
+        "Retrieve a specific knowledge chunk by chunk_id. "
+        "Scope is always validated — cannot retrieve chunks from other institutes. "
+        "Use when a precise knowledge chunk ID is already known from a prior search."
+    ),
+    category     = ToolCategory.KNOWLEDGE,
+    version      = "1.0",
+    read_only    = True,
+    risk_level   = RiskLevel.READ,
+    input_schema  = KnowledgeGetInput,
+    required_capabilities = ["canReadData"],
+    timeout_ms   = 4000,
+    execute      = _knowledge_get,
+))
+
 logger.info(
-    "[ToolRegistry] Step 4 tools registered: %s",
+    "[ToolRegistry] Step 4+5 tools registered (%d total): %s",
+    len(tool_registry.names()),
     ", ".join(tool_registry.names()),
 )

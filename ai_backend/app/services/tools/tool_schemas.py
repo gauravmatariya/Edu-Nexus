@@ -250,3 +250,69 @@ class ToolResult(BaseModel):
     error:     Optional[str]     = None
     error_code: Optional[str]    = None
     duration_ms: Optional[float] = None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Step 5: Knowledge Tools
+# ─────────────────────────────────────────────────────────────────────────────
+
+class KnowledgeSearchInput(BaseModel):
+    """
+    Input for knowledge.search tool.
+
+    SECURITY: institute_id is NOT accepted here — it is always sourced
+    from agent_context by the tool executor.
+    """
+    query:        str            = Field(..., min_length=1, max_length=500)
+    module_id:    Optional[str]  = Field(default=None, max_length=200)
+    form_id:      Optional[str]  = Field(default=None, max_length=200)
+    department:   Optional[str]  = Field(default=None, max_length=200)
+    source_types: Optional[List[str]] = None   # filter by KnowledgeSourceType values
+    top_k:        int            = Field(default=5, ge=1, le=10)   # max 10, never expose all chunks
+
+
+class KnowledgeGetInput(BaseModel):
+    """
+    Input for knowledge.get tool — retrieve a specific chunk by ID.
+
+    Scope validation is always performed server-side.
+    """
+    chunk_id:     Optional[str] = Field(default=None, max_length=200)
+    knowledge_id: Optional[str] = Field(default=None, max_length=200)
+
+    @field_validator("chunk_id", "knowledge_id", mode="before")
+    @classmethod
+    def strip_input(cls, v: Optional[str]) -> Optional[str]:
+        return v.strip() if v else None
+
+
+class KnowledgeChunkRecord(BaseModel):
+    """
+    Safe chunk record returned by knowledge tools.
+    Contains NO raw database IDs or internal implementation details.
+    All citations must originate from this model — never fabricated.
+    """
+    chunk_id:         str
+    title:            str
+    text_preview:     str           # first 200 chars
+    section:          Optional[str] = None
+    page:             Optional[int] = None
+    source_type:      str
+    source_authority: str
+    source_filename:  Optional[str] = None
+    version:          int           = 1
+    semantic_score:   float         = 0.0
+    rerank_score:     float         = 0.0
+
+    # Never include: knowledge_id internals, institute_id, user_id (private scope data)
+
+
+class KnowledgeSearchOutput(BaseModel):
+    """Output returned by knowledge.search tool."""
+    chunks:         List[KnowledgeChunkRecord] = []
+    total_found:    int                        = 0
+    search_method:  str                        = "hybrid"   # "semantic" | "lexical" | "hybrid" | "fallback"
+    has_results:    bool                       = False
+    query_used:     str                        = ""
+    insufficient_evidence: bool                = False
+

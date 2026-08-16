@@ -511,3 +511,204 @@ async def get_knowledge_graph(
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Step 5: Ingestion Endpoints ────────────────────────────────────────────────
+
+from fastapi import File, UploadFile, Form
+from typing import Optional
+
+
+class IngestTextRequest(BaseModel):
+    title:        str
+    content:      str
+    source_type:  str = "UPLOADED_DOCUMENT"
+    institute_id: str
+    department:   Optional[str] = None
+    module_id:    Optional[str] = None
+    form_id:      Optional[str] = None
+    scope_level:  str = "institute"
+    created_by:   Optional[str] = None
+
+
+@router.post(
+    "/ingest/text",
+    tags=["Step 5 Knowledge Ingestion"],
+    dependencies=[Depends(verify_api_key)],
+    summary="Ingest plain text or documentation into the Knowledge Base",
+)
+async def ingest_text_knowledge(
+    request: IngestTextRequest = Body(...),
+) -> dict:
+    """
+    Ingest structured text (documentation, field definitions, policies) into
+    the EduNexus Knowledge Base. The content is chunked, embedded in ChromaDB,
+    and stored in MongoDB with full lifecycle management.
+
+    - `source_type`: One of SYSTEM_DOCUMENTATION, FORM_DEFINITION, FIELD_DEFINITION,
+      MODULE_DOCUMENTATION, POLICY, TEMPLATE, INSTITUTE_DOCUMENT, APPROVED_KNOWLEDGE,
+      HISTORICAL_REFERENCE, HELP_CONTENT, UPLOADED_DOCUMENT
+    - `scope_level`: global | institute | department | module | form
+    - `institute_id`: Required for institute-scoped and below
+    """
+    from app.services.knowledge.ingestion_pipeline import ingest_document
+    from app.services.knowledge.knowledge_document import (
+        KnowledgeScope, KnowledgeScopeLevel, KnowledgeSourceType
+    )
+
+    try:
+        source_type = KnowledgeSourceType(request.source_type)
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid source_type '{request.source_type}'. Valid values: "
+                   f"{[e.value for e in KnowledgeSourceType]}"
+        )
+
+    try:
+        scope_level = KnowledgeScopeLevel(request.scope_level)
+    except ValueError:
+        scope_level = KnowledgeScopeLevel.INSTITUTE
+
+    scope = KnowledgeScope(
+        level        = scope_level,
+        institute_id = request.institute_id,
+        department   = request.department,
+        module_id    = request.module_id,
+        form_id      = request.form_id,
+    )
+
+    try:
+        doc, chunk_count = await ingest_document(
+            text_content     = request.content,
+            filename         = f"{request.title.replace(' ', '_')}.txt",
+            mime_type        = "text/plain",
+            source_type      = source_type,
+            title            = request.title,
+            scope            = scope,
+            created_by       = request.created_by,
+        )
+        return {
+            "success":       True,
+            "knowledge_id":  doc.knowledge_id,
+            "title":         doc.title,
+            "status":        doc.status.value,
+            "indexing_status": doc.indexing_status.value,
+            "chunk_count":   chunk_count,
+            "version":       doc.version,
+            "source_authority": doc.source_authority.value,
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
+
+
+@router.post(
+    "/ingest/file",
+    tags=["Step 5 Knowledge Ingestion"],
+    dependencies=[Depends(verify_api_key)],
+    summary="Upload a file (PDF, XLSX) into the Knowledge Base",
+)
+async def ingest_file_knowledge(
+    file:         UploadFile = File(...),
+    title:        str        = Form(...),
+    institute_id: str        = Form(...),
+    source_type:  str        = Form("UPLOADED_DOCUMENT"),
+    scope_level:  str        = Form("institute"),
+    department:   Optional[str] = Form(None),
+    module_id:    Optional[str] = Form(None),
+    form_id:      Optional[str] = Form(None),
+    created_by:   Optional[str] = Form(None),
+) -> dict:
+    """
+    Upload a PDF or Excel file into the Knowledge Base.
+
+    PDF files are parsed with PyMuPDF + pdfplumber.
+    Excel files are parsed with openpyxl.
+    OCR is automatically applied for scanned PDFs.
+    """
+    from app.services.knowledge.ingestion_pipeline import ingest_document
+    from app.services.knowledge.knowledge_document import (
+        KnowledgeScope, KnowledgeScopeLevel, KnowledgeSourceType
+    )
+
+    # Read file
+    file_bytes = await file.read()
+    if len(file_bytes) == 0:
+        raise HTTPException(status_code=422, detail="Uploaded file is empty.")
+
+    try:
+        source_type_enum = KnowledgeSourceType(source_type)
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"Invalid source_type: {source_type}")
+
+    try:
+        scope_level_enum = KnowledgeScopeLevel(scope_level)
+    except ValueError:
+        scope_level_enum = KnowledgeScopeLevel.INSTITUTE
+
+    scope = KnowledgeScope(
+        level        = scope_level_enum,
+        institute_id = institute_id,
+        department   = department,
+        module_id    = module_id,
+        form_id      = form_id,
+    )
+
+    try:
+        doc, chunk_count = await ingest_document(
+            file_bytes  = file_bytes,
+            filename    = file.filename or "upload.pdf",
+            mime_type   = file.content_type or "application/octet-stream",
+            source_type = source_type_enum,
+            title       = title,
+            scope       = scope,
+            created_by  = created_by,
+        )
+        return {
+            "success":         True,
+            "knowledge_id":    doc.knowledge_id,
+            "title":           doc.title,
+            "filename":        file.filename,
+            "status":          doc.status.value,
+            "indexing_status": doc.indexing_status.value,
+            "chunk_count":     chunk_count,
+            "version":         doc.version,
+            "source_authority": doc.source_authority.value,
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"File ingestion failed: {str(e)}")
+
+
+@router.post(
+    "/invalidate",
+    tags=["Step 5 Knowledge Ingestion"],
+    dependencies=[Depends(verify_api_key)],
+    summary="Invalidate all knowledge documents linked to a deleted entity",
+)
+async def invalidate_entity_knowledge(
+    entity_type:  str = Body(..., embed=False),
+    entity_id:    str = Body(..., embed=False),
+    institute_id: str = Body(..., embed=False),
+) -> dict:
+    """
+    When a module, form, or document is deleted/moved to bin,
+    call this endpoint to mark linked knowledge as INVALIDATED.
+    INVALIDATED knowledge never appears in normal retrieval.
+    """
+    from app.services.knowledge.ingestion_pipeline import invalidate_knowledge_for_entity
+
+    count = await invalidate_knowledge_for_entity(
+        entity_type  = entity_type,
+        entity_id    = entity_id,
+        institute_id = institute_id,
+    )
+    return {
+        "success":   True,
+        "invalidated_count": count,
+        "entity_type": entity_type,
+        "entity_id":   entity_id,
+    }
