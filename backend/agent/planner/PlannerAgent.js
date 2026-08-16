@@ -78,6 +78,20 @@ class PlannerAgent {
   }
 }
 
+// ── Build Tool Catalog for LLM Prompt ────────────────────────────────────
+
+function buildToolCatalog(registry) {
+  try {
+    const tools = registry.list();
+    if (!tools.length) return "  (none registered yet)";
+    return tools.map(t =>
+      `  - ${t.name}: ${t.description ? t.description.substring(0, 100) : ""}${t.riskLevel ? ` [${t.riskLevel.toUpperCase()}]` : ""}`
+    ).join("\n");
+  } catch {
+    return "  (tool catalog unavailable)";
+  }
+}
+
 // ── Build Planner Prompt ──────────────────────────────────────────────────
 
 function buildPlannerPrompt(context, intentResult) {
@@ -122,7 +136,24 @@ APPLICATION CONTEXT:
 ${convSummary ? `\nCONVERSATION CONTEXT:\n${convSummary}` : ""}
 
 AVAILABLE AGENTS: ${availableAgents.length > 0 ? availableAgents.join(", ") : "supervisor"}
-AVAILABLE TOOLS: ${availableTools.length > 0 ? availableTools.join(", ") : "get_current_user_context"}
+
+AVAILABLE TOOLS (Step 4 — Read-Only):
+${buildToolCatalog(toolRegistry)}
+
+TOOL USAGE GUIDANCE:
+- user.get_current: Use to confirm who the user is
+- faculty.get_current: Use when user is asking about their own faculty profile
+- faculty.search: Use to find faculty by name or department
+- module.list: Use to show available modules to the user
+- module.get: Use when you need the specific fields of a module (for form inspection)
+- submission.list: Use to retrieve the user's actual submission records
+- submission.status: Use FIRST for completion/count questions (faster, returns summary only)
+- academic_year.get_current: Use when academic year context is needed
+- institute.get_current: Use for institute-level information
+
+IMPORTANT: submission.status is preferred over submission.list for count/summary questions.
+IMPORTANT: If user asks "show incomplete submissions", use submission.list with status filter.
+IMPORTANT: If user asks "how many incomplete", use submission.status.
 
 VALID STEP TYPES: context_analysis, data_retrieval, data_analysis, form_inspection, field_mapping, validation, generate_output, verify_output, clarification_request, user_confirmation, respond, workflow_step
 

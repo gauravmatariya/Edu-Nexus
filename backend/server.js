@@ -267,6 +267,14 @@ app.use("/api/chat", chatRoutes);
 const agentRoutes = require("./routes/agent");
 app.use("/api/agent", agentRoutes);
 
+// ── Step 4: Internal AI Tool Endpoints (service-to-service only) ──────────
+// Requires x-internal-api-key header. NOT a public endpoint.
+// Called by the Python Tool Layer via NodeInternalClient.
+const internalAIRoutes = require("./routes/internalAI");
+app.use("/internal/ai", internalAIRoutes);
+
+
+
 // Institutional Intelligence Analytics
 const analyticsRoutes = require("./routes/analytics");
 app.use("/api/analytics", analyticsRoutes);

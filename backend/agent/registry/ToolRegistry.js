@@ -22,8 +22,9 @@
 
 "use strict";
 
-const { RISK_LEVELS } = require("../permissions/PermissionResolver");
+const { RISK_LEVELS, PERMISSIONS } = require("../permissions/PermissionResolver");
 const { AgentErrors } = require("../errors/AgentErrors");
+
 
 class ToolRegistry {
   constructor() {
@@ -184,4 +185,309 @@ globalRegistry.register({
   },
 });
 
+
+// ── Step 4: EduNexus Data Tools ───────────────────────────────────────────
+// All tools below are READ-ONLY. They call internal Node endpoints via
+// NodeInternalClient with the established x-internal-api-key mechanism.
+// The LLM selects tool names from this registry — it cannot invent names.
+// Institute scope is always enforced server-side.
+
+const { nodeClient } = require("../tools/NodeInternalClient");
+const { ToolAuditLogger } = require("../tools/ToolAuditLogger");
+
+/**
+ * Build the user_context payload from AgentContext.
+ * SECURITY: institute/user identity always comes from the trusted context,
+ * NEVER from LLM-supplied arguments.
+ */
+function buildUserContext(context) {
+  return {
+    userId:        context.user?.id        || context.user?.userId || "",
+    role:          context.user?.role      || "student",
+    instituteName: context.user?.instituteId || context.user?.instituteName || "",
+    department:    context.user?.departmentId || context.user?.department || "",
+  };
+}
+
+// ── user.get_current ──────────────────────────────────────────────────────
+globalRegistry.register({
+  name:        "user.get_current",
+  description: "Returns safe, non-sensitive identity information for the currently authenticated user (name, role, institute, department). Does NOT return passwords, tokens, or credentials.",
+  version:     "1.0",
+  category:    "IDENTITY",
+  permissions: [],
+  riskLevel:   RISK_LEVELS.READ,
+  readOnly:    true,
+  timeout:     5000,
+  inputSchema:  {},
+  outputSchema: {
+    user_id: "string", display_name: "string", role: "string",
+    institute_id: "string", department: "string",
+  },
+  execute: async (context, _args) => {
+    ToolAuditLogger.executionStarted({ toolName: "user.get_current", userId: context.user?.id });
+    const result = await nodeClient.post("/internal/ai/user/current", {
+      user_context: buildUserContext(context),
+    });
+    ToolAuditLogger.executionCompleted({ toolName: "user.get_current", userId: context.user?.id });
+    return result.user;
+  },
+});
+
+// ── faculty.get_current ───────────────────────────────────────────────────
+globalRegistry.register({
+  name:        "faculty.get_current",
+  description: "Returns the faculty profile of the currently authenticated user. Only available when role=faculty.",
+  version:     "1.0",
+  category:    "FACULTY",
+  permissions: [PERMISSIONS.FACULTY_READ],
+  riskLevel:   RISK_LEVELS.READ,
+  readOnly:    true,
+  timeout:     5000,
+  inputSchema:  {},
+  outputSchema: {
+    user_id: "string", display_name: "string", department: "string", institute_id: "string",
+  },
+  execute: async (context, _args) => {
+    ToolAuditLogger.executionStarted({ toolName: "faculty.get_current", userId: context.user?.id });
+    const result = await nodeClient.post("/internal/ai/user/current", {
+      user_context: buildUserContext(context),
+    });
+    ToolAuditLogger.executionCompleted({ toolName: "faculty.get_current", userId: context.user?.id });
+    // Return faculty-framed view of current user
+    return {
+      faculty_id:    result?.user?.user_id,
+      name:          result?.user?.display_name,
+      department:    result?.user?.department,
+      institute_id:  result?.user?.institute_id,
+      role:          result?.user?.role,
+    };
+  },
+});
+
+// ── faculty.search ────────────────────────────────────────────────────────
+globalRegistry.register({
+  name:        "faculty.search",
+  description: "Search faculty members within the current institute. Filters: query (name/email), department. Results are always scoped to the authenticated user's institute.",
+  version:     "1.0",
+  category:    "FACULTY",
+  permissions: [PERMISSIONS.FACULTY_READ],
+  riskLevel:   RISK_LEVELS.READ,
+  readOnly:    true,
+  timeout:     8000,
+  inputSchema: {
+    query:       { type: "string",  optional: true, maxLength: 100 },
+    department:  { type: "string",  optional: true, maxLength: 100 },
+    page:        { type: "integer", optional: true, min: 1 },
+    page_size:   { type: "integer", optional: true, min: 1, max: 50 },
+  },
+  outputSchema: {
+    results: "array", total: "number", page: "number", page_size: "number", has_more: "boolean",
+  },
+  execute: async (context, args) => {
+    ToolAuditLogger.executionStarted({ toolName: "faculty.search", userId: context.user?.id });
+    // Input sanitization: only pass whitelisted fields
+    const input = {};
+    if (typeof args.query      === "string") input.query      = args.query.substring(0, 100);
+    if (typeof args.department === "string") input.department = args.department.substring(0, 100);
+    if (typeof args.page      === "number")  input.page      = Math.max(1, Math.floor(args.page));
+    if (typeof args.page_size === "number")  input.page_size = Math.min(50, Math.max(1, Math.floor(args.page_size)));
+
+    const result = await nodeClient.post("/internal/ai/faculty/search", {
+      user_context: buildUserContext(context),
+      input,
+    });
+    ToolAuditLogger.executionCompleted({ toolName: "faculty.search", userId: context.user?.id });
+    return result;
+  },
+});
+
+// ── module.list ───────────────────────────────────────────────────────────
+globalRegistry.register({
+  name:        "module.list",
+  description: "Lists modules visible to the current user according to role-based visibility rules. Returns module metadata (no full field definitions). Filters: status.",
+  version:     "1.0",
+  category:    "MODULE",
+  permissions: [PERMISSIONS.MODULE_READ],
+  riskLevel:   RISK_LEVELS.READ,
+  readOnly:    true,
+  timeout:     8000,
+  inputSchema: {
+    status:    { type: "string",  optional: true },
+    page:      { type: "integer", optional: true, min: 1 },
+    page_size: { type: "integer", optional: true, min: 1, max: 50 },
+  },
+  outputSchema: {
+    results: "array", total: "number", page: "number", has_more: "boolean",
+  },
+  execute: async (context, args) => {
+    ToolAuditLogger.executionStarted({ toolName: "module.list", userId: context.user?.id });
+    const input = {};
+    if (typeof args.status    === "string") input.status    = args.status.trim().substring(0, 30);
+    if (typeof args.page      === "number") input.page      = Math.max(1, Math.floor(args.page));
+    if (typeof args.page_size === "number") input.page_size = Math.min(50, Math.max(1, Math.floor(args.page_size)));
+
+    const result = await nodeClient.post("/internal/ai/module/list", {
+      user_context: buildUserContext(context),
+      input,
+    });
+    ToolAuditLogger.executionCompleted({ toolName: "module.list", userId: context.user?.id });
+    return result;
+  },
+});
+
+// ── module.get ────────────────────────────────────────────────────────────
+globalRegistry.register({
+  name:        "module.get",
+  description: "Returns a single module with its full field definitions (field names, labels, types, required status, validation rules). Used when the AI needs to know form fields. Scope is always enforced.",
+  version:     "1.0",
+  category:    "MODULE",
+  permissions: [PERMISSIONS.MODULE_READ],
+  riskLevel:   RISK_LEVELS.READ,
+  readOnly:    true,
+  timeout:     8000,
+  inputSchema: {
+    module_id: { type: "string", required: true, maxLength: 100 },
+  },
+  outputSchema: {
+    module: "object|null",
+  },
+  execute: async (context, args) => {
+    ToolAuditLogger.executionStarted({ toolName: "module.get", userId: context.user?.id });
+    if (!args.module_id || typeof args.module_id !== "string") {
+      throw Object.assign(new Error("module.get requires module_id"), { code: "INVALID_INPUT" });
+    }
+    const result = await nodeClient.post("/internal/ai/module/get", {
+      user_context: buildUserContext(context),
+      input: { module_id: String(args.module_id).trim().substring(0, 100) },
+    });
+    ToolAuditLogger.executionCompleted({ toolName: "module.get", userId: context.user?.id });
+    return result;
+  },
+});
+
+// ── submission.list ───────────────────────────────────────────────────────
+globalRegistry.register({
+  name:        "submission.list",
+  description: "Lists module submissions/assignments scoped to the authorized user. Faculty see their own; admins can filter by faculty_id. Filters: module_id, status, faculty_id (admin only).",
+  version:     "1.0",
+  category:    "SUBMISSION",
+  permissions: [PERMISSIONS.SUBMISSION_READ],
+  riskLevel:   RISK_LEVELS.READ,
+  readOnly:    true,
+  timeout:     10000,
+  inputSchema: {
+    module_id:  { type: "string",  optional: true, maxLength: 100 },
+    status:     { type: "string",  optional: true },
+    faculty_id: { type: "string",  optional: true, maxLength: 100 },
+    page:       { type: "integer", optional: true, min: 1 },
+    page_size:  { type: "integer", optional: true, min: 1, max: 50 },
+  },
+  outputSchema: {
+    results: "array", total: "number", page: "number", has_more: "boolean",
+  },
+  execute: async (context, args) => {
+    ToolAuditLogger.executionStarted({ toolName: "submission.list", userId: context.user?.id });
+    const input = {};
+    if (typeof args.module_id  === "string") input.module_id  = args.module_id.trim().substring(0, 100);
+    if (typeof args.status     === "string") input.status     = args.status.trim().substring(0, 30);
+    if (typeof args.faculty_id === "string") input.faculty_id = args.faculty_id.trim().substring(0, 100);
+    if (typeof args.page       === "number") input.page       = Math.max(1, Math.floor(args.page));
+    if (typeof args.page_size  === "number") input.page_size  = Math.min(50, Math.max(1, Math.floor(args.page_size)));
+
+    const result = await nodeClient.post("/internal/ai/submission/list", {
+      user_context: buildUserContext(context),
+      input,
+    });
+    ToolAuditLogger.executionCompleted({ toolName: "submission.list", userId: context.user?.id });
+    return result;
+  },
+});
+
+// ── submission.status ─────────────────────────────────────────────────────
+globalRegistry.register({
+  name:        "submission.status",
+  description: "Returns a compact completion summary: total, submitted, in_progress, pending, incomplete, completion_percentage. Scoped to authorized user. Optional filter: module_id.",
+  version:     "1.0",
+  category:    "SUBMISSION",
+  permissions: [PERMISSIONS.SUBMISSION_READ],
+  riskLevel:   RISK_LEVELS.READ,
+  readOnly:    true,
+  timeout:     8000,
+  inputSchema: {
+    module_id:  { type: "string", optional: true, maxLength: 100 },
+    faculty_id: { type: "string", optional: true, maxLength: 100 },
+  },
+  outputSchema: {
+    status: {
+      total: "number", submitted: "number", in_progress: "number",
+      pending: "number", incomplete: "number", completion_percentage: "number",
+    },
+  },
+  execute: async (context, args) => {
+    ToolAuditLogger.executionStarted({ toolName: "submission.status", userId: context.user?.id });
+    const input = {};
+    if (typeof args.module_id  === "string") input.module_id  = args.module_id.trim().substring(0, 100);
+    if (typeof args.faculty_id === "string") input.faculty_id = args.faculty_id.trim().substring(0, 100);
+
+    const result = await nodeClient.post("/internal/ai/submission/status", {
+      user_context: buildUserContext(context),
+      input,
+    });
+    ToolAuditLogger.executionCompleted({ toolName: "submission.status", userId: context.user?.id });
+    return result;
+  },
+});
+
+// ── academic_year.get_current ─────────────────────────────────────────────
+globalRegistry.register({
+  name:        "academic_year.get_current",
+  description: "Returns the current academic year and year type (semester/annual) for the user's institute from the real InstitutionConfig. Does not hard-code any year value.",
+  version:     "1.0",
+  category:    "ACADEMIC",
+  permissions: [PERMISSIONS.MODULE_READ],
+  riskLevel:   RISK_LEVELS.READ,
+  readOnly:    true,
+  timeout:     5000,
+  inputSchema:  {},
+  outputSchema: {
+    academic_year: { current_year: "string|null", year_type: "string|null" },
+  },
+  execute: async (context, _args) => {
+    ToolAuditLogger.executionStarted({ toolName: "academic_year.get_current", userId: context.user?.id });
+    const result = await nodeClient.post("/internal/ai/academic-year/current", {
+      user_context: buildUserContext(context),
+    });
+    ToolAuditLogger.executionCompleted({ toolName: "academic_year.get_current", userId: context.user?.id });
+    return result.academic_year;
+  },
+});
+
+// ── institute.get_current ─────────────────────────────────────────────────
+globalRegistry.register({
+  name:        "institute.get_current",
+  description: "Returns safe information about the current user's institute: name, academic year, program types, accreditation frameworks. Never exposes internal config or API keys.",
+  version:     "1.0",
+  category:    "INSTITUTE",
+  permissions: [PERMISSIONS.MODULE_READ],
+  riskLevel:   RISK_LEVELS.READ,
+  readOnly:    true,
+  timeout:     5000,
+  inputSchema:  {},
+  outputSchema: {
+    institute: {
+      institute_id: "string", display_name: "string", academic_year: "string|null",
+    },
+  },
+  execute: async (context, _args) => {
+    ToolAuditLogger.executionStarted({ toolName: "institute.get_current", userId: context.user?.id });
+    const result = await nodeClient.post("/internal/ai/institute/current", {
+      user_context: buildUserContext(context),
+    });
+    ToolAuditLogger.executionCompleted({ toolName: "institute.get_current", userId: context.user?.id });
+    return result.institute;
+  },
+});
+
 module.exports = { ToolRegistry, globalRegistry };
+

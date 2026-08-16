@@ -150,8 +150,21 @@ function validateStep(step, context, errors, warnings) {
   // Tool must exist (if referenced)
   if (step.toolName) {
     if (!toolRegistry.has(step.toolName)) {
-      // Not a hard error — step will be BLOCKED at execution time
-      warnings.push(`${prefix}: tool "${step.toolName}" is not registered — step will be BLOCKED`);
+      // Step 4: If the tool name looks like a known category (has a dot),
+      // it's a registration failure that must be a hard error, not just a warning.
+      // e.g. "module.list" spelled wrong, or a hallucinated "database.query"
+      const KNOWN_PREFIXES = ["user.", "faculty.", "module.", "submission.", "academic_year.", "institute.", "form.", "student.", "get_current"];
+      const looksReal = KNOWN_PREFIXES.some(p => step.toolName.startsWith(p));
+      if (looksReal) {
+        errors.push(
+          `${prefix}: tool "${step.toolName}" is not registered. Valid tools: ${toolRegistry.list().map(t => t.name).join(", ")}`
+        );
+      } else {
+        // Truly unknown name (e.g., "shell.execute", "database.query") — also block
+        errors.push(
+          `${prefix}: tool "${step.toolName}" is not registered and is not a valid EduNexus tool name`
+        );
+      }
     }
   }
 
