@@ -36,6 +36,13 @@ from app.services.agents.agent_registry import agent_registry
 from app.services.agents.task_graph import TaskGraph, TaskNode
 from app.services.ai.provider_registry import ModelCapability
 from app.services.ai.model_router import model_router, TaskRequirement
+from app.services.verification import (
+    response_grounding_gate,
+    checkpoint_manager,
+    VerificationEvidence,
+    VerificationResult,
+    TaskFinalStatus
+)
 
 logger = logging.getLogger("ai_backend.agents.supervisor")
 
@@ -176,7 +183,7 @@ class SupervisorAgent(BaseAgent):
                 result = await self._run_complex(ctx, task_types)
             
             # 4. Build final response
-            return self._build_final_response(ctx, result)
+            return await self._build_final_response(ctx, result)
         
         except BudgetExceededError as e:
             logger.warning(f"[Supervisor] Budget exceeded for task {ctx.task_id}: {e}")
@@ -365,16 +372,23 @@ class SupervisorAgent(BaseAgent):
         
         return nodes
 
-    def _build_final_response(self, ctx: TaskContext, results: Dict) -> Dict:
-        """Build the final API response dict."""
+    async def _build_final_response(self, ctx: TaskContext, results: Dict) -> Dict:
+        """Build the final API response dict with GroundingGate."""
         # Get the synthesized response text
         response_text = ""
-        for key in ("final_response", "response"):
-            if key in results and isinstance(results[key], dict):
-                resp_data = results[key].get("data", {})
-                if "response_text" in resp_data:
+        evidence_pool: List[VerificationEvidence] = []
+        verification_results: List[VerificationResult] = []
+        
+        for key, result in results.items():
+            if isinstance(result, dict):
+                resp_data = result.get("data", {})
+                if key in ("final_response", "response") and "response_text" in resp_data:
                     response_text = resp_data["response_text"]
-                    break
+                # Collect evidence and verification results if present
+                if "evidence_list" in resp_data:
+                    evidence_pool.extend(resp_data["evidence_list"])
+                if "verification_result" in resp_data:
+                    verification_results.append(resp_data["verification_result"])
         
         if not response_text:
             # Fallback: compile from findings
@@ -390,10 +404,29 @@ class SupervisorAgent(BaseAgent):
             if isinstance(r, dict):
                 all_warnings.extend(r.get("warnings", []))
         
+        # Apply Step 10 Grounding Gate
+        gate_result = response_grounding_gate.apply(
+            task_id=ctx.task_id,
+            proposed_response=response_text,
+            evidence_pool=evidence_pool,
+            verification_results=verification_results,
+        )
+        
+        # Get actual final status from checkpoints
+        checkpoints = await checkpoint_manager.get_checkpoints(ctx.task_id)
+        final_status = checkpoint_manager.get_task_final_status(checkpoints)
+        if final_status == TaskFinalStatus.NOT_VERIFIED:
+            # Fallback to gate estimate
+            final_status = gate_result.final_task_status
+        
+        # Merge warnings
+        final_warnings = list(set(all_warnings + gate_result.warnings_added))
+        
         return {
             "task_id": ctx.task_id,
-            "response": response_text,
-            "success": True,
+            "response": gate_result.grounded_response,
+            "success": final_status in (TaskFinalStatus.COMPLETED, TaskFinalStatus.COMPLETED_WITH_WARNINGS),
+            "status": final_status.value,
             "budget_usage": ctx.budget.usage_summary(),
             "warnings": list(set(all_warnings))[:10],
             "agent_trace": [

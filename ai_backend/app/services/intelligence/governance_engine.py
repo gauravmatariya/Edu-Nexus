@@ -42,6 +42,30 @@ class GovernanceEngine:
             return False
 
     @staticmethod
+    async def log_verification(
+        task_id: str,
+        user_id: str,
+        institute_id: str,
+        status: str,
+        evidence_count: int,
+        details: Dict[str, Any] = None,
+    ) -> bool:
+        """Logs a verification or self-repair event."""
+        full_details = details or {}
+        full_details.update({
+            "task_id": task_id,
+            "evidence_count": evidence_count,
+            "verification_status": status,
+        })
+        return await GovernanceEngine.log_action(
+            action=f"VERIFICATION_{status.upper()}",
+            user_id=user_id,
+            institute_id=institute_id,
+            details=full_details,
+            severity="Info" if status == "COMPLETED" else "Warning"
+        )
+
+    @staticmethod
     async def get_audit_trail(institute_id: str, limit: int = 100) -> List[AuditEntry]:
         """Retrieves the recent audit trail for an institution."""
         db = get_db()

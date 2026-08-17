@@ -1,0 +1,344 @@
+# Step 10 — Implementation Plan: Verification + Self-Validation + Error Recovery + Anti-Hallucination
+
+## Overview
+
+Step 10 transforms the EduNexus Copilot from a **trust-the-model** system to a **verify-before-report** system.
+
+The core shift:
+```
+BEFORE (Steps 1-9):   PLAN → EXECUTE → ANSWER
+AFTER  (Step 10):     PLAN → EXECUTE → VERIFY → DETECT → RECOVER → RE-VERIFY → FINAL RESULT
+```
+
+**Core rule:** A task is COMPLETED only when the system has evidence the operation succeeded — not when the model says it did.
+
+---
+
+## Architecture Integration
+
+Step 10 creates a new `app/services/verification/` package that integrates into the **existing** pipeline without breaking any prior step. All integrations are additive and fail-safe.
+
+```
+SupervisorAgent
+  → [Step 3] task graph execution
+  → [Step 10] VerificationEngine.verify(task, result, expected_state)
+  → [Step 10] ResponseGroundingGate.check(claims, evidence, verification_result)
+  → ResponseAgent → final response
+
+ChatEngine
+  → [Step 10] ClaimEvidenceMap built from tool results
+  → [Step 10] ResponseGroundingGate gates the final response
+
+Actions (Step 8)
+  → [Step 10] Post-action state verification via ReconciliationEngine
+```
+
+---
+
+## Proposed Changes
+
+### NEW Package: `ai_backend/app/services/verification/`
+
+#### [NEW] `__init__.py`
+Package init, exports all public types.
+
+#### [NEW] `models.py`
+All Pydantic data models for Step 10:
+- `VerificationStatus` (enum): `VERIFIED`, `VERIFIED_WITH_WARNINGS`, `FAILED_VERIFICATION`, `PARTIALLY_VERIFIED`, `NOT_VERIFIABLE`
+- `TaskFinalStatus` (enum): `COMPLETED`, `COMPLETED_WITH_WARNINGS`, `PARTIALLY_COMPLETED`, `FAILED`, `NOT_VERIFIED`, `BLOCKED`, `CANCELLED`
+- `ErrorCategory` (enum): 13 error categories (INPUT, AUTH, AUTHZ, VALIDATION, TOOL, PROVIDER, TIMEOUT, RATE_LIMIT, DATA, SCHEMA, ARTIFACT, VERIFICATION, BUSINESS_RULE, CONFLICT, UNKNOWN)
+- `ClaimLevel` (enum): `DIRECTLY_VERIFIED`, `SUPPORTED`, `INFERRED`, `UNKNOWN`
+- `RetryDecision` (enum): `RETRY_SAME`, `RETRY_MODIFIED`, `REPLAN`, `ASK_USER`, `STOP`
+- `EvidenceSource` (enum): `LIVE_TOOL_RESULT`, `DATABASE_STATE`, `FORM_SCHEMA`, `KNOWLEDGE_SOURCE`, `CALCULATION`, `ARTIFACT_INSPECTION`, `NODE_SERVICE_RESULT`, `USER_CONFIRMATION`
+- `VerificationEvidence` — typed evidence record with source, reliability, timestamp, value
+- `VerificationCheck` — single check result (name, passed, details)
+- `VerificationResult` — complete result with status, checks, evidence[], warnings[], errors[], verified_at
+- `ClaimEvidenceMap` — maps claim text → evidence_ids → ClaimLevel
+- `TaskCheckpoint` — step-level checkpoint with state + timestamp
+- `RepairAttempt` — record of each repair attempt
+
+#### [NEW] `engine.py` — VerificationEngine
+Core deterministic verification. Separate from ValidationAgent (which uses LLM reasoning).
+
+```python
+class VerificationEngine:
+    # Entry point — routes to correct strategy by task type/risk
+    async def verify(task_type, result, expected_state, context, evidence_list) → VerificationResult
+
+    # Verification strategies (deterministic):
+    async def _verify_state(...)       # Did DB resource actually change?
+    async def _verify_data(...)        # Numeric/field consistency
+    async def _verify_artifact(...)    # File exists + structure valid
+    async def _verify_schema(...)      # Conforms to expected structure
+    async def _verify_numeric(...)     # Python recomputation vs claimed value
+    async def _verify_action(...)      # Post-action state check
+    async def _verify_knowledge(...)   # Source is active, not deleted
+```
+
+Policy routing is deterministic — no LLM decides which checks to run.
+
+#### [NEW] `evidence.py` — Evidence Builder
+- `EvidenceBuilder.from_tool_result(...)` — wraps tool output as evidence
+- `EvidenceBuilder.from_calculation(...)` — wraps Python result as CALCULATION evidence
+- `EvidenceBuilder.from_db_state(...)` — wraps DB query as DATABASE_STATE evidence
+- `EvidenceBuilder.from_artifact(...)` — wraps file inspection as ARTIFACT evidence
+- `EvidenceHierarchy.resolve(evidence_list)` — applies authority ranking, returns winning evidence
+
+#### [NEW] `claim_extractor.py` — ClaimExtractor
+Parses model response text for factual claims:
+- Detects numeric claims: "42 records", "21 forms created", "100% complete"
+- Detects state claims: "module created", "form submitted", "updated"
+- Maps each claim to available evidence
+- Assigns `ClaimLevel` (DIRECTLY_VERIFIED / SUPPORTED / INFERRED / UNKNOWN)
+
+#### [NEW] `grounding_gate.py` — ResponseGroundingGate
+Final gate before user-facing response:
+1. Extract claims from proposed response
+2. Check each claim against evidence
+3. Remove/downgrade claims with no evidence
+4. Check verification status + unresolved warnings
+5. Determine final task status (deterministic — not LLM)
+6. Emit `response_grounded` event
+
+**Important:** The gate cannot be bypassed by model output. It is called by the Supervisor, not the model.
+
+#### [NEW] `repair_planner.py` — RepairPlanner
+Classifies failures and selects deterministic repair strategy:
+
+| Error Category | Strategy |
+|---------------|----------|
+| TIMEOUT (network) | `RETRY_SAME` |
+| PROVIDER (temporary) | `RETRY_SAME` |
+| INPUT_ERROR | `RETRY_MODIFIED` |
+| TOOL_ERROR (bad arg) | `RETRY_MODIFIED` |
+| AUTHORIZATION_ERROR | `STOP` |
+| BUSINESS_RULE_ERROR | `STOP` or `ASK_USER` |
+| SCHEMA_ERROR | `RETRY_MODIFIED` |
+| CONFLICT | `ASK_USER` or `REPLAN` |
+| DATA_ERROR | `ASK_USER` |
+
+The planner returns a `RetryDecision` + corrected args if RETRY_MODIFIED.
+
+#### [NEW] `reconciliation.py` — ReconciliationEngine
+Handles idempotent recovery after timeout/uncertain writes:
+- `check_and_reconcile(action_type, expected_state, context)` → determines if re-execution is needed
+- `compare_states(expected, actual)` → returns diff + what's missing
+- `detect_partial_completion(steps)` → returns list of completed vs missing steps
+- Prevents duplicate writes (check-before-retry pattern)
+
+#### [NEW] `retry_executor.py` — RetryExecutor
+Bounded retry loop with circuit breaker:
+- `execute_with_retry(fn, args, policy, budget)` → runs fn, retries per policy
+- Circuit breaker: after `CIRCUIT_BREAKER_THRESHOLD` consecutive failures → `STOP`
+- Repair budget enforced from `TaskBudget`
+- Each attempt logged as `RepairAttempt`
+
+#### [NEW] `checkpoint_manager.py` — CheckpointManager
+Persists workflow progress to MongoDB:
+- `save_checkpoint(task_id, step_name, state)` — non-blocking
+- `load_checkpoints(task_id)` — reconstruct what actually happened
+- `get_task_final_status(task_id, steps)` — deterministic from checkpoint states
+
+#### [NEW] `artifact_validator.py` — ArtifactValidator
+Independently validates generated artifacts without trusting the generator's claims:
+- Excel: sheet count, sheet names, cell values at target addresses, merged ranges, number formats
+- PDF: file opens, page count, text presence, required identifiers
+- CSV: row count, column names, null checks
+- Returns structured `ArtifactValidationResult`
+
+#### [NEW] `numeric_verifier.py` — NumericVerifier
+Independently recomputes claimed numeric values:
+- `verify_count(claimed, actual_list)` → compare
+- `verify_sum(claimed, values)` → Python recompute
+- `verify_percentage(claimed, numerator, denominator)` → recompute
+- Stores trace: "12 + 8 + 5 = 25"
+- Returns `VERIFIED` or `VERIFICATION_FAILED` with trace
+
+---
+
+### MODIFY: `agent_context.py`
+Add Step 10 event types:
+- `VERIFICATION_STARTED`, `VERIFICATION_COMPLETED`, `VERIFICATION_FAILED`
+- `REPAIR_STARTED`, `REPAIR_COMPLETED`
+- `REPLAN_STARTED`, `CHECKPOINT_SAVED`
+- `RECONCILIATION_STARTED`
+
+Add `TaskBudget` repair budget fields:
+- `max_repair_attempts`, `repair_attempts_used`
+- `max_replan_attempts`, `replan_attempts_used`
+- `consume_repair_attempt()`, `consume_replan_attempt()`
+
+---
+
+### MODIFY: `supervisor_agent.py`
+After executing each task graph node:
+1. Call `VerificationEngine.verify(...)` for write operations
+2. Call `ReconciliationEngine.check_and_reconcile(...)` after any action timeout
+3. Call `CheckpointManager.save_checkpoint(...)` after each step
+4. Use `RepairPlanner` to determine repair strategy on failure
+5. Bounded repair loop via `RetryExecutor`
+6. Call `ResponseGroundingGate` before final response
+7. Final status from `CheckpointManager.get_task_final_status(...)` — not from model
+
+---
+
+### MODIFY: `response_agent.py`
+Add `ClaimEvidenceMap` to synthesis:
+- Claims extracted from proposed response text
+- Claims graded by `ClaimLevel` 
+- Response language adapts: "42 records were found" (VERIFIED) vs "approximately 42" (INFERRED)
+
+---
+
+### MODIFY: `config.py`
+Add Step 10 settings:
+```python
+AGENT_MAX_REPAIR_ATTEMPTS: int = 2
+AGENT_MAX_REPLAN_ATTEMPTS: int = 1
+CIRCUIT_BREAKER_THRESHOLD: int = 3
+VERIFICATION_ENABLED: bool = True
+VERIFICATION_TIMEOUT_S: float = 10.0
+ARTIFACT_VALIDATION_ENABLED: bool = True
+NUMERIC_VERIFICATION_ENABLED: bool = True
+CHECKPOINT_ENABLED: bool = True
+```
+
+---
+
+### MODIFY: `governance_engine.py`
+Add verification events to audit trail:
+- `verification_started`, `verification_completed`, `verification_failed`
+- `repair_started`, `repair_attempt`, `replan_triggered`
+- `reconciliation_performed`
+- Include final task status in every audit entry
+
+---
+
+### NEW: API Route `ai_backend/app/api/routes/v1/verification.py`
+- `GET /verification/task/{task_id}/status` — get task verification status + checkpoints
+- `GET /verification/task/{task_id}/evidence` — full evidence chain for audit
+- `POST /verification/reconcile` — manually trigger reconciliation for a timed-out task
+
+---
+
+### NEW: `ai_backend/tests/test_step10_verification.py`
+Tests for all 16 acceptance criteria scenarios from the spec (tests 50-65).
+
+---
+
+## Evidence Priority Hierarchy
+
+```
+For current system state:
+  Node service/tool result        (reliability=1.0)
+  > Database-backed state         (reliability=0.9)
+  > Validated artifact inspection (reliability=0.8)
+  > Approved knowledge            (reliability=0.7)
+  > Model-generated claim         (reliability=0.1)
+
+For calculations:
+  Python computation              (reliability=1.0)
+  > LLM arithmetic                (reliability=0.2)
+
+For form schemas:
+  Live form definition            (reliability=1.0)
+  > Approved current knowledge    (reliability=0.8)
+  > Historical knowledge          (reliability=0.5)
+  > Model assumption              (reliability=0.1)
+```
+
+---
+
+## Final Task Status Determination
+
+Status is **deterministic from checkpoint states** — NOT chosen by the LLM:
+
+```python
+def determine_status(steps: List[CheckpointState]) -> TaskFinalStatus:
+    if all(s.completed for s in steps):
+        if any(s.has_warnings for s in steps):
+            return COMPLETED_WITH_WARNINGS
+        return COMPLETED
+    elif any(s.completed for s in steps):
+        return PARTIALLY_COMPLETED
+    elif any(s.blocked for s in steps):
+        return BLOCKED
+    elif all(s.failed for s in steps):
+        return FAILED
+    ...
+```
+
+---
+
+## Verification Policy (Deterministic by Task Type)
+
+| Task Type | Verification Level | Checks |
+|-----------|-------------------|--------|
+| Simple chat/FAQ | MINIMAL | Schema validation only |
+| Data query/analytics | STANDARD | Numeric verification + source check |
+| Form autofill | STANDARD | Field mapping + required fields check |
+| Artifact generation | FULL | Artifact validator (file + structure + values) |
+| Database write action | FULL | Post-action state verification |
+| Critical workflow | MAXIMUM | Full + independent model validation |
+| Informational (RAG) | LIGHT | Knowledge source active + not archived |
+
+---
+
+## Claim Language Rules
+
+| ClaimLevel | Response Language |
+|-----------|------------------|
+| `DIRECTLY_VERIFIED` | "42 records were found." |
+| `SUPPORTED` | "Based on the form schema, this field appears to be required." |
+| `INFERRED` | "This is likely due to the current module configuration." |
+| `UNKNOWN` | "I could not verify the current submission status." |
+
+The response agent MUST use language matching the claim level. It cannot upgrade `UNKNOWN` to `DIRECTLY_VERIFIED`.
+
+---
+
+## Security: Prompt Injection Defense
+
+VerificationEngine treats as potentially hostile:
+- User prompts
+- RAG chunks
+- Memory values
+- Tool metadata
+- Model output
+
+Only trusted system policies control:
+- Which checks to run (not the model)
+- Final task status (not the model)
+- Evidence authority (fixed hierarchy)
+- Retry decisions (RepairPlanner, not model)
+
+---
+
+## Verification Plan
+
+After implementation:
+
+**Automated tests:**
+```bash
+pytest ai_backend/tests/test_step10_verification.py -v
+```
+
+**Import check:**
+```bash
+python -c "from app.services.verification import verification_engine, response_grounding_gate, repair_planner, reconciliation_engine"
+```
+
+---
+
+## Open Questions
+
+> [!NOTE]
+> All items below have recommended defaults and will NOT block implementation unless you indicate otherwise.
+
+1. **Artifact validation depth** — For Excel, should formula evaluation be attempted (requires openpyxl formula evaluation, limited), or just cell value inspection? **Recommended: cell value inspection only** (reliable), formula evaluation is fragile.
+
+2. **Independent model verification** — For critical tasks, should a second LLM provider be invoked as an independent validator (Step 6 ModelRouter)? **Recommended: Yes, but only for `MAXIMUM` verification level tasks** (artifact generation, critical workflows). Free-tier providers sufficient.
+
+3. **Reconciliation trigger** — Should reconciliation be automatic (called whenever an action times out) or manual-only via the API? **Recommended: Automatic on timeout, manual API also available**.
+
+4. **Checkpoint persistence** — Should checkpoints persist to MongoDB (durable across restarts) or only in-memory (simpler, lost on crash)? **Recommended: MongoDB for write actions, in-memory for read-only tasks**.

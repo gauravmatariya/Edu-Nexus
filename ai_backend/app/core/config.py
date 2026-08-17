@@ -154,6 +154,16 @@ class Settings(BaseSettings):
     # ChromaDB collection for user memory vectors
     MEMORY_VECTOR_COLLECTION: str = "user_memories"
 
+    # ── Step 10: Verification & Self-Healing ──────────────────────────────────
+    AGENT_MAX_REPAIR_ATTEMPTS: int = 2
+    AGENT_MAX_REPLAN_ATTEMPTS: int = 1
+    CIRCUIT_BREAKER_THRESHOLD: int = 3
+    VERIFICATION_ENABLED: bool = True
+    VERIFICATION_TIMEOUT_S: float = 10.0
+    ARTIFACT_VALIDATION_ENABLED: bool = True
+    NUMERIC_VERIFICATION_ENABLED: bool = True
+    CHECKPOINT_ENABLED: bool = True
+
 
     # Logging
     LOG_LEVEL: str = "INFO"
