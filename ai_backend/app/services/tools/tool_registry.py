@@ -425,8 +425,98 @@ tool_registry.register(ToolDefinition(
     execute      = _knowledge_get,
 ))
 
+
+# ── Step 9: Memory Tools ──────────────────────────────────────────────────────
+# Memory tools are user-scoped. Write operations enforce full save policy.
+# Identity ALWAYS comes from agent_context (trusted), never from LLM args.
+
+ToolCategory.MEMORY = "MEMORY"  # type: ignore[attr-defined]
+
+try:
+    from app.services.memory.memory_tools import (
+        memory_search_execute,
+        memory_get_execute,
+        memory_save_execute,
+        memory_revoke_execute,
+    )
+
+    tool_registry.register(ToolDefinition(
+        name        = "memory.search",
+        description = (
+            "Search the current user's personal memory for saved preferences, "
+            "workflow hints, and task context. Always user-scoped — cannot access other users' memories. "
+            "Use to find saved output format preferences, academic year context, or workflow patterns."
+        ),
+        category    = ToolCategory.KNOWLEDGE,  # Closest existing category
+        version     = "9.0",
+        read_only   = True,
+        risk_level  = RiskLevel.READ,
+        required_capabilities = ["canReadData"],
+        timeout_ms  = 3000,
+        execute     = memory_search_execute,
+    ))
+
+    tool_registry.register(ToolDefinition(
+        name        = "memory.get",
+        description = (
+            "Get a specific personal memory record by ID. "
+            "Ownership is verified — only returns memories owned by the current user. "
+            "Use when a specific memory_id is already known from a prior search."
+        ),
+        category    = ToolCategory.KNOWLEDGE,
+        version     = "9.0",
+        read_only   = True,
+        risk_level  = RiskLevel.READ,
+        required_capabilities = ["canReadData"],
+        timeout_ms  = 2000,
+        execute     = memory_get_execute,
+    ))
+
+    tool_registry.register(ToolDefinition(
+        name        = "memory.save",
+        description = (
+            "Save a personal memory (preference, context, or workflow hint) for the current user. "
+            "Full save policy is applied: forbidden content (credentials, privilege claims) is rejected. "
+            "AI-initiated saves are MEDIUM confidence. "
+            "Cannot create institutional or shared memories — only user-scoped personal memory."
+        ),
+        category    = ToolCategory.KNOWLEDGE,
+        version     = "9.0",
+        read_only   = False,
+        risk_level  = RiskLevel.WRITE,
+        required_capabilities = ["canReadData"],
+        timeout_ms  = 3000,
+        execute     = memory_save_execute,
+    ))
+
+    tool_registry.register(ToolDefinition(
+        name        = "memory.revoke",
+        description = (
+            "Revoke (permanently disable) a personal memory for the current user. "
+            "User can only revoke their own memories. "
+            "Revoked memories are permanently excluded from all future retrieval. "
+            "Use when user says 'forget my Excel preference' or 'forget this'."
+        ),
+        category    = ToolCategory.KNOWLEDGE,
+        version     = "9.0",
+        read_only   = False,
+        risk_level  = RiskLevel.WRITE,
+        required_capabilities = ["canReadData"],
+        timeout_ms  = 3000,
+        execute     = memory_revoke_execute,
+    ))
+
+    logger.info("[ToolRegistry] Step 9 memory tools registered.")
+
+except Exception as _mem_tool_err:
+    logger.warning(
+        "[ToolRegistry] Step 9 memory tools unavailable (non-fatal): %s",
+        _mem_tool_err
+    )
+
 logger.info(
-    "[ToolRegistry] Step 4+5 tools registered (%d total): %s",
+    "[ToolRegistry] Steps 4+5+9 tools registered (%d total): %s",
     len(tool_registry.names()),
     ", ".join(tool_registry.names()),
 )
+

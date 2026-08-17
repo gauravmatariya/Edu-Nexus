@@ -13,7 +13,16 @@ from app.services.intelligence.prompt_templates import (
     ANOMALY_EXPLANATION_PROMPT,
     RAG_GROUNDED_RESPONSE_PROMPT,
     INSUFFICIENT_EVIDENCE_RESPONSE,
+    # Step 9: Memory-aware prompt
+    RAG_GROUNDED_MEMORY_PROMPT,
+    PERSONAL_COPILOT_SYSTEM_PROMPT,
 )
+
+# Step 9: CompiledContext (lazy import to avoid circular deps)
+try:
+    from app.services.memory.models import CompiledContext as _CompiledContext
+except ImportError:
+    _CompiledContext = None  # type: ignore
 
 logger = logging.getLogger("ai_backend.intelligence.reasoning")
 
@@ -194,3 +203,94 @@ class ReasoningEngine:
         except Exception as e:
             logger.error("[ReasoningEngine] Grounded chat failed: %s", e)
             return "I apologize, but I encountered an error while processing your request."
+
+    async def memory_grounded_chat(
+        self,
+        *,
+        message:          str,
+        compiled_context: Any,  # CompiledContext from ContextCompiler
+        live_context:     InstitutionalContext,
+        knowledge_section: str = "",
+        live_data_section: str = "",
+    ) -> str:
+        """
+        Step 9: Memory-aware grounded chat.
+
+        Uses CompiledContext (built by ContextCompiler) which includes:
+          - Live authenticated context (highest priority)
+          - Conversation summary + recent messages
+          - Relevant personal memories (advisory)
+          - Personalization hints
+
+        Falls back to grounded_chat_completion on any failure.
+        """
+        try:
+            # Extract compiled sections (fail gracefully to empty strings)
+            live_block     = getattr(compiled_context, "live_context_block", "") or ""
+            recent_block   = getattr(compiled_context, "recent_messages_block", "") or ""
+            memory_block   = getattr(compiled_context, "memory_block", "") or ""
+            person_block   = getattr(compiled_context, "personalization_block", "") or ""
+            transparency   = getattr(compiled_context, "memory_transparency", None) or ""
+            summary        = getattr(compiled_context, "conversation_summary", "") or ""
+
+            # Build memory section (only if memories exist)
+            memory_section = ""
+            if memory_block:
+                memory_section = (
+                    "━━━ PERSONAL MEMORY [advisory — not authoritative] ━━━\n"
+                    + memory_block
+                )
+
+            # Build recent context including summary
+            full_recent = recent_block
+            if summary:
+                full_recent = f"[Conversation summary]: {summary}\n\n{recent_block}"
+
+            # Build the full system prompt using the memory template
+            system_prompt = RAG_GROUNDED_MEMORY_PROMPT.format(
+                institute_id      = live_context.institute_id,
+                live_context_block= live_block,
+                knowledge_section = knowledge_section or "Not applicable for this query.",
+                live_data_section = live_data_section or "LIVE DATA: Not available for this query.",
+                recent_messages_block = full_recent or "No recent conversation.",
+                memory_section    = memory_section,
+                personalization_block = person_block,
+            )
+
+            # Append transparency note to user message (not to system prompt)
+            user_msg = message
+            if transparency:
+                # Will be appended to response by caller, not injected into question
+                pass
+
+            start_time = time.time()
+            response_text = await self.provider.chat_completion(
+                system_prompt=system_prompt,
+                user_message=user_msg,
+            )
+
+            # Append transparency note to response (so user knows memory was used)
+            if transparency and response_text:
+                response_text = response_text.rstrip() + "\n\n" + transparency
+
+            logger.info(
+                "[ReasoningEngine] Memory-grounded chat in %.2fs | "
+                "memories=%s personalization=%s",
+                time.time() - start_time,
+                bool(memory_block),
+                bool(person_block),
+            )
+            return response_text
+
+        except Exception as e:
+            logger.error("[ReasoningEngine] memory_grounded_chat failed, falling back: %s", e)
+            # Fall back to the existing grounded chat
+            history = []
+            return await self.grounded_chat_completion(
+                message=message,
+                context=live_context,
+                history=history,
+                has_knowledge=bool(knowledge_section),
+                knowledge_context=knowledge_section,
+                live_grounding=live_data_section,
+            )

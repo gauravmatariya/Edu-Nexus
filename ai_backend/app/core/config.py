@@ -130,6 +130,30 @@ class Settings(BaseSettings):
     # Action endpoint timeout in seconds (longer than read timeout)
     AGENT_ACTION_TIMEOUT_S: float = 15.0
 
+    # ── Step 9: Personal Memory System ────────────────────────────────────────
+    # Messages to keep in recent context window
+    MEMORY_MAX_RECENT_MESSAGES: int = 10
+    # Number of new messages before triggering conversation summarization
+    MEMORY_SUMMARY_TRIGGER_MESSAGES: int = 10
+    # Maximum memories injected into a single context call
+    MEMORY_MAX_INJECTED_MEMORIES: int = 5
+    # Maximum RAG chunks in compiled context
+    MEMORY_MAX_RAG_CHUNKS: int = 5
+    # Approximate max token budget for compiled context (character-based estimate)
+    MEMORY_CONTEXT_MAX_TOKENS: int = 3000
+    # TTL for user preference memories (0 = no expiry)
+    MEMORY_PREFERENCE_TTL_DAYS: int = 0
+    # TTL for workflow preference memories
+    MEMORY_WORKFLOW_PREF_TTL_DAYS: int = 180
+    # TTL for app context memories (module, academic year mentions)
+    MEMORY_APP_CONTEXT_TTL_DAYS: int = 7
+    # TTL for task history references
+    MEMORY_TASK_HISTORY_TTL_DAYS: int = 90
+    # Schema version for migration support
+    MEMORY_SCHEMA_VERSION: int = 1
+    # ChromaDB collection for user memory vectors
+    MEMORY_VECTOR_COLLECTION: str = "user_memories"
+
 
     # Logging
     LOG_LEVEL: str = "INFO"

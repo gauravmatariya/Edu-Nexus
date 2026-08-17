@@ -1,20 +1,20 @@
 """
-app/services/intelligence/chat_engine.py — Step 5: Supervisor Dispatch + RAG Integration
+app/services/intelligence/chat_engine.py — Step 9: Personal Memory Integration
 
-Step 4 architecture:
-  UserMessage → DataAgent (if needed) → ReasoningEngine → Response
-
-Step 5 architecture:
+Step 5 architecture (preserved):
   UserMessage
-    → InformationNeedClassifier (heuristic, no LLM)
-    → Supervisor dispatch:
-        GENERAL            → ReasoningEngine (plain LLM)
-        DATA_ONLY          → DataAgent → grounded_chat_completion
-        KNOWLEDGE_ONLY     → KnowledgeAgent → grounded_chat_completion
-        KNOWLEDGE_AND_DATA → DataAgent + KnowledgeAgent (parallel) → grounded_chat_completion
-    → ConflictDetector (if both agents ran)
-    → grounded_chat_completion (RAG grounding contract)
-    → Response with citations
+    → InformationNeedClassifier
+    → Supervisor dispatch → DataAgent / KnowledgeAgent
+    → grounded_chat_completion
+
+Step 9 additions:
+  BEFORE LLM call:
+    → ContextCompiler.build() (memories + personalization + bounded context)
+  AFTER response (async, non-blocking):
+    → MemoryExtractor.extract_and_save() (detect + save explicit preferences)
+    → ConversationSummarizer.maybe_summarize_session() (at 10+ messages)
+
+Security: memory service failures are non-fatal — chat always continues.
 """
 
 import time
@@ -37,6 +37,23 @@ from app.services.intelligence.information_need_classifier import (
     InformationNeed,
     classify as classify_need,
 )
+
+# ── Step 9: Memory Services (lazy, non-fatal if unavailable) ──────────────────
+try:
+    from app.services.memory.context_compiler import context_compiler
+    from app.services.memory.extractor import memory_extractor
+    from app.services.memory.summarizer import conversation_summarizer
+    from app.services.memory.models import ContextBudget
+    _MEMORY_AVAILABLE = True
+except Exception as _mem_import_err:
+    context_compiler       = None  # type: ignore
+    memory_extractor       = None  # type: ignore
+    conversation_summarizer = None  # type: ignore
+    ContextBudget          = None  # type: ignore
+    _MEMORY_AVAILABLE      = False
+    logging.getLogger(__name__).warning(
+        "[ChatEngine] Step 9 memory services unavailable (non-fatal): %s", _mem_import_err
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -156,7 +173,10 @@ class ChatEngine:
             request.message[:60], need.value, request.context.user_id
         )
 
-        # ── Supervisor dispatch ───────────────────────────────────────────────
+        # ── Supervisor dispatch — DATA/KNOWLEDGE GATHERING ONLY ──────────────
+        # IMPORTANT: Agents only gather data here. The FINAL LLM call uses
+        # the ContextCompiler-built context (Step 9) below.
+
         live_grounding       = ""
         knowledge_context    = ""
         citations:           List[Dict[str, Any]] = []
@@ -164,40 +184,16 @@ class ChatEngine:
         insufficient_evidence = False
         live_tool_results    = {}
 
-        if need == InformationNeed.GENERAL:
-            # Pure conversational — no agents, standard prompt
-            response_text = await self.reasoning.chat_completion(
-                message  = request.message,
-                context  = request.context,
-                history  = session.messages,
-                sources  = [],
-            )
-
-        elif need == InformationNeed.DATA_ONLY:
+        if need == InformationNeed.DATA_ONLY:
             live_grounding, live_tool_results = await self._run_data_agent(
                 request, agent_context, request_id
-            )
-            response_text = await self.reasoning.grounded_chat_completion(
-                message        = request.message,
-                context        = request.context,
-                history        = session.messages,
-                live_grounding = live_grounding,
             )
 
         elif need == InformationNeed.KNOWLEDGE_ONLY:
             knowledge_context, citations, has_knowledge, insufficient_evidence = \
                 await self._run_knowledge_agent(request, agent_context, request_id)
-            response_text = await self.reasoning.grounded_chat_completion(
-                message               = request.message,
-                context               = request.context,
-                history               = session.messages,
-                knowledge_context     = knowledge_context,
-                citations             = citations,
-                has_knowledge         = has_knowledge,
-                insufficient_evidence = insufficient_evidence,
-            )
 
-        else:  # KNOWLEDGE_AND_DATA — parallel execution
+        elif need == InformationNeed.KNOWLEDGE_AND_DATA:
             data_task = asyncio.create_task(
                 self._run_data_agent(request, agent_context, request_id)
             )
@@ -223,11 +219,73 @@ class ChatEngine:
                         request_id         = request_id,
                     )
                     if has_conflict:
-                        # Non-blocking persistence
                         asyncio.create_task(log_conflict_events(conflict_events))
                 except Exception as e:
                     logger.warning("[ChatEngine] ConflictDetector error (non-fatal): %s", e)
 
+        # ── Step 9: Build compiled context (memory + personalization) ─────────
+        compiled_context = None
+        session_summary  = getattr(session, "summary", None)
+        if _MEMORY_AVAILABLE and context_compiler:
+            try:
+                from app.core.config import settings
+                budget = ContextBudget(
+                    max_recent_messages = getattr(settings, "MEMORY_MAX_RECENT_MESSAGES", 10),
+                    max_memories        = getattr(settings, "MEMORY_MAX_INJECTED_MEMORIES", 5),
+                    max_rag_chunks      = getattr(settings, "MEMORY_MAX_RAG_CHUNKS", 5),
+                    max_total_tokens    = getattr(settings, "MEMORY_CONTEXT_MAX_TOKENS", 3000),
+                )
+                compiled_context = await context_compiler.build(
+                    user_goal         = request.message,
+                    live_context      = request.context,
+                    session_messages  = session.messages,
+                    session_summary   = session_summary,
+                    live_grounding    = live_grounding,
+                    knowledge_context = knowledge_context,
+                    budget            = budget,
+                )
+            except Exception as _ctx_err:
+                logger.warning(
+                    "[ChatEngine] ContextCompiler failed (non-fatal, using fallback): %s", _ctx_err
+                )
+                compiled_context = None
+
+        # ── Final LLM call (SINGLE CALL — memory-aware or standard fallback) ──
+        if compiled_context and _MEMORY_AVAILABLE:
+            # Step 9: Use memory-grounded path for ALL information needs
+            response_text = await self.reasoning.memory_grounded_chat(
+                message           = request.message,
+                compiled_context  = compiled_context,
+                live_context      = request.context,
+                knowledge_section = knowledge_context,
+                live_data_section = live_grounding,
+            )
+        elif need == InformationNeed.GENERAL:
+            # Fallback: no memory available — standard conversational
+            response_text = await self.reasoning.chat_completion(
+                message  = request.message,
+                context  = request.context,
+                history  = session.messages,
+                sources  = [],
+            )
+        elif need == InformationNeed.DATA_ONLY:
+            response_text = await self.reasoning.grounded_chat_completion(
+                message        = request.message,
+                context        = request.context,
+                history        = session.messages,
+                live_grounding = live_grounding,
+            )
+        elif need == InformationNeed.KNOWLEDGE_ONLY:
+            response_text = await self.reasoning.grounded_chat_completion(
+                message               = request.message,
+                context               = request.context,
+                history               = session.messages,
+                knowledge_context     = knowledge_context,
+                citations             = citations,
+                has_knowledge         = has_knowledge,
+                insufficient_evidence = insufficient_evidence,
+            )
+        else:  # KNOWLEDGE_AND_DATA fallback
             response_text = await self.reasoning.grounded_chat_completion(
                 message               = request.message,
                 context               = request.context,
@@ -251,6 +309,7 @@ class ChatEngine:
                 "data_grounded":   bool(live_grounding),
                 "knowledge_grounded": has_knowledge,
                 "citations":       len(citations),
+                "memory_used":     bool(compiled_context and getattr(compiled_context, "memory_block", "")),
             },
             severity="Info"
         ))
@@ -262,6 +321,44 @@ class ChatEngine:
         )
         session.messages.append(assistant_msg)
         await self.save_session(session)
+
+        # ── Step 9: Async memory tasks (non-blocking, fire-and-forget) ────────
+        if _MEMORY_AVAILABLE:
+            user_id      = request.context.user_id
+            institute_id = request.context.institute_id
+
+            if memory_extractor:
+                asyncio.create_task(
+                    memory_extractor.extract_and_save(
+                        user_message        = request.message,
+                        assistant_response  = response_text,
+                        user_id             = user_id,
+                        institute_id        = institute_id,
+                        department_id       = getattr(request.context, "department", None),
+                    )
+                )
+
+            if conversation_summarizer:
+                msg_count     = len(session.messages)
+                last_sum_count = getattr(session, "lastSummarizedAtCount", 0) or 0
+                if await conversation_summarizer.should_summarize(msg_count, last_sum_count):
+                    asyncio.create_task(
+                        conversation_summarizer.maybe_summarize_session(
+                            session_doc = {
+                                "userId":               user_id,
+                                "conversationId":       session.session_id,
+                                "messages":             [
+                                    {"role": m.role, "content": m.content}
+                                    for m in session.messages
+                                ],
+                                "summary":              session_summary,
+                                "lastSummarizedAtCount": last_sum_count,
+                            },
+                            db         = get_db(),
+                            collection = "agent_sessions",
+                        )
+                    )
+
         return response_text
 
     # ── Agent runners ─────────────────────────────────────────────────────────

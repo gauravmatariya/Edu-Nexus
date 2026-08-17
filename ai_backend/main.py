@@ -19,6 +19,7 @@ from app.api.middleware.limit_middleware import PayloadLimitMiddleware
 from app.api.routes.v1 import health, document, module, autofill, knowledge, copilot, export, chat, anomaly, audit, analytics, governance, artifact
 from app.api.routes.v1.ocr import router as ocr_router
 from app.api.routes.v1.actions import router as actions_router  # Step 8
+from app.api.routes.v1.memory import router as memory_router   # Step 9
 from app.api.routes.status import router as status_router
 from app.api.routes.v1.intelligence import router as intelligence_router
 from app.api.routes.v1.multi_agent import router as multi_agent_router  # Step 6
@@ -111,6 +112,15 @@ async def lifespan(app: FastAPI):
         logging.getLogger("ai_backend.startup").warning(
             f"[AliasEngine] Startup alias load failed (using hardcoded seed): {_ae_err}"
         )
+    # Step 9: Bootstrap memory collection indexes
+    try:
+        from app.services.memory.repository import memory_repository as _mem_repo
+        await _mem_repo.ensure_indexes()
+        logging.getLogger("ai_backend.startup").info("[Memory] Step 9 memory indexes ready.")
+    except Exception as _mem_idx_err:
+        logging.getLogger("ai_backend.startup").warning(
+            f"[Memory] Step 9 index bootstrap failed (non-fatal): {_mem_idx_err}"
+        )
     yield
     # Shutdown Events
     await close_mongo_connection()
@@ -164,6 +174,7 @@ app.include_router(governance.router, prefix=f"{settings.API_V1_STR}/governance"
 app.include_router(intelligence_router, prefix=f"{settings.API_V1_STR}/intelligence", tags=["intelligence"])
 app.include_router(multi_agent_router, prefix=f"{settings.API_V1_STR}", tags=["multi-agent"])  # Step 6
 app.include_router(actions_router, prefix=settings.API_V1_STR, tags=["actions"])             # Step 8
+app.include_router(memory_router, prefix=settings.API_V1_STR, tags=["memory"])               # Step 9
 
 # Status & Test routes (called by Node.js gateway for health checks)
 app.include_router(status_router, prefix=settings.API_V1_STR, tags=["status"])

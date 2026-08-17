@@ -3,6 +3,12 @@
  *
  * Stores per-user conversation history and session metadata.
  *
+ * Step 9 additions:
+ *   - conversationTitle: auto-derived from first user message (for UX)
+ *   - messageCount:      total messages ever appended (for audit)
+ *   - lastSummarizedAtCount: message count at the time of last summarization
+ *     (used by ConversationSummarizer to determine when to re-summarize)
+ *
  * SECURITY: All queries MUST include userId to prevent cross-user data access.
  * The repository never loads a session without verifying ownership.
  */
@@ -64,6 +70,15 @@ const agentSessionSchema = new Schema(
     totalRequests:     { type: Number, default: 0 },
     lastRequestAt:     { type: Date,   default: null },
     lastRequestId:     { type: String, default: null },
+
+    // ── Step 9: Personal Memory Support ───────────────────────────────────
+    // Auto-derived title from first user message (first 80 chars)
+    conversationTitle:  { type: String, default: null, maxlength: 120 },
+    // Total messages ever appended (for audit — not same as messages.length)
+    messageCount:       { type: Number, default: 0 },
+    // Message count at time of last summarization
+    // ConversationSummarizer uses: if (messageCount - lastSummarizedAtCount >= threshold) → summarize
+    lastSummarizedAtCount: { type: Number, default: 0 },
   },
   {
     timestamps: true,  // createdAt, updatedAt
@@ -94,9 +109,16 @@ agentSessionSchema.methods.appendMessage = function(role, content, meta = {}) {
     this.messages = this.messages.slice(-MAX_MESSAGES);
   }
 
-  this.totalRequests  = (this.totalRequests || 0) + (role === "user" ? 1 : 0);
-  this.lastRequestAt  = new Date();
+  // Step 9: Track cumulative message count (for summarization trigger)
+  this.messageCount  = (this.messageCount || 0) + 1;
+  this.totalRequests = (this.totalRequests || 0) + (role === "user" ? 1 : 0);
+  this.lastRequestAt = new Date();
   if (meta.requestId) this.lastRequestId = meta.requestId;
+
+  // Step 9: Auto-derive conversation title from first user message
+  if (role === "user" && !this.conversationTitle && content) {
+    this.conversationTitle = content.slice(0, 80).trim();
+  }
 
   return this;
 };
