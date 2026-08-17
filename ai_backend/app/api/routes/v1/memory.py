@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.api.dependencies.auth import verify_api_key
+from app.core.security import verify_api_key
 from app.services.memory.repository import memory_repository
 from app.services.memory.models import MemoryType, MemoryStatus
 
