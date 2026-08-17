@@ -150,7 +150,10 @@ class ResponseAgent(BaseAgent):
             "4. Do NOT expose internal system details, agent names, or model names.\n"
             "5. Use a professional but approachable tone.\n"
             "6. Be concise — answer the user's actual goal directly.\n"
-            "7. Respond in the same language the user's goal was written in."
+            "7. Respond in the same language the user's goal was written in.\n"
+            "8. Adapt your language based on verification certainty:\n"
+            "   - If fully verified: '42 records were found.'\n"
+            "   - If inferred/unverified: 'Approximately 42 records were found.' or 'I could not fully verify this.'"
         )
         
         user_msg = (

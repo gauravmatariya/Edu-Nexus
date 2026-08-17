@@ -44,6 +44,12 @@ class TaskBudget:
     tool_calls_used: int = 0
     agent_calls_used: int = 0
     
+    # Step 10 Repair Limits
+    max_repair_attempts: int = 2
+    max_replan_attempts: int = 1
+    repair_attempts_used: int = 0
+    replan_attempts_used: int = 0
+    
     def can_step(self) -> bool:
         return self.steps_used < self.max_steps
     
@@ -76,6 +82,22 @@ class TaskBudget:
         if self.agent_calls_used > self.max_agent_calls:
             raise BudgetExceededError(f"Task budget: max_agent_calls={self.max_agent_calls} exceeded")
     
+    def can_repair(self) -> bool:
+        return self.repair_attempts_used < self.max_repair_attempts
+    
+    def can_replan(self) -> bool:
+        return self.replan_attempts_used < self.max_replan_attempts
+    
+    def consume_repair_attempt(self):
+        self.repair_attempts_used += 1
+        if self.repair_attempts_used > self.max_repair_attempts:
+            raise BudgetExceededError(f"Task budget: max_repair_attempts={self.max_repair_attempts} exceeded")
+    
+    def consume_replan_attempt(self):
+        self.replan_attempts_used += 1
+        if self.replan_attempts_used > self.max_replan_attempts:
+            raise BudgetExceededError(f"Task budget: max_replan_attempts={self.max_replan_attempts} exceeded")
+    
     def remaining(self) -> Dict[str, int]:
         return {
             "steps": self.max_steps - self.steps_used,
@@ -94,6 +116,8 @@ class TaskBudget:
             "max_model_calls": self.max_model_calls,
             "max_tool_calls": self.max_tool_calls,
             "max_agent_calls": self.max_agent_calls,
+            "repair_attempts_used": self.repair_attempts_used,
+            "replan_attempts_used": self.replan_attempts_used,
         }
 
 
@@ -118,6 +142,14 @@ class AgentEventType(str, Enum):
     VALIDATION_DONE  = "VALIDATION_DONE"
     TASK_COMPLETED   = "TASK_COMPLETED"
     TASK_FAILED      = "TASK_FAILED"
+    VERIFICATION_STARTED = "VERIFICATION_STARTED"
+    VERIFICATION_COMPLETED = "VERIFICATION_COMPLETED"
+    VERIFICATION_FAILED = "VERIFICATION_FAILED"
+    REPAIR_STARTED   = "REPAIR_STARTED"
+    REPAIR_COMPLETED = "REPAIR_COMPLETED"
+    REPLAN_STARTED   = "REPLAN_STARTED"
+    CHECKPOINT_SAVED = "CHECKPOINT_SAVED"
+    RECONCILIATION_STARTED = "RECONCILIATION_STARTED"
 
 
 @dataclass

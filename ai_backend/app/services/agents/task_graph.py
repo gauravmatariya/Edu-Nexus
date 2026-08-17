@@ -24,9 +24,19 @@ from app.core.config import settings
 from app.services.agents.agent_context import (
     AgentMessage, AgentOutput, TaskContext, AgentEventType, BudgetExceededError
 )
-from app.services.agents.agent_registry import agent_registry
+from app.services.ai.model_router import model_router, TaskRequirement
+from app.services.verification import (
+    verification_engine,
+    retry_executor,
+    checkpoint_manager,
+    repair_planner,
+    reconciliation_engine,
+    TaskCheckpoint,
+    CheckpointStatus,
+    VerificationStatus,
+)
 
-logger = logging.getLogger("ai_backend.task_graph")
+logger = logging.getLogger("ai_backend.agents.task_graph")
 
 
 # ── Task Node ─────────────────────────────────────────────────────────────────
@@ -239,65 +249,116 @@ class TaskGraph:
     async def _execute_node(
         self, node: TaskNode, ctx: TaskContext, prior_results: Dict[str, AgentOutput]
     ) -> AgentOutput:
-        """Execute a single node, injecting results from dependencies into input_data."""
-        agent = agent_registry.get_agent(node.task_type)
+        """Execute a single node with retry and verification."""
         
-        if agent is None:
-            node.status = NodeStatus.FAILED
-            return AgentOutput.failure(
-                node.task_type, ctx.task_id,
-                f"No agent registered for task_type='{node.task_type}'"
+        async def _run_agent() -> AgentOutput:
+            agent = agent_registry.get_agent(node.task_type)
+            if agent is None:
+                raise Exception(f"No agent registered for task_type='{node.task_type}'")
+            
+            # Enrich input_data with dependency results
+            enriched_input = dict(node.input_data)
+            for dep_id in node.depends_on:
+                dep_result = prior_results.get(dep_id)
+                if dep_result and dep_result.success and dep_result.data:
+                    enriched_input[f"dep_{dep_id}"] = dep_result.data
+            
+            message = AgentMessage.create(
+                task_id=ctx.task_id,
+                from_agent="TaskGraph",
+                to_agent=agent.name,
+                purpose=node.purpose,
+                input_data=enriched_input,
             )
-        
-        # Enrich input_data with dependency results
-        enriched_input = dict(node.input_data)
-        for dep_id in node.depends_on:
-            dep_result = prior_results.get(dep_id)
-            if dep_result and dep_result.success and dep_result.data:
-                enriched_input[f"dep_{dep_id}"] = dep_result.data
-        
-        message = AgentMessage.create(
-            task_id=ctx.task_id,
-            from_agent="TaskGraph",
-            to_agent=agent.name,
-            purpose=node.purpose,
-            input_data=enriched_input,
-        )
-        
-        node.status = NodeStatus.RUNNING
-        node.started_at = time.time()
-        ctx.budget.consume_agent_call()
-        ctx.emit(AgentEventType.AGENT_STARTED, agent.name, {"node_id": node.node_id})
-        
+            
+            node.status = NodeStatus.RUNNING
+            node.started_at = time.time()
+            ctx.budget.consume_agent_call()
+            ctx.emit(AgentEventType.AGENT_STARTED, agent.name, {"node_id": node.node_id})
+            
+            # Create checkpoint
+            checkpoint = TaskCheckpoint(
+                task_id=ctx.task_id,
+                step_name=node.node_id,
+                status=CheckpointStatus.RUNNING,
+            )
+            await checkpoint_manager.save_checkpoint(checkpoint)
+            
+            try:
+                output = await agent.execute(message, ctx)
+                
+                # --- Step 10: Verification ---
+                # Only verify if it's not a failure
+                if output.success:
+                    verification_res = await verification_engine.verify(
+                        task_id=ctx.task_id,
+                        task_type=node.task_type,
+                        execution_result=output.data or {},
+                        expected_state={"node_id": node.node_id},
+                        context=ctx.agent_context,
+                        evidence_list=[],  # In real system, agent would return evidence
+                    )
+                    
+                    if verification_res.status == VerificationStatus.FAILED_VERIFICATION:
+                        raise Exception(f"Verification failed: {', '.join(verification_res.errors)}")
+                        
+                    if verification_res.warnings:
+                        output.warnings.extend(verification_res.warnings)
+                
+                node.status = NodeStatus.COMPLETED if output.success else NodeStatus.FAILED
+                node.result = output
+                node.completed_at = time.time()
+                
+                # Update checkpoint
+                checkpoint.status = CheckpointStatus.COMPLETED if output.success else CheckpointStatus.FAILED
+                if output.warnings:
+                    checkpoint.warnings.extend(output.warnings)
+                if not output.success and output.error:
+                    checkpoint.errors.append(output.error)
+                await checkpoint_manager.save_checkpoint(checkpoint)
+                
+                event_type = AgentEventType.AGENT_COMPLETED if output.success else AgentEventType.AGENT_FAILED
+                ctx.emit(event_type, agent.name, {
+                    "node_id": node.node_id,
+                    "success": output.success,
+                    "elapsed_ms": node.elapsed_ms,
+                    "confidence": output.confidence,
+                })
+                return output
+                
+            except BudgetExceededError:
+                node.status = NodeStatus.FAILED
+                node.completed_at = time.time()
+                checkpoint.status = CheckpointStatus.FAILED
+                checkpoint.errors.append("BudgetExceededError")
+                await checkpoint_manager.save_checkpoint(checkpoint)
+                ctx.emit(AgentEventType.AGENT_FAILED, agent.name, {
+                    "node_id": node.node_id, "reason": "budget_exceeded"
+                })
+                raise  # Let it propagate to halt the entire graph
+            
+            except Exception as e:
+                node.status = NodeStatus.FAILED
+                node.completed_at = time.time()
+                error_msg = f"{type(e).__name__}: {str(e)[:120]}"
+                checkpoint.status = CheckpointStatus.FAILED
+                checkpoint.errors.append(error_msg)
+                await checkpoint_manager.save_checkpoint(checkpoint)
+                ctx.emit(AgentEventType.AGENT_FAILED, agent.name, {
+                    "node_id": node.node_id, "error": error_msg
+                })
+                raise e
+
+        # Execute via RetryExecutor
         try:
-            output = await agent.execute(message, ctx)
-            node.status = NodeStatus.COMPLETED if output.success else NodeStatus.FAILED
-            node.result = output
-            node.completed_at = time.time()
-            
-            event_type = AgentEventType.AGENT_COMPLETED if output.success else AgentEventType.AGENT_FAILED
-            ctx.emit(event_type, agent.name, {
-                "node_id": node.node_id,
-                "success": output.success,
-                "elapsed_ms": node.elapsed_ms,
-                "confidence": output.confidence,
-            })
-            return output
-            
-        except BudgetExceededError:
-            node.status = NodeStatus.FAILED
-            node.completed_at = time.time()
-            ctx.emit(AgentEventType.AGENT_FAILED, agent.name, {
-                "node_id": node.node_id, "reason": "budget_exceeded"
-            })
-            raise  # Let it propagate to halt the entire graph
-        
+            return await retry_executor.execute_with_retry(
+                task_id=ctx.task_id,
+                step_name=node.node_id,
+                func=_run_agent,
+                args={},
+                max_attempts=ctx.budget.max_repair_attempts + 1,
+                planner_func=repair_planner.plan_repair,
+            )
         except Exception as e:
-            node.status = NodeStatus.FAILED
-            node.completed_at = time.time()
-            error_msg = f"{type(e).__name__}: {str(e)[:120]}"
-            logger.error(f"[TaskGraph] Node {node.node_id} failed: {error_msg}")
-            ctx.emit(AgentEventType.AGENT_FAILED, agent.name, {
-                "node_id": node.node_id, "error": error_msg
-            })
-            return AgentOutput.failure(agent.name, ctx.task_id, error_msg)
+            logger.error(f"[TaskGraph] Node {node.node_id} failed after retries: {e}")
+            return AgentOutput.failure("TaskGraph", ctx.task_id, str(e))
