@@ -6,16 +6,6 @@
     "auditLog": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\.cc7a0448aa022638141376fa61ad051c58d1d405-audit.json",
     "files": [
         {
-            "date": 1785741491268,
-            "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\combined-2026-08-03.log",
-            "hash": "795873d9a22c0336d61a12d9cc4a04010b1ba1f155149970898b6db4fd4bc052"
-        },
-        {
-            "date": 1785830211024,
-            "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\combined-2026-08-04.log",
-            "hash": "9227f89bd55ad2a1bbeacdaaaaf948c7860451e6272a59a4b933377b5ff91975"
-        },
-        {
             "date": 1785915231934,
             "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\combined-2026-08-05.log",
             "hash": "c824876b239f98cd7dfd1179c2b89626ab3e3564a46ee715259172a3698b54bc"
@@ -34,6 +24,11 @@
             "date": 1786879549936,
             "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\combined-2026-08-16.log",
             "hash": "fe120ac46170a0b439d58cd4567a40abc549b98b3edff7a1ae40fcad3c3929d3"
+        },
+        {
+            "date": 1787048932382,
+            "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\combined-2026-08-18.log",
+            "hash": "d2a62f836a1b31ec9034407ac52849ab6236346e43e796e1cd567d7b54769457"
         }
     ],
     "hashType": "sha256"

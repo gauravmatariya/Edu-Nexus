@@ -6,16 +6,6 @@
     "auditLog": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\.59a908a234b703f3d15e69291f0e7f3344807726-audit.json",
     "files": [
         {
-            "date": 1785741491278,
-            "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\exceptions-2026-08-03.log",
-            "hash": "391497024b76c165dba4cd9ea4934aaec67743e0b959de916a6932de88d1309e"
-        },
-        {
-            "date": 1785830211034,
-            "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\exceptions-2026-08-04.log",
-            "hash": "0acc6e5f022f67d85ca333cdf8515c3205db8b7cb1207959c6a85a23904f5350"
-        },
-        {
             "date": 1785915231942,
             "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\exceptions-2026-08-05.log",
             "hash": "0c78f04f88818194007ae97e32ad056119ccb38b5b0259849550aa5377b8aef0"
@@ -34,6 +24,11 @@
             "date": 1786879549964,
             "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\exceptions-2026-08-16.log",
             "hash": "e4eac048d44e4af8df8cc6a5d11a27ce0598e62fa2373499d9e5001fa9807bc1"
+        },
+        {
+            "date": 1787048932407,
+            "name": "C:\\Users\\PC\\OneDrive\\Desktop\\Edunexus\\backend\\logs\\exceptions-2026-08-18.log",
+            "hash": "c843beb37a58754c8be936c646f697a5b16d0898362544fc36a3788ea6c0e65a"
         }
     ],
     "hashType": "sha256"

@@ -30,6 +30,7 @@ const express             = require("express");
 const axios               = require("axios");
 const router              = express.Router();
 const { authenticateToken } = require("../middleware/auth");
+const { chatRateLimiter } = require("../middleware/agentRateLimiter");
 const { AgentRuntime }    = require("../agent/runtime/AgentRuntime");
 
 // ── URL configuration (kept for streaming endpoint) ──────────────────────
@@ -56,7 +57,7 @@ console.log(`[chat.js] Agent Runtime       = ENABLED`);
  * Returns (identical shape to original):
  *   { message: { content, sources }, session_id, response, _agent? }
  */
-router.post("/message", authenticateToken, async (req, res) => {
+router.post("/message", authenticateToken, chatRateLimiter, async (req, res) => {
   try {
     // ── Step 2: Normalize all context fields ────────────────────────────
     // Accept both legacy workspaceContext and new locationContext.

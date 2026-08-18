@@ -260,9 +260,8 @@ const copilotRoutes = require("./routes/copilot");
 app.use("/api/copilot", copilotRoutes);
 
 // AI Chat Interface (Phase: Agent Runtime Foundation)
-const { chatRateLimiter } = require("./middleware/agentRateLimiter");  // Step 12
 const chatRoutes = require("./routes/chat");
-app.use("/api/chat", chatRateLimiter, chatRoutes);
+app.use("/api/chat", chatRoutes);
 
 // Agent Runtime Diagnostic (dev-only; auto-disabled in production)
 const agentRoutes = require("./routes/agent");
