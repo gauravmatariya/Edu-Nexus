@@ -1,14 +1,13 @@
 /**
  * server.js — Application entry point.
  *
- * Phase 10: Enterprise production hardening.
- *  - Central env validation (config/env.js)
- *  - Observability: trace IDs, structured logging, metrics
- *  - Liveness (/health) + Readiness (/ready) endpoints
- *  - Startup gate: /api/* returns 503 until DB ready
- *  - Proper graceful shutdown with connection drain
- *  - Backup scheduler
- *  - Circuit breakers for AI/Drive
+ * Step 12: Production Hardening.
+ *  - Startup diagnostics (safe config summary, no secret values)
+ *  - /health/* liveness + readiness + provider + AI subsystem endpoints
+ *  - Per-endpoint rate limiting (chat, agent tasks, file upload, bulk actions)
+ *  - Log redaction (all transports)
+ *  - Previous: Central env validation, observability, circuit breakers,
+ *    graceful shutdown, backup scheduler, SSE, agent task worker (Step 11)
  */
 
 // env.js must be the VERY FIRST require — validates all env vars
@@ -24,6 +23,7 @@ const mongoSanitize = require("express-mongo-sanitize");
 const logger        = require("./utils/logger");
 const { requestTracer, performanceTracer, metricsHandler } = require("./middleware/observability");
 const { sanitizeOutput, requireHttps, validateContentType } = require("./middleware/security");
+const { printStartupDiagnostics } = require("./config/startupDiagnostics");  // Step 12
 
 const connectDB        = require("./config/db");
 const { seedDefaultUsers } = require("./models/User");
@@ -260,16 +260,22 @@ const copilotRoutes = require("./routes/copilot");
 app.use("/api/copilot", copilotRoutes);
 
 // AI Chat Interface (Phase: Agent Runtime Foundation)
+const { chatRateLimiter } = require("./middleware/agentRateLimiter");  // Step 12
 const chatRoutes = require("./routes/chat");
-app.use("/api/chat", chatRoutes);
+app.use("/api/chat", chatRateLimiter, chatRoutes);
 
 // Agent Runtime Diagnostic (dev-only; auto-disabled in production)
 const agentRoutes = require("./routes/agent");
 app.use("/api/agent", agentRoutes);
 
 // Step 11: Long-running agent task management
+const { agentTaskCreateLimiter, agentTaskActionLimiter } = require("./middleware/agentRateLimiter");
 const agentTasksRoutes = require("./routes/agentTasks");
 app.use("/api/agent-tasks", agentTasksRoutes);
+
+// Step 12: Health endpoints (liveness, readiness, providers, AI subsystem)
+const healthRoutes = require("./routes/health");
+app.use("/health", healthRoutes);
 
 // ── Step 4: Internal AI Tool Endpoints (service-to-service only) ──────────
 // Requires x-internal-api-key header. NOT a public endpoint.
@@ -385,6 +391,9 @@ if (env.NODE_ENV !== "test") {
   // /api/* is blocked by the startup gate until DB is ready.
   const PORT    = env.PORT;
   const _server = app.listen(PORT, () => {
+    // Step 12: Print safe startup diagnostics (no secret values)
+    printStartupDiagnostics();
+
     logger.info("🚀 Server running", {
       port:        PORT,
       environment: env.NODE_ENV,

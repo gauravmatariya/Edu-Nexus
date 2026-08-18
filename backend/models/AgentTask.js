@@ -225,7 +225,7 @@ const agentTaskSchema = new mongoose.Schema(
     failure_reason: { type: String, default: null }, // user-safe message (NO stack traces)
 
     // ── Idempotency (prevents duplicate task creation) ────────────────────
-    idempotency_key: { type: String, default: null, sparse: true },
+    idempotency_key: { type: String, default: null }, // unique+sparse index defined below
 
     // ── Timing ────────────────────────────────────────────────────────────
     started_at:   { type: Date, default: null },

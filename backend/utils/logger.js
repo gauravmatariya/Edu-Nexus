@@ -29,8 +29,42 @@ const LOG_LEVEL = {
   test:        "error",
 }[NODE_ENV] || "info";
 
+// ── Redaction — keys that must NEVER appear in logs ──────────────────────
+const REDACT_KEYS = new Set([
+  "password", "password_hash", "passwordHash", "passwordHistory",
+  "token", "access_token", "accessToken", "refresh_token", "refreshToken",
+  "api_key", "apiKey", "authorization", "Authorization",
+  "cookie", "Cookie", "secret", "mfaSecret", "mfaBackupCodes",
+  "jwt", "JWT_SECRET", "AI_ENGINE_API_KEY", "MONGODB_URI",
+  "google_client_secret", "GOOGLE_CLIENT_SECRET",
+  "x-internal-api-key", "x_internal_api_key",
+]);
+
+function redactObject(obj, depth = 0) {
+  if (depth > 8) return obj; // Prevent infinite recursion
+  if (Array.isArray(obj)) return obj.map(item => redactObject(item, depth + 1));
+  if (obj && typeof obj === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      out[k] = REDACT_KEYS.has(k) ? "[REDACTED]" : redactObject(v, depth + 1);
+    }
+    return out;
+  }
+  return obj;
+}
+
+const redactFormat = winston.format((info) => {
+  // Redact top-level metadata fields (not message itself)
+  const { level, message, timestamp, stack, ...meta } = info;
+  const redacted = redactObject(meta);
+  return Object.assign(Object.create(Object.getPrototypeOf(info)), info, redacted, {
+    level, message, timestamp, stack,
+  });
+})();
+
 // ── JSON formatter with consistent fields ─────────────────────────────────
 const jsonFormat = winston.format.combine(
+  redactFormat,
   winston.format.timestamp(),
   winston.format.errors({ stack: true }),
   winston.format.splat(),
