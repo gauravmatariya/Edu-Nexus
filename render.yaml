@@ -39,13 +39,13 @@ services:
         value: groq
       - key: AI_PRIMARY_MODEL
         value: llama3-70b-8192
-      # Python AI backend URL on Render (internal network)
+      # Python AI backend URL on Render (edunexus-ai-backend service)
       - key: PYTHON_AI_URL
-        value: https://edu-nexus-backend.onrender.com/api/v1
+        value: https://edunexus-ai-backend.onrender.com/api/v1
       - key: KNOWLEDGE_AI_URL
-        value: https://edu-nexus-backend.onrender.com/api/v1/knowledge
+        value: https://edunexus-ai-backend.onrender.com/api/v1/knowledge
       - key: COPILOT_AI_URL
-        value: https://edu-nexus-backend.onrender.com/api/v1/copilot
+        value: https://edunexus-ai-backend.onrender.com/api/v1/copilot
 
   - type: web
     name: ai-backend
