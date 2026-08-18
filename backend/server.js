@@ -53,9 +53,9 @@ const app = express();
 // v8 throws: "ValidationError: The 'X-Forwarded-For' header is set but the
 // Express 'trust proxy' setting is false" → ALL requests return 500.
 //
-// Setting 1 means we trust the first proxy (Render's edge load balancer).
-// This is the recommended setting for Render/Railway/Fly/Heroku deployments.
-app.set("trust proxy", 1);
+// Setting specific internal subnets ensures we only trust Render's internal load balancers
+// and prevents blindly trusting the first proxy hop from arbitrary sources.
+app.set("trust proxy", ["loopback", "linklocal", "uniquelocal"]);
 
 // Enable Swagger UI documentation at /api-docs and /docs
 setupSwagger(app);
