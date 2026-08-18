@@ -34,7 +34,7 @@ Be concise, professional, and helpful. Respond in the same language the user wri
 class GroqDirectProvider extends AIProvider {
   constructor(options = {}) {
     super("groq", {
-      model:   options.model   || process.env.AI_PRIMARY_MODEL || "llama-3.3-70b-versatile",
+      model:   options.model   || process.env.AI_PRIMARY_MODEL || "llama3-70b-8192",
       timeout: options.timeout || 30000,
     });
 
@@ -110,6 +110,13 @@ class GroqDirectProvider extends AIProvider {
         usage:     response.data?.usage || null,
       };
     } catch (err) {
+      // If model not found, retry with smaller fast model
+      if (err?.response?.status === 404 || err?.response?.data?.error?.message?.includes("does not exist")) {
+        if (this.model !== "llama3-8b-8192") {
+          this.model = "llama3-8b-8192";
+          return this.generate(params);
+        }
+      }
       this._rethrow(err);
     }
   }

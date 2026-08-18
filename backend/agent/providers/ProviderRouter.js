@@ -34,7 +34,7 @@ function getProviders() {
   if (_providers) return _providers;
 
   const pythonModel = process.env.AI_PYTHON_MODEL || "python_backend";
-  const groqModel   = process.env.AI_PRIMARY_MODEL || "llama-3.3-70b-versatile";
+  const groqModel   = process.env.AI_PRIMARY_MODEL || "llama3-70b-8192";
 
   _providers = {
     python_backend: new PythonBackendProvider({

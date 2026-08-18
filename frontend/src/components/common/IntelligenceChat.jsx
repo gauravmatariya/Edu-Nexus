@@ -8,7 +8,8 @@ import backendApi from "../../services/api";
 // no Python AI backend), we fall back to calling Groq directly from the browser.
 // The key is embedded here intentionally for the frontend-only fallback path.
 const GROQ_API_KEY    = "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";
-const GROQ_MODEL      = "llama-3.3-70b-versatile";
+const GROQ_MODEL      = "llama3-70b-8192";        // stable, widely available
+const GROQ_MODEL_FAST = "llama3-8b-8192";         // fast fallback model
 const GROQ_API_URL    = "https://api.groq.com/openai/v1/chat/completions";
 
 const SYSTEM_PROMPT = `You are EduNexus Copilot, an intelligent AI assistant for the EduNexus institutional management platform.
@@ -21,7 +22,7 @@ You help administrators, faculty and staff with:
 
 Be concise, professional, and helpful. Respond in the same language the user writes in.`;
 
-async function callGroqDirect(messages) {
+async function callGroqDirect(messages, model = GROQ_MODEL) {
   const response = await fetch(GROQ_API_URL, {
     method: "POST",
     headers: {
@@ -29,7 +30,7 @@ async function callGroqDirect(messages) {
       "Content-Type":  "application/json",
     },
     body: JSON.stringify({
-      model:       GROQ_MODEL,
+      model:       model,
       messages:    messages,
       max_tokens:  1024,
       temperature: 0.7,
@@ -37,7 +38,12 @@ async function callGroqDirect(messages) {
   });
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
-    throw new Error(err?.error?.message || `Groq error ${response.status}`);
+    const errMsg = err?.error?.message || `Groq error ${response.status}`;
+    // If primary model not found, retry with fast model
+    if (response.status === 404 && model !== GROQ_MODEL_FAST) {
+      return callGroqDirect(messages, GROQ_MODEL_FAST);
+    }
+    throw new Error(errMsg);
   }
   const data = await response.json();
   return data.choices?.[0]?.message?.content || "";
@@ -78,11 +84,17 @@ export default function IntelligenceChat({ isOpen, onClose, locationContext }) {
   const checkAIStatus = async () => {
     setAiStatus("checking");
     try {
-      const res = await backendApi.get("/api/copilot/status", { timeout: 5000 });
+      // /api/chat/status is a lightweight local check (no Python AI needed)
+      const res = await backendApi.get("/api/chat/status", { timeout: 5000 });
       setAiStatus(res.data?.success !== false ? "ready" : "groq-direct");
-    } catch {
-      // Backend offline — try Groq direct
-      setAiStatus("groq-direct");
+    } catch (err) {
+      // 401 = backend alive but needs auth (still "ready" for authenticated requests)
+      if (err?.response?.status === 401) {
+        setAiStatus("ready");
+      } else {
+        // Backend unreachable — use Groq directly from browser
+        setAiStatus("groq-direct");
+      }
     }
   };
 
@@ -164,6 +176,8 @@ export default function IntelligenceChat({ isOpen, onClose, locationContext }) {
       let errorMsg = "I'm having trouble connecting right now. Please try again.";
       if (err.message?.includes("401"))  errorMsg = "AI API key error. Please contact support.";
       if (err.message?.includes("429"))  errorMsg = "Too many requests. Please wait a moment and try again.";
+      if (err.message?.includes("404") || err.message?.includes("does not exist"))
+        errorMsg = "AI model unavailable. Please refresh and try again.";
 
       setMessages((prev) => [
         ...prev,
