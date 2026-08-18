@@ -12,22 +12,40 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
       - key: JWT_EXPIRES_IN
         value: 8h
       - key: FRONTEND_URL
         value: https://edu-nexus-2f56.vercel.app
+      - key: ALLOWED_ORIGINS
+        value: https://edu-nexus-2f56.vercel.app,https://*.vercel.app
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: GOOGLE_REDIRECT_URI
         value: https://edu-nexus-backend.onrender.com/auth/google/callback
+      - key: AI_ENGINE_API_KEY
+        sync: false
+      - key: INTERNAL_AI_API_KEY
+        sync: false
+      # Groq for server-side GroqDirectProvider fallback (Step 6)
+      - key: GROQ_API_KEY
+        sync: false
+      - key: AI_PRIMARY_PROVIDER
+        value: groq
+      - key: AI_FALLBACK_PROVIDER
+        value: groq
+      - key: AI_PRIMARY_MODEL
+        value: llama3-70b-8192
+      # Python AI backend URL on Render (internal network)
       - key: PYTHON_AI_URL
-        value: http://ai-backend:8000/api/v1
+        value: https://edu-nexus-backend.onrender.com/api/v1
       - key: KNOWLEDGE_AI_URL
-        value: http://ai-backend:8000/api/v1/knowledge
+        value: https://edu-nexus-backend.onrender.com/api/v1/knowledge
       - key: COPILOT_AI_URL
-        value: http://ai-backend:8000/api/v1/copilot
+        value: https://edu-nexus-backend.onrender.com/api/v1/copilot
 
   - type: web
     name: ai-backend
@@ -50,4 +68,3 @@ services:
         value: llama3-70b-8192
       - key: AI_MODEL_FALLBACK
         value: mistralai/mistral-7b-instruct
-
