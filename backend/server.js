@@ -47,6 +47,16 @@ const { setupSwagger }     = require("./config/swagger");
 // ──────────────────────────────────────────────────────────────────────────
 const app = express();
 
+// ── CRITICAL: Trust proxy — MUST be before rate limiters and CORS ──────────
+// When deployed behind a reverse proxy (Render, Vercel, Nginx, Heroku, etc.)
+// the real client IP is in X-Forwarded-For. Without this, express-rate-limit
+// v8 throws: "ValidationError: The 'X-Forwarded-For' header is set but the
+// Express 'trust proxy' setting is false" → ALL requests return 500.
+//
+// Setting 1 means we trust the first proxy (Render's edge load balancer).
+// This is the recommended setting for Render/Railway/Fly/Heroku deployments.
+app.set("trust proxy", 1);
+
 // Enable Swagger UI documentation at /api-docs and /docs
 setupSwagger(app);
 
