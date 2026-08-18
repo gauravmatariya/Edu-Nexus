@@ -45,6 +45,22 @@ const { z } = require("zod");
   MAX_CONCURRENT_JOBS:  z.coerce.number().int().min(1).max(20).default(3),
   JOB_STALE_TIMEOUT_MS: z.coerce.number().int().min(60000).default(600000), // 10 min
 
+  // ── Step 11: Agent Task Worker ────────────────────────────────────────────
+  AGENT_TASK_LEASE_MS:              z.coerce.number().int().min(60000).default(300000),   // 5 min lease
+  AGENT_TASK_HEARTBEAT_MS:          z.coerce.number().int().min(5000).default(30000),     // 30s heartbeat
+  AGENT_TASK_GRACE_PERIOD_MS:       z.coerce.number().int().min(30000).default(120000),   // 2 min before WORKER_LOST
+  AGENT_MAX_CONCURRENT_TASKS:       z.coerce.number().int().min(1).max(5).default(2),     // global
+  AGENT_MAX_BATCH_CONCURRENCY:      z.coerce.number().int().min(1).max(3).default(1),     // parallel batches
+  AGENT_TASK_BATCH_SIZE:            z.coerce.number().int().min(1).max(500).default(50),
+  AGENT_TASK_MAX_MODEL_CALLS:       z.coerce.number().int().min(1).default(100),
+  AGENT_TASK_MAX_TOOL_CALLS:        z.coerce.number().int().min(1).default(200),
+  AGENT_TASK_MAX_RETRIES:           z.coerce.number().int().min(0).max(10).default(3),
+  AGENT_TASK_EXPIRY_HOURS:          z.coerce.number().int().min(1).default(2160),         // 90 days completed
+  AGENT_TASK_WAITING_EXPIRY_HOURS:  z.coerce.number().int().min(1).default(168),          // 7 days waiting
+  // Background classification thresholds
+  AGENT_BG_THRESHOLD_RECORDS:       z.coerce.number().int().min(1).default(50),
+  AGENT_BG_THRESHOLD_STEPS:         z.coerce.number().int().min(1).default(8),
+
   // ── Backup ───────────────────────────────────────────────────────────────
   BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   BACKUP_ENCRYPTION_KEY: z.string().default(""), // If empty, backups are not encrypted

@@ -41,6 +41,20 @@ const SSE_EVENTS = [
   "record_rejected",
   "record_published",
   "record_archived",
+  // Step 11: Agent background task events (user-scoped)
+  "agent_task_created",
+  "agent_task_started",
+  "agent_task_progress",
+  "agent_task_checkpoint_created",
+  "agent_task_paused",
+  "agent_task_resumed",
+  "agent_task_waiting_input",
+  "agent_task_waiting_confirmation",
+  "agent_task_cancel_requested",
+  "agent_task_cancelled",
+  "agent_task_retrying",
+  "agent_task_completed",
+  "agent_task_failed",
 ];
 
 /**
@@ -105,7 +119,13 @@ router.get("/events", (req, res) => {
 
   for (const eventName of SSE_EVENTS) {
     const handler = (payload) => {
-      // Scope events to the user's institute
+      // Agent task events are scoped by user_id (not institute)
+      if (eventName.startsWith("agent_task_")) {
+        if (payload.user_id && payload.user_id !== user.userId) return;
+        sendSSE(res, eventName, payload);
+        return;
+      }
+      // Institute-scoped events
       if (
         payload.instituteName &&
         instituteName &&

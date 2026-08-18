@@ -116,6 +116,65 @@ function notifyModuleGenerated(userId, instituteId, moduleName) {
   });
 }
 
+// ── Step 11: Agent Task notification helpers ─────────────────────────────────────────────────
+
+/**
+ * Notify user that a background task completed.
+ * @param {string} userId
+ * @param {string} instituteId
+ * @param {string} goal       — task goal description
+ * @param {string} summary    — result summary (server-generated, not LLM raw output)
+ */
+async function notifyTaskCompleted(userId, instituteId, goal, summary) {
+  return notify({
+    userId,
+    instituteId,
+    type:    "agent_task_completed",
+    title:   "Background Task Complete",
+    message: summary || `Your background task "${goal.slice(0, 80)}" completed successfully.`,
+  });
+}
+
+/**
+ * Notify user that a background task failed.
+ */
+async function notifyTaskFailed(userId, instituteId, goal, successCount, failureReason) {
+  const prefix = successCount > 0 ? `Partially completed (${successCount} succeeded). ` : "";
+  return notify({
+    userId,
+    instituteId,
+    type:    "agent_task_failed",
+    title:   "Background Task Failed",
+    message: `${prefix}Task "${goal.slice(0, 80)}" failed: ${(failureReason || "Unknown error").slice(0, 200)}`,
+  });
+}
+
+/**
+ * Notify user that a task is waiting for their input.
+ */
+async function notifyTaskWaitingInput(userId, instituteId, taskId, question) {
+  return notify({
+    userId,
+    instituteId,
+    type:    "agent_task_waiting_input",
+    title:   "Task Needs Your Input",
+    message: `Your background task needs input: "${(question || "").slice(0, 150)}" — task ID: ${taskId}`,
+  });
+}
+
+/**
+ * Notify user that a task is waiting for their confirmation.
+ */
+async function notifyTaskWaitingConfirmation(userId, instituteId, taskId) {
+  return notify({
+    userId,
+    instituteId,
+    type:    "agent_task_waiting_confirmation",
+    title:   "Task Needs Confirmation",
+    message: `A background task is waiting for your confirmation before it can continue — task ID: ${taskId}`,
+  });
+}
+
 module.exports = {
   notify,
   notifyAsync,
@@ -125,4 +184,9 @@ module.exports = {
   notifyTemplateUpdated,
   notifyKnowledgeUpdated,
   notifyModuleGenerated,
+  // Step 11
+  notifyTaskCompleted,
+  notifyTaskFailed,
+  notifyTaskWaitingInput,
+  notifyTaskWaitingConfirmation,
 };

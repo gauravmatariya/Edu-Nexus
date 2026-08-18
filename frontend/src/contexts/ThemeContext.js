@@ -20,15 +20,23 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     localStorage.setItem('app_theme', theme);
 
-    // Use View Transitions API for a synchronized, instant theme switch when available
-    if (typeof document.startViewTransition === 'function') {
-      document.startViewTransition(() => {
-        document.body.classList.toggle('light-theme', theme === 'light');
-        document.body.classList.toggle('dark-theme',  theme === 'dark');
-      });
-    } else {
+    const updateTheme = () => {
       document.body.classList.toggle('light-theme', theme === 'light');
       document.body.classList.toggle('dark-theme',  theme === 'dark');
+    };
+
+    // Use View Transitions API for a synchronized, instant theme switch when available
+    if (typeof document.startViewTransition === 'function' && document.visibilityState !== 'hidden') {
+      try {
+        const transition = document.startViewTransition(updateTheme);
+        // Catch skipped transitions to prevent Unhandled Promise Rejections causing the Error Overlay
+        if (transition.ready) transition.ready.catch(() => {});
+        if (transition.finished) transition.finished.catch(() => {});
+      } catch (e) {
+        updateTheme();
+      }
+    } else {
+      updateTheme();
     }
   }, [theme]);
 

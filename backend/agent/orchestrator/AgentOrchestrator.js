@@ -38,6 +38,11 @@ const { PlanValidator } = require("../planner/PlanValidator");
 const { PlanExecutor }  = require("../planner/PlanExecutor");
 const { PLAN_STATUS }   = require("../planner/ExecutionPlan");
 
+// Step 11: Background task routing
+const { BackgroundClassifier } = require("../tasks/BackgroundClassifier");
+const { AgentTaskManager }     = require("../tasks/AgentTaskManager");
+const { AGENT_EVENTS: TASK_AGENT_EVENTS } = require("../runtime/AgentEvent");
+
 class AgentOrchestrator {
   /**
    * Run the full agent pipeline for a single request.
@@ -140,7 +145,74 @@ class AgentOrchestrator {
 
       session.incrementStep();
 
-      // ── Step 6: Complexity-Based Routing (Step 3 core) ───────────────────
+      // ── Step 6: Step 11 — Background task classification ─────────────────
+      const bgClassification = BackgroundClassifier.classify(intentResult, enrichedContext);
+
+      if (bgClassification.mode === "BACKGROUND") {
+        // Dispatch to background task queue — user does NOT need to keep window open
+        try {
+          const task = await AgentTaskManager.createTask({
+            userId:        enrichedContext.user.id,
+            instituteId:   enrichedContext.user.instituteId || "",
+            goal:          enrichedContext.task.userPrompt.slice(0, 500),
+            planId:        null,
+            planVersion:   null,
+            sessionId:     null,
+            conversationId:conversationId,
+            requestId:     enrichedContext.requestId,
+            executionMode: "BACKGROUND",
+            priority:      bgClassification.priority,
+            totalSteps:    intentResult.estimatedSteps || 0,
+            batchConfig:   { batch_size: bgClassification.batchSize },
+            requiresConfirmation: intentResult.requiresConfirmation || false,
+          });
+
+          emitter.emit("TASK_QUEUED", {
+            taskId:        task._id.toString(),
+            mode:          "BACKGROUND",
+            priority:      bgClassification.priority,
+            signals:       bgClassification.signals,
+          });
+
+          const taskId = task._id.toString();
+          const responseMsg = [
+            `✅ I've queued this task to run in the background (task ID: \`${taskId}\`).`,
+            `You can close this window — I'll notify you when it's complete.`,
+            `Check progress at any time: GET /api/agent-tasks/${taskId}/summary`,
+          ].join("\n");
+
+          return AgentResult.success(responseMsg, {
+            requestId:      enrichedContext.requestId,
+            conversationId,
+            meta: {
+              type:          "background_task_queued",
+              task_id:       taskId,
+              status:        task.status,
+              execution_mode:"BACKGROUND",
+              priority:      bgClassification.priority,
+              signals:       bgClassification.signals,
+            },
+            eventLog: emitter.getLog(),
+          });
+        } catch (bgErr) {
+          // If background dispatch fails (e.g., concurrency limit), fall through to interactive
+          agentLogger.warn("[Orchestrator] Background dispatch failed, continuing interactive", {
+            requestId: enrichedContext.requestId,
+            error:     bgErr.message,
+            code:      bgErr.code,
+          });
+
+          // Surface concurrency limit errors to user
+          if (bgErr.code === "USER_TASK_LIMIT") {
+            return AgentResult.success(
+              `⚠️ ${bgErr.message} Please check your running tasks or wait for one to complete.`,
+              { requestId: enrichedContext.requestId, conversationId, eventLog: emitter.getLog() }
+            );
+          }
+        }
+      }
+
+      // ── Step 7: Complexity-Based Routing (Steps 1–10 interactive path) ────
       const complexity = intentResult.complexity;
       let result;
 

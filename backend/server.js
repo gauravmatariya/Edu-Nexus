@@ -267,6 +267,10 @@ app.use("/api/chat", chatRoutes);
 const agentRoutes = require("./routes/agent");
 app.use("/api/agent", agentRoutes);
 
+// Step 11: Long-running agent task management
+const agentTasksRoutes = require("./routes/agentTasks");
+app.use("/api/agent-tasks", agentTasksRoutes);
+
 // ── Step 4: Internal AI Tool Endpoints (service-to-service only) ──────────
 // Requires x-internal-api-key header. NOT a public endpoint.
 // Called by the Python Tool Layer via NodeInternalClient.
@@ -373,6 +377,8 @@ const { startDetector: startAnomalyDetector } = require("./services/anomalyDetec
 const { runAnalysis: runMaintenanceAnalysis } = require("./services/maintenanceAnalyzer");
 const { scheduleCron: scheduleArchivalCron } = require("./services/archivalEngine");
 const { scheduleBinAutoPurge } = require("./services/binAutoPurge");
+// Step 11: Agent task background worker
+const { startWorker: startAgentTaskWorker } = require("./agent/tasks/AgentTaskWorker");
 
 if (env.NODE_ENV !== "test") {
   // Start listening FIRST — Render/cloud sees a running process immediately.
@@ -418,6 +424,9 @@ if (env.NODE_ENV !== "test") {
       startQueueWorker();
       startBackgroundService();
       startScheduledBackups();
+
+      // Step 11: Start agent task worker
+      startAgentTaskWorker();
 
       // Phase 11: Start anomaly detection
       startAnomalyDetector();

@@ -73,6 +73,32 @@ const AGENT_EVENTS = Object.freeze({
 
   // Limits
   LIMIT_REACHED:        "LIMIT_REACHED",
+
+  // Step 11: Long-running task lifecycle events
+  TASK_CREATED:                "TASK_CREATED",
+  TASK_QUEUED:                 "TASK_QUEUED",
+  TASK_PROGRESS:               "TASK_PROGRESS",
+  TASK_CHECKPOINT_CREATED:     "TASK_CHECKPOINT_CREATED",
+  TASK_PAUSED:                 "TASK_PAUSED",
+  TASK_RESUMED:                "TASK_RESUMED",
+  TASK_WAITING_INPUT:          "TASK_WAITING_INPUT",
+  TASK_INPUT_RECEIVED:         "TASK_INPUT_RECEIVED",
+  TASK_WAITING_CONFIRMATION:   "TASK_WAITING_CONFIRMATION",
+  TASK_CONFIRMED:              "TASK_CONFIRMED",
+  TASK_CONFIRMATION_EXPIRED:   "TASK_CONFIRMATION_EXPIRED",
+  TASK_WAITING_RESOURCE:       "TASK_WAITING_RESOURCE",
+  TASK_CANCEL_REQUESTED:       "TASK_CANCEL_REQUESTED",
+  TASK_CANCELLED:              "TASK_CANCELLED",
+  TASK_RETRYING:               "TASK_RETRYING",
+  TASK_RECONCILING:            "TASK_RECONCILING",
+  TASK_COMPLETED:              "TASK_COMPLETED",
+  TASK_FAILED:                 "TASK_FAILED",
+  TASK_WORKER_LOST:            "TASK_WORKER_LOST",
+  TASK_PERMISSION_BLOCKED:     "TASK_PERMISSION_BLOCKED",
+  TASK_CONFLICT_DETECTED:      "TASK_CONFLICT_DETECTED",
+  TASK_REPLAN_REQUIRED:        "TASK_REPLAN_REQUIRED",
+  TASK_BATCH_COMPLETED:        "TASK_BATCH_COMPLETED",
+  TASK_BATCH_FAILED:           "TASK_BATCH_FAILED",
 });
 
 // ── User-friendly progress labels (for future frontend display) ───────────
@@ -98,6 +124,24 @@ const EVENT_UI_LABELS = Object.freeze({
   RUN_COMPLETED:     "Completed",
   RUN_FAILED:        "Request failed",
   LIMIT_REACHED:     "Complexity limit reached",
+  // Step 11: task lifecycle labels
+  TASK_CREATED:              "Task created",
+  TASK_QUEUED:               "Task queued for background execution",
+  TASK_PROGRESS:             "Task running…",
+  TASK_CHECKPOINT_CREATED:   "Progress saved",
+  TASK_PAUSED:               "Task paused",
+  TASK_RESUMED:              "Task resuming…",
+  TASK_WAITING_INPUT:        "Task waiting for your input",
+  TASK_WAITING_CONFIRMATION: "Task waiting for confirmation",
+  TASK_CANCEL_REQUESTED:     "Cancellation requested",
+  TASK_CANCELLED:            "Task cancelled",
+  TASK_RETRYING:             "Retrying task…",
+  TASK_COMPLETED:            "Task completed",
+  TASK_FAILED:               "Task failed",
+  TASK_WORKER_LOST:          "Task worker disconnected — recovering…",
+  TASK_PERMISSION_BLOCKED:   "Task blocked — permission required",
+  TASK_CONFLICT_DETECTED:    "Conflict detected — waiting for input",
+  TASK_REPLAN_REQUIRED:      "Task needs re-planning",
 });
 
 // ── AgentEventEmitter ─────────────────────────────────────────────────────
