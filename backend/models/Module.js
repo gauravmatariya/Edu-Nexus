@@ -20,6 +20,9 @@ const fieldSchema = new mongoose.Schema({
   confidence:      { type: Number, default: 80 },
   inferredOptions: { type: [String], default: [] },
 
+  // Smart Data Preservation: actual cell values from the imported file
+  sampleValues:    { type: [String], default: [] },
+
   // Phase 4: Per-field validation configuration
   validationConfig: {
     // text / textarea / richtext
@@ -96,6 +99,10 @@ const moduleSchema = new mongoose.Schema({
     relatedModuleIds: { type: [String], default: [] },
     relationshipType: { type: String, default: "shared_field" },
   }],
+
+  // Smart Data Preservation: full record rows from imported Excel/CSV file
+  importedRecords:   { type: [mongoose.Schema.Types.Mixed], default: [] },
+  hasImportedData:   { type: Boolean, default: false },
 
   // Phase 4: Module Lifecycle Management
   lifecycleStatus: {

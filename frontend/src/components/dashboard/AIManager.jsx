@@ -511,6 +511,9 @@ export default function AIManager({
         confidence: mod.confidence,
         qualityScore: mod.qualityScore,
         metadata: mod.metadata || {},
+        // Smart Data Preservation: pass imported record rows through
+        importedRecords: Array.isArray(mod.importedRecords) ? mod.importedRecords : [],
+        hasImportedData: Boolean(mod.hasImportedData) || (Array.isArray(mod.importedRecords) && mod.importedRecords.length > 0),
         fields: mod.fields.map((field) => ({
           name: field.name,
           label: field.label,
@@ -523,6 +526,8 @@ export default function AIManager({
           sourceRef:       field.sourceRef        || {},
           confidence:      field.confidence       || 80,
           inferredOptions: field.inferredOptions  || [],
+          // Smart Data Preservation: actual cell values from imported file
+          sampleValues:    Array.isArray(field.sampleValues) ? field.sampleValues : [],
         })),
       }));
 
@@ -1011,6 +1016,17 @@ export default function AIManager({
                 </div>
               )}
 
+              {/* Smart Data Preservation: show banner when imported data detected */}
+              {analysisResult.modules.some(m => Array.isArray(m.importedRecords) && m.importedRecords.length > 0) && (
+                <div className="aim-p3-banner aim-p3-banner--success" style={{borderColor: "rgba(16,185,129,0.3)", backgroundColor: "rgba(16,185,129,0.08)"}}>
+                  <span className="aim-p3-banner-icon">✦</span>
+                  <div className="aim-p3-banner-body">
+                    <strong style={{color: "#10b981"}}>Data Detected in File</strong>
+                    <span className="aim-p3-banner-sub"> — Your original data has been extracted and will be preserved. Records will appear in Data Manager after generation.</span>
+                  </div>
+                </div>
+              )}
+
               <div className="aim-modules-list">
                 {analysisResult.modules.map((mod, modIdx) => {
                   const isCollapsed = collapsedModules.has(modIdx);
@@ -1028,6 +1044,11 @@ export default function AIManager({
                           {mod._emptyWarning && (
                             <span className="aim-badge aim-badge-warning" style={{marginLeft: "8px", fontSize: "10px", padding: "2px 6px", borderRadius: "4px", backgroundColor: "rgba(255, 179, 71, 0.2)", color: "#ffb347"}}>
                               0 Fields Detected
+                            </span>
+                          )}
+                          {(mod.hasImportedData || (Array.isArray(mod.importedRecords) && mod.importedRecords.length > 0)) && (
+                            <span className="aim-badge aim-badge-data" style={{marginLeft: "8px", fontSize: "10px", padding: "2px 7px", borderRadius: "4px", backgroundColor: "rgba(16, 185, 129, 0.15)", color: "#10b981", border: "1px solid rgba(16, 185, 129, 0.3)", fontWeight: 600}}>
+                              ✦ {(mod.importedRecords || []).length} Data Rows
                             </span>
                           )}
                         </span>

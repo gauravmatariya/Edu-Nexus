@@ -156,16 +156,17 @@ class ModuleGenerationStage(PipelineStage):
             name = (f.get("name") or "").strip()
             current_type = (f.get("type") or "text").strip()
             source_ref = f.get("sourceRef", {})
+            sample_values = f.get("sampleValues", [])
 
             # Resolve standardKey via AliasEngine
             std_key = AliasEngine.resolve(label.lower()) if label else name
 
-            # Semantic tagging
+            # Semantic tagging — now passes data values for smarter type inference
             tagging = SemanticClassifier.tag_field(
                 label=label,
                 name=name,
                 current_type=current_type,
-                data_values=[],  # Data values not available here
+                data_values=sample_values,
             )
 
             # Merge type: use AI-detected if field_type is generic
@@ -193,6 +194,8 @@ class ModuleGenerationStage(PipelineStage):
                 "inferredOptions": tagging.get("inferredOptions", []),
                 "sourceRef": source_ref,
                 "confidence": round(f.get("confidence", 80.0), 1),
+                # Smart Data Preservation: actual cell values from the imported file
+                "sampleValues": sample_values,
             })
 
         # ── Semantic module classification ────────────────────────────────────
@@ -214,6 +217,9 @@ class ModuleGenerationStage(PipelineStage):
             "fields": enriched_fields,
             "sourceRef": module_source_ref,
             "confidence": round(module_node.confidence, 3),
+            # Smart Data Preservation: full imported record rows
+            "importedRecords": module_node.metadata.get("importedRecords", []),
+            "hasImportedData": len(module_node.metadata.get("importedRecords", [])) > 0,
             "metadata": {
                 "sourceSheet": module_node.metadata.get("sourceSheet", ""),
                 "originalTitle": module_node.metadata.get("originalTitle", module_node.text),
@@ -233,6 +239,7 @@ class ModuleGenerationStage(PipelineStage):
                 "type": node.metadata.get("fieldType", "text"),
                 "required": node.metadata.get("required", False),
                 "options": [],
+                "sampleValues": node.metadata.get("sampleValues", []),
                 "sourceRef": node.source_ref or {},
                 "confidence": round(node.confidence * 100, 1),
             })

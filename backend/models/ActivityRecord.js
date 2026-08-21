@@ -86,6 +86,10 @@ const activityRecordSchema = new mongoose.Schema(
     // ── Recycle Bin (Soft-Delete) ──────────────────────────────────────────
     inRecycleBin: { type: Boolean, default: false, index: true },
     binId:        { type: String, default: null, index: true },
+
+    // ── Import Metadata ────────────────────────────────────────────────────
+    // Marks records that were auto-created from an imported Excel/CSV file
+    importedFromFile: { type: Boolean, default: false, index: true },
   },
   { timestamps: true }
 );

@@ -146,7 +146,10 @@ class HierarchyConstructionStage(PipelineStage):
                     form_node.add_child(current_section)
 
                     # ── Convert header row cells to LABEL nodes for field detection ──
+                    # Also collect data row values per physical column for AI knowledge
                     seen_labels: set = set()
+                    header_col_order: list = []  # [(physicalColIndex, label_text), ...]
+
                     for row in table_node.children:
                         if row.node_type == "TABLE_ROW" and row.metadata.get("isHeader"):
                             for cell in row.children:
@@ -158,6 +161,9 @@ class HierarchyConstructionStage(PipelineStage):
                                         continue
                                     seen_labels.add(label_text.lower())
 
+                                    phys_col = cell.metadata.get("physicalColIndex", len(header_col_order))
+                                    header_col_order.append((phys_col, label_text))
+
                                     label_node = DocumentNode(
                                         node_type="LABEL",
                                         text=label_text + ":",
@@ -166,7 +172,7 @@ class HierarchyConstructionStage(PipelineStage):
                                             "confidence": 90.0,
                                             "fromHeader": True,
                                             "colIndex": cell.metadata.get("colIndex"),
-                                            "physicalColIndex": cell.metadata.get("physicalColIndex"),
+                                            "physicalColIndex": phys_col,
                                         },
                                         # Phase 2: Propagate traceability from CELL to LABEL
                                         source_ref=cell.source_ref,
@@ -174,9 +180,45 @@ class HierarchyConstructionStage(PipelineStage):
                                         confidence=0.90,
                                     )
                                     current_section.add_child(label_node)
-                        elif row.node_type == "TABLE_ROW":
-                            # Data rows: context only, not converted to fields
-                            pass
+
+                    # ── Capture data row values per column (Smart Data Preservation) ──
+                    # Build a map: physicalColIndex -> [value1, value2, ...]
+                    col_data_map: dict = {phys: [] for phys, _ in header_col_order}
+                    for row in table_node.children:
+                        if row.node_type == "TABLE_ROW" and not row.metadata.get("isHeader"):
+                            row_cells_by_phys = {
+                                cell.metadata.get("physicalColIndex", 999): cell.text.strip()
+                                for cell in row.children
+                                if cell.node_type == "CELL" and cell.text.strip()
+                            }
+                            for phys_col, _ in header_col_order:
+                                val = row_cells_by_phys.get(phys_col)
+                                if val:
+                                    col_data_map.setdefault(phys_col, []).append(val)
+
+                    # Attach sampleValues metadata to each LABEL node for module_generation
+                    for label_node in current_section.children:
+                        if label_node.node_type == "LABEL":
+                            phys_col = label_node.metadata.get("physicalColIndex")
+                            if phys_col is not None and phys_col in col_data_map:
+                                label_node.metadata["sampleValues"] = col_data_map[phys_col][:50]  # cap at 50
+
+                    # Store full record rows on MODULE node for export fidelity
+                    records = []
+                    for row in table_node.children:
+                        if row.node_type == "TABLE_ROW" and not row.metadata.get("isHeader"):
+                            rec = {}
+                            for cell in row.children:
+                                if cell.node_type == "CELL" and cell.text.strip():
+                                    phys = cell.metadata.get("physicalColIndex", 999)
+                                    # Find the label for this column
+                                    for hphys, hlabel in header_col_order:
+                                        if hphys == phys:
+                                            rec[hlabel] = cell.text.strip()
+                                            break
+                            if rec:
+                                records.append(rec)
+                    module_node.metadata["importedRecords"] = records
 
                     module_node.add_child(form_node)
                     collection_node.add_child(module_node)

@@ -148,7 +148,7 @@ router.post(
         // we generate a clean XLSX with the data in the original's field structure
       }
 
-      // ── Fallback: Generate clean XLSX/CSV with module field structure ──
+      // ── Fallback / General: Generate XLSX/CSV with module field structure ──
       const wb = XLSX.utils.book_new();
       const rows = [];
 
@@ -156,16 +156,36 @@ router.post(
       const headers = (mod.fields || []).map(f => f.label || f.name);
       rows.push(headers);
 
-      // Data row with filled values
-      const dataRow = (mod.fields || []).map(f => formData[f.name] || "");
-      rows.push(dataRow);
+      // ── Smart Data Preservation: use importedRecords if available ──
+      // This ensures the exported file has the same data as the originally imported file.
+      if (mod.hasImportedData && Array.isArray(mod.importedRecords) && mod.importedRecords.length > 0) {
+        for (const record of mod.importedRecords) {
+          // Map record values to the module's field order by label
+          const dataRow = (mod.fields || []).map(f => {
+            const byLabel = record[f.label];
+            const byName  = record[f.name];
+            const fromForm = formData ? (formData[f.name] || "") : "";
+            // Prefer formData override, then importedRecord value
+            return fromForm || byLabel || byName || "";
+          });
+          rows.push(dataRow);
+        }
+      } else {
+        // Standard single-row export with formData values
+        const dataRow = (mod.fields || []).map(f => (formData && formData[f.name]) || "");
+        rows.push(dataRow);
+      }
 
       const ws = XLSX.utils.aoa_to_sheet(rows);
 
-      // Auto-size columns
-      const colWidths = headers.map((h, i) => {
-        const dataLen = String(dataRow[i] || "").length;
-        return { wch: Math.max(h.length, dataLen, 10) + 4 };
+      // Auto-size columns based on widest value
+      const colWidths = headers.map((h, colIdx) => {
+        let maxLen = h.length;
+        for (let ri = 1; ri < rows.length; ri++) {
+          const cellLen = String(rows[ri][colIdx] || "").length;
+          if (cellLen > maxLen) maxLen = cellLen;
+        }
+        return { wch: Math.max(maxLen, 10) + 4 };
       });
       ws["!cols"] = colWidths;
 
@@ -173,7 +193,7 @@ router.post(
 
       const outputFormat = format === "csv" ? "csv" : "xlsx";
       const outBuffer = XLSX.write(wb, { type: "buffer", bookType: outputFormat });
-      const outName = `${mod.name}_filled.${outputFormat}`;
+      const outName = `${mod.name}_export.${outputFormat}`;
 
       if (outputFormat === "csv") {
         res.setHeader("Content-Type", "text/csv");

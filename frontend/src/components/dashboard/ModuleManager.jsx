@@ -886,6 +886,19 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
     module.fields.forEach(f => {
       init[f.name] = f.type === "select" && f.options?.length ? f.options[0] : "";
     });
+    
+    // Auto-fill with the first row of imported data if present
+    if (module.hasImportedData && Array.isArray(module.importedRecords) && module.importedRecords.length > 0) {
+      const firstRow = module.importedRecords[0];
+      module.fields.forEach(f => {
+        // AI extraction usually maps values to the field label or standard name
+        const val = firstRow[f.label] !== undefined ? firstRow[f.label] : firstRow[f.name];
+        if (val !== undefined && val !== null) {
+          init[f.name] = val;
+        }
+      });
+    }
+    
     return init;
   });
 
@@ -934,12 +947,16 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
         setValues(savedVals);
         // check if at least one value is non-empty
         hasData = Object.values(savedVals).some(v => v !== null && v !== undefined && String(v).trim() !== "");
+      } else {
+        // If no saved draft, check if we pre-filled from importedRecords
+        hasData = Object.values(values).some(v => v !== null && v !== undefined && String(v).trim() !== "");
       }
       setAutoFillPhase(hasData ? "form" : "dialog");
     }).catch(err => {
       console.error(err);
       setAutoFillPhase("form");
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [module.name, userId]);
 
   // Handle case where API completes after progress animation finished

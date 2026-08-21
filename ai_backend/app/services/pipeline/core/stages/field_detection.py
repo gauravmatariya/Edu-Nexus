@@ -132,6 +132,7 @@ class FieldDetectionStage(PipelineStage):
         """
         Create a FIELD node from a source LABEL/TABLE node.
         Phase 2: Inherits source_ref and is_serial_number for full traceability.
+        Smart Data: Inherits sampleValues from LABEL metadata for AI knowledge.
         """
         return DocumentNode(
             node_type="FIELD",
@@ -141,6 +142,8 @@ class FieldDetectionStage(PipelineStage):
                 "fieldType": field_type,
                 "confidence": confidence,
                 "required": "*" in field_name,
+                # Smart Data Preservation: carry over captured cell values
+                "sampleValues": source_node.metadata.get("sampleValues", []),
             },
             # Phase 2: Propagate traceability from source node
             source_ref=source_node.source_ref,

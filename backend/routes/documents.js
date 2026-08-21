@@ -73,6 +73,8 @@ function _mapField(field) {
     sourceRef:       field.sourceRef   || {},
     confidence:      typeof field.confidence === "number" ? field.confidence : 80,
     inferredOptions: Array.isArray(field.inferredOptions) ? field.inferredOptions : [],
+    // Smart Data Preservation: sample values from the imported file
+    sampleValues:    Array.isArray(field.sampleValues) ? field.sampleValues : [],
   };
 }
 
@@ -447,6 +449,9 @@ router.post(
               qualityScore:       modDef.qualityScore ?? 100,
               generatedByPipeline:modDef.metadata?.generatedByPipeline || "enterprise_p3",
               crossReferences:    [],  // Populated below after all IDs are known
+              // Smart Data Preservation: store full imported record rows
+              importedRecords:    Array.isArray(modDef.importedRecords) ? modDef.importedRecords : [],
+              hasImportedData:    Boolean(modDef.hasImportedData) || (Array.isArray(modDef.importedRecords) && modDef.importedRecords.length > 0),
             },
           ],
           { session }
@@ -563,6 +568,63 @@ router.post(
             },
             { changedBy: req.user.userId, reason: "Module created from document upload" }
           );
+        }
+      });
+
+      // ── Post-commit: Save imported records as ActivityRecords (AI Knowledge) ─
+      // This indexes the original file data into the system for autofill + Data Manager.
+      setImmediate(async () => {
+        try {
+          const ActivityRecord = require("../models/ActivityRecord");
+          let totalSaved = 0;
+          for (let i = 0; i < createdModules.length; i++) {
+            const cm = createdModules[i];
+            const originalDef = modules[i]; // aligned by creation order
+            const importedRows = Array.isArray(originalDef?.importedRecords)
+              ? originalDef.importedRecords
+              : [];
+            if (importedRows.length === 0) continue;
+
+            // Build field name→label reverse map for normalising record keys
+            const labelToName = {};
+            for (const f of cm.fields || []) {
+              if (f.label) labelToName[f.label.trim()] = f.name;
+              if (f.name)  labelToName[f.name.trim()]  = f.name;
+            }
+
+            const docs = importedRows.map((row) => {
+              // Normalise record keys to field.name keys
+              const normRow = {};
+              for (const [k, v] of Object.entries(row)) {
+                const fieldName = labelToName[k.trim()] || k;
+                normRow[fieldName] = v;
+              }
+              return {
+                moduleName:       cm.name,
+                moduleId:         cm.moduleId,
+                sheetSection:     cm.name,
+                userUUID:         String(req.user.userId || req.user._id || "system"),
+                userId:           req.user._id || null,
+                instituteId:      req.user.instituteName || "",
+                sourceDocumentId: documentId,
+                formFields:       normRow,
+                status:           "Draft",
+                importedFromFile: true,
+              };
+            });
+
+            if (docs.length > 0) {
+              await ActivityRecord.insertMany(docs, { ordered: false });
+              totalSaved += docs.length;
+            }
+          }
+          logger.info("Document Lifecycle: imported records saved as ActivityRecords", {
+            documentId, totalSaved,
+          });
+        } catch (recErr) {
+          logger.warn("Document Lifecycle: could not save imported records (non-fatal)", {
+            documentId, error: recErr.message,
+          });
         }
       });
 
