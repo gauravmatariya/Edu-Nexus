@@ -197,8 +197,9 @@ export default function AuditTrailViewer({ user, showToast }) {
                         {e.success ? "✅" : "❌"}
                       </span>
                     </td>
-                    <td className="at-time">{new Date(e.createdAt).toLocaleString("en-IN")}</td>
+                    <td className="at-time">{new Date(e.timestamp || e.createdAt).toLocaleString("en-IN")}</td>
                   </tr>
+
                 );
               })}
             </tbody>
@@ -222,7 +223,7 @@ export default function AuditTrailViewer({ user, showToast }) {
                 <div className="at-detail-row"><span>Role</span><span>{selectedEvent.role || "—"}</span></div>
                 <div className="at-detail-row"><span>Description</span><span>{selectedEvent.description}</span></div>
                 <div className="at-detail-row"><span>Result</span><span>{selectedEvent.success ? "✅ Success" : "❌ Failed"}</span></div>
-                <div className="at-detail-row"><span>Time</span><span>{new Date(selectedEvent.createdAt).toLocaleString("en-IN")}</span></div>
+                <div className="at-detail-row"><span>Time</span><span>{new Date(selectedEvent.timestamp || selectedEvent.createdAt).toLocaleString("en-IN")}</span></div>
                 {selectedEvent.traceId && <div className="at-detail-row"><span>Trace ID</span><span className="mono">{selectedEvent.traceId}</span></div>}
                 <div className="at-detail-row"><span>Hash</span><span className="mono">{selectedEvent.hash?.slice(0, 20)}…</span></div>
               </div>

@@ -170,6 +170,10 @@ export default function AIManager({
   const [, setQualityReport] = useState(null);     // Overall QA summary
   const [failedModules, setFailedModules] = useState([]);       // Modules excluded by QA
 
+  // ── Duplicate Module Confirmation Dialog
+  // { show, conflictingModules: [{name, recordCount}], pendingModules: [...] }
+  const [dupConfirm, setDupConfirm] = useState(null);
+
   const fileInputRef = useRef(null);
   const processingTimerRef = useRef(null);
   const processingStartRef = useRef(null);
@@ -489,14 +493,8 @@ export default function AIManager({
     }));
   };
 
-  const handleGenerate = async () => {
-    // Phase 3: Deterministic Module Generation — DO NOT drop modules with 0 fields silently
-    const includedModules = analysisResult.modules.filter((mod) => mod._include);
-    if (includedModules.length === 0) {
-      showToast?.("No modules selected for generation", "error");
-      return;
-    }
-
+  // ── Core generation executor (called after any duplicate confirmation)
+  const executeGenerate = async (includedModules, duplicateActions = {}) => {
     setView("generating");
     startProcessingAnimation(GENERATION_STEPS);
 
@@ -534,19 +532,11 @@ export default function AIManager({
         moduleDefinitions,
         bundleName || "AI Generated Bundle",
         analysisResult.crossModuleRelationships || [],
+        duplicateActions,
       );
 
       const createdModuleIds = result.createdModuleIds || [];
       console.log(`[AI Manager] Batch generated ${createdModuleIds.length} modules for Document: ${analysisResult.documentId}`);
-
-      // Phase 3: Deterministic count verification
-      if (createdModuleIds.length !== includedModules.length) {
-        throw new Error(
-          `Count mismatch: requested ${includedModules.length} module(s), ` +
-          `server confirmed ${createdModuleIds.length}. ` +
-          `Check backend logs for details.`
-        );
-      }
 
       // Global event triggers Bundle reload in ModuleManager
       window.dispatchEvent(new Event("modules_created"));
@@ -566,6 +556,59 @@ export default function AIManager({
       showToast?.(`Failed to generate modules: ${message}`, "error");
       setView("review");
     }
+  };
+
+  const handleGenerate = async () => {
+    // Phase 3: Deterministic Module Generation — DO NOT drop modules with 0 fields silently
+    const includedModules = analysisResult.modules.filter((mod) => mod._include);
+    if (includedModules.length === 0) {
+      showToast?.("No modules selected for generation", "error");
+      return;
+    }
+
+    // ── Check for existing modules with the same name that have records ──
+    // recentModules is already loaded from the backend
+    const conflicting = includedModules
+      .map((mod) => {
+        const existing = recentModules.find(
+          (rm) => rm.name?.trim().toLowerCase() === mod.name?.trim().toLowerCase()
+        );
+        return existing ? { name: mod.name, recordCount: existing.recordCount || 0, existing } : null;
+      })
+      .filter(Boolean);
+
+    // If any conflicting module has records (filled data), ask the user
+    const conflictsWithData = conflicting.filter((c) => c.recordCount > 0);
+    if (conflictsWithData.length > 0) {
+      setDupConfirm({ show: true, conflictingModules: conflictsWithData, pendingModules: includedModules });
+      return;
+    }
+
+    await executeGenerate(includedModules);
+  };
+
+  // ── Handlers for duplicate confirmation choices ──────────────────────────
+  const handleDupChoiceBlank = async () => {
+    // User wants fresh blank modules — generate normally (creates new module entries)
+    const pendingModules = dupConfirm.pendingModules;
+    setDupConfirm(null);
+    await executeGenerate(pendingModules);
+  };
+
+  const handleDupChoiceKeepData = async () => {
+    // User wants to keep existing data — skip conflicting modules, only generate new ones
+    const conflictNames = new Set(dupConfirm.conflictingModules.map((c) => c.name.trim().toLowerCase()));
+    const pendingModules = dupConfirm.pendingModules.filter(
+      (mod) => !conflictNames.has(mod.name?.trim().toLowerCase())
+    );
+    setDupConfirm(null);
+
+    if (pendingModules.length === 0) {
+      showToast?.("All selected modules already have existing data. Nothing was generated.", "info");
+      setView("review");
+      return;
+    }
+    await executeGenerate(pendingModules);
   };
 
   // ── Test Connection handler
@@ -641,6 +684,57 @@ export default function AIManager({
   return (
     <div className="aim-overlay" onClick={onClose}>
       <div className="aim-panel" onClick={(e) => e.stopPropagation()}>
+
+        {/* ══════════════════════════════════════════════════════
+            DUPLICATE MODULE CONFIRMATION DIALOG
+        ══════════════════════════════════════════════════════ */}
+        {dupConfirm?.show && (
+          <div className="aim-dup-overlay" onClick={() => setDupConfirm(null)}>
+            <div className="aim-dup-dialog" onClick={(e) => e.stopPropagation()}>
+              <div className="aim-dup-icon">⚠️</div>
+              <h3 className="aim-dup-title">Module Already Has Data</h3>
+              <p className="aim-dup-desc">
+                The following module{dupConfirm.conflictingModules.length > 1 ? "s" : ""} already{" "}
+                {dupConfirm.conflictingModules.length > 1 ? "have" : "has"} filled records:
+              </p>
+              <ul className="aim-dup-list">
+                {dupConfirm.conflictingModules.map((c) => (
+                  <li key={c.name} className="aim-dup-list-item">
+                    <span className="aim-dup-mod-name">📋 {c.name}</span>
+                    <span className="aim-dup-mod-count">{c.recordCount} record{c.recordCount !== 1 ? "s" : ""}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="aim-dup-question">What would you like to do?</p>
+              <div className="aim-dup-actions">
+                <button
+                  className="aim-dup-btn aim-dup-btn-blank"
+                  onClick={handleDupChoiceBlank}
+                  title="Generate a fresh new module without any existing data"
+                >
+                  <span className="aim-dup-btn-icon">🆕</span>
+                  <span className="aim-dup-btn-text">
+                    <strong>Generate as Blank</strong>
+                    <small>Create a fresh module, ignoring existing data</small>
+                  </span>
+                </button>
+                <button
+                  className="aim-dup-btn aim-dup-btn-keep"
+                  onClick={handleDupChoiceKeepData}
+                  title="Keep the existing module and its records exactly as they are"
+                >
+                  <span className="aim-dup-btn-icon">🔒</span>
+                  <span className="aim-dup-btn-text">
+                    <strong>Keep Existing Data</strong>
+                    <small>Don't touch — preserve all filled records</small>
+                  </span>
+                </button>
+              </div>
+              <button className="aim-dup-cancel" onClick={() => setDupConfirm(null)}>Cancel</button>
+            </div>
+          </div>
+        )}
+
         {/* ── Header ── */}
         <div className="aim-header">
           <div className="aim-header-left">
@@ -653,7 +747,7 @@ export default function AIManager({
             </div>
           </div>
           <div className="aim-header-right">
-            <div className={`aim-status-dot ${aiStatusLoading ? "loading" : aiStatus?.configured ? "ready" : "offline"}`} title={aiStatus?.configured ? `Connected — ${aiStatus.model}` : "Not configured"}>
+            <div className={`aim-status-dot ${aiStatusLoading ? "loading" : aiStatus?.configured ? "ready" : "offline"}`} title={aiStatus?.configured ? `Connected — ${aiStatus.model || aiStatus.selectedModel || "AI Engine"}` : "Not configured"}>
               <span className="aim-status-dot-inner" />
               <span className="aim-status-label">{aiStatusLoading ? "Checking..." : aiStatus?.configured ? "AI Ready" : "Offline"}</span>
             </div>

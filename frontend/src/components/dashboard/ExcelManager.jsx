@@ -104,6 +104,7 @@ function ExcelManager({ onRefresh, showToast }) {
   const [dbRecords,   setDbRecords]   = useState([]);
   const [allModules,  setAllModules]  = useState([]);
   const [apiBundles,  setApiBundles]  = useState([]);
+  const [dataLoading, setDataLoading] = useState(true);
 
   // Phase 4: Enterprise filtering state
   const [searchQuery,   setSearchQuery]   = useState("");
@@ -126,7 +127,7 @@ function ExcelManager({ onRefresh, showToast }) {
     if (filters.search)   params.search   = filters.search;
     if (filters.dateFrom) params.dateFrom = filters.dateFrom;
     if (filters.dateTo)   params.dateTo   = filters.dateTo;
-    fetchRecords(params)
+    return fetchRecords(params)
       .then((result) => {
         // Phase 4: handle both old array response and new paginated envelope
         const records = Array.isArray(result) ? result : (result.data || []);
@@ -143,7 +144,7 @@ function ExcelManager({ onRefresh, showToast }) {
   }, [showToast]);
 
   const loadModules = React.useCallback(() => {
-    fetchModules()
+    return fetchModules()
       .then(setAllModules)
       .catch((err) => {
         console.error("Data Manager modules fetch error:", err);
@@ -153,7 +154,7 @@ function ExcelManager({ onRefresh, showToast }) {
 
   // Phase 1: Load bundles from API (replaces localStorage reads)
   const loadBundles = React.useCallback(() => {
-    fetchBundles()
+    return fetchBundles()
       .then((data) => {
         const bundles = Array.isArray(data) ? data : (data.bundles || data.data || []);
         setApiBundles(bundles);
@@ -168,9 +169,9 @@ function ExcelManager({ onRefresh, showToast }) {
   const debounceRef = React.useRef(null);
 
   React.useEffect(() => {
-    loadDbRecords();
-    loadModules();
-    loadBundles();
+    setDataLoading(true);
+    Promise.all([loadDbRecords(), loadModules(), loadBundles()])
+      .finally(() => setDataLoading(false));
   }, [loadDbRecords, loadModules, loadBundles]);
 
   // Phase 4 / Component 11: Debounced search
@@ -250,6 +251,8 @@ function ExcelManager({ onRefresh, showToast }) {
   // ── Phase 4 Critical Fix: Show ALL modules, not just those with records ──────────
   // Previously, modules that had no submissions were invisible in Data Manager.
   // Now we start from allModules as the source of truth and attach records.
+  // ALSO: if allModules is empty but records exist (race condition), build
+  // synthetic modules from the record data so we never show a false empty state.
   const visibleModules = React.useMemo(() => {
     const result = [];
 
@@ -303,10 +306,34 @@ function ExcelManager({ onRefresh, showToast }) {
       result.push({ activity, records: filteredRecords, sectionName: mod.name, totalRecords: allRecords.length, moduleId: mod.moduleId, bundleId: mod.bundleId });
     }
 
+    // Fallback: if modules haven't loaded yet but records exist,
+    // synthesize module entries from record metadata so Data Manager isn't empty
+    if (allModules.length === 0 && dbRecords.length > 0) {
+      const syntheticSeen = new Set();
+      dbRecords.forEach(r => {
+        const key = r.moduleId || "NO_MODULE_ID";
+        if (syntheticSeen.has(key)) return;
+        syntheticSeen.add(key);
+        const moduleName = r.moduleName || r.moduleId || "Unknown Module";
+        const allRecords = recordMap[key] || [];
+        const filteredRecords = statusFilter !== "All"
+          ? allRecords.filter(rec => rec._status === statusFilter)
+          : allRecords;
+        result.push({
+          activity: { id: key, title: moduleName, name: moduleName, icon: "📋", fields: [], moduleId: key, bundleId: r.bundleId },
+          records: filteredRecords,
+          sectionName: moduleName,
+          totalRecords: allRecords.length,
+          moduleId: key,
+          bundleId: r.bundleId || null,
+        });
+      });
+    }
+
     return result;
   }, [dbRecords, allModules, statusFilter]);
 
-  // ── Bundle groups ─────────────────────────────────────────────────────
+  // ── Bundle groups ────────────────────────────────────────────────────────────────────────────────────
   // Phase 1: Uses apiBundles from backend instead of localStorage.
   // This makes Data Manager consistent across sessions, devices, and
   // after AI Manager generates new modules.
@@ -329,7 +356,7 @@ function ExcelManager({ onRefresh, showToast }) {
     const grouped   = {};
     const ungrouped = [];
     visibleModules.forEach(vm => {
-      const bundleId = vm.bundleId || moduleBundleMap[vm.moduleId] || null;
+      const bundleId = vm.bundleId ? String(vm.bundleId) : (moduleBundleMap[vm.moduleId] || null);
       if (bundleId) {
         if (!grouped[bundleId]) grouped[bundleId] = [];
         grouped[bundleId].push(vm);
@@ -358,11 +385,12 @@ function ExcelManager({ onRefresh, showToast }) {
       }
     });
 
+    // Show ungrouped modules (including those not assigned to any bundle)
     if (ungrouped.length > 0) {
       result.push({
         bundle: {
           id: "__ungrouped__",
-          name: "Other Modules",
+          name: "All Modules",
           icon: "📋",
           subtitle: "Modules not assigned to a collection",
           accentGrad: "linear-gradient(135deg, #94a3b8, #64748b)",
@@ -1551,17 +1579,29 @@ function ExcelManager({ onRefresh, showToast }) {
       </PageHeader>
 
 
-      {/* Empty state */}
-      {visibleModules.length === 0 && (
+      {/* Loading state */}
+      {dataLoading && visibleModules.length === 0 && (
+        <div style={{
+          padding: "4rem 2rem", textAlign: "center",
+          color: "var(--text-secondary)", background: "var(--bg-secondary)",
+          borderRadius: "var(--radius-lg)", border: "1px dashed var(--surface-border)",
+        }}>
+          <div className="spinner" style={{ width: 36, height: 36, margin: "0 auto 1rem" }} />
+          <p style={{ fontSize: "0.9rem" }}>Loading your data…</p>
+        </div>
+      )}
+
+      {/* Empty state - only when not loading */}
+      {!dataLoading && visibleModules.length === 0 && (
         <div style={{
           padding: "4rem 2rem", textAlign: "center",
           color: "var(--text-secondary)", background: "var(--bg-secondary)",
           borderRadius: "var(--radius-lg)", border: "1px dashed var(--surface-border)",
         }}>
           <div style={{ fontSize: "2.5rem", marginBottom: "1rem" }}>📭</div>
-          <h3 style={{ marginBottom: "0.5rem", color: "var(--text-primary)" }}>No Data Yet</h3>
+          <h3 style={{ marginBottom: "0.5rem", color: "var(--text-primary)" }}>No Modules Yet</h3>
           <p style={{ fontSize: "0.9rem", maxWidth: "380px", margin: "0 auto" }}>
-            You haven't submitted any records yet. Use <strong>Add New Module</strong> to fill and save data first.
+            Go to <strong>Add New Module</strong> to create your first module collection, then fill and submit records.
           </p>
         </div>
       )}

@@ -196,6 +196,10 @@ body.light-theme .ec-container {
   font-family: var(--font-heading, 'Outfit', sans-serif) !important;
   background: linear-gradient(135deg, #34D399 0%, #6366F1 50%, #8B5CF6 100%) !important;
   background-size: 200% 200% !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  background-clip: text !important;
+  color: transparent !important;
   animation: ec-title-gradient 8s ease infinite !important;
   font-size: 2rem !important;
   letter-spacing: -0.04em !important;
@@ -203,6 +207,10 @@ body.light-theme .ec-container {
 body.light-theme .ec-title {
   background: linear-gradient(135deg, #059669 0%, #4F46E5 50%, #7C3AED 100%) !important;
   background-size: 200% 200% !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  background-clip: text !important;
+  color: transparent !important;
 }
 
 /* Strategy card deep premium */

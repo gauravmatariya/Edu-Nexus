@@ -82,8 +82,21 @@ const STRIP_FIELDS = new Set([
 ]);
 
 function deepSanitize(obj) {
+  if (obj === null || obj === undefined) return obj;
+  // Preserve Date instances
+  if (obj instanceof Date) return obj;
+  // Convert BSON / Mongoose ObjectIds to hex strings
+  if (typeof obj === "object" && (obj._bsontype === "ObjectID" || obj._bsontype === "ObjectId" || (obj.constructor && obj.constructor.name === "ObjectId"))) {
+    return obj.toString();
+  }
+  // Preserve Buffers
+  if (Buffer.isBuffer(obj)) return obj;
   if (Array.isArray(obj)) return obj.map(deepSanitize);
-  if (obj && typeof obj === "object") {
+  if (typeof obj === "object") {
+    // If it's a special class instance with toJSON (except plain Object), call toJSON first
+    if (obj.constructor && obj.constructor.name !== "Object" && typeof obj.toJSON === "function") {
+      return deepSanitize(obj.toJSON());
+    }
     const cleaned = {};
     for (const [key, val] of Object.entries(obj)) {
       if (STRIP_FIELDS.has(key)) continue;

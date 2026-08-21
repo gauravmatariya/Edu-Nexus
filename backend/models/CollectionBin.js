@@ -44,7 +44,7 @@ const collectionBinSchema = new mongoose.Schema({
   subtitle:      { type: String, default: "" },
   accentGrad:    { type: String, default: "" },
   accentColor:   { type: String, default: "" },
-  instituteName: { type: String, required: true, index: true },
+  instituteName: { type: String, default: "", index: true },
 
   // ── Deletion stats (for display) ─────────────────────────────────────────────
   moduleCount:      { type: Number, default: 0 },

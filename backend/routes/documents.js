@@ -334,7 +334,7 @@ router.post("/:documentId/analyze", authenticateToken, async (req, res) => {
 router.post(
   "/:documentId/generate-modules",
   authenticateToken,
-  authorizeRoles("admin", "super_admin", "university_admin", "institute_admin"),
+  authorizeRoles("admin", "faculty", "super_admin", "university_admin", "institute_admin"),
   async (req, res) => {
     const session = await mongoose.startSession();
     session.startTransaction();

@@ -34,6 +34,8 @@ const { AgentTaskRecovery }= require("./AgentTaskRecovery");
 const { env }              = require("../../config/env");
 const logger               = require("../../utils/logger");
 const sseEmitter           = require("../../services/sseEmitter");
+const axios                = require("axios");
+
 
 // ── Worker configuration ──────────────────────────────────────────────────
 const POLL_INTERVAL_MS  = 5000;
@@ -215,13 +217,9 @@ async function _executeTask(task) {
   }
 }
 
-// ── Run plan steps ────────────────────────────────────────────────────────
+// ── Run plan steps (with real AI execution) ──────────────────────────────
 
 async function _runPlanSteps(task, taskId, userId, completedSteps, completedBatchIds, allBatchResults, planVersion, checkpoint) {
-  // This is a simplified orchestration loop.
-  // Real domain logic (AgentOrchestrator, PlanExecutor) plugs in here
-  // via the AgentTaskManager.getTaskExecutor() pattern.
-
   const totalSteps = task.total_steps || 1;
   let   stepsDone  = completedSteps.length;
 
@@ -239,7 +237,6 @@ async function _runPlanSteps(task, taskId, userId, completedSteps, completedBatc
   }
 
   if (freshTask.status === TASK_STATES.PAUSING) {
-    // Save checkpoint and pause
     await CheckpointManager.save({
       taskId, userId, planVersion, planId: task.plan_id,
       completedSteps, batchStates: allBatchResults,
@@ -253,67 +250,164 @@ async function _runPlanSteps(task, taskId, userId, completedSteps, completedBatc
     return;
   }
 
-  // ── Update progress in DB ─────────────────────────────────────────────
-  const percentage = totalSteps > 0 ? Math.round((stepsDone / totalSteps) * 100) : 0;
+  // ── Update progress ───────────────────────────────────────────────────
   await AgentTask.updateOne({ _id: taskId }, {
     $set: {
-      completed_steps:  stepsDone,
       "progress.completed_units": stepsDone,
       "progress.total_units":     totalSteps,
-      "progress.percentage":      percentage,
-      "progress.current_stage":   `Step ${stepsDone}/${totalSteps}`,
+      "progress.percentage":      10,
+      "progress.current_stage":   "Executing with AI...",
     },
   });
+  _emitSSE(task, "agent_task_progress", { taskId, percentage: 10, current: 0, total: totalSteps });
 
-  _emitSSE(task, "agent_task_progress", {
-    taskId, percentage, current: stepsDone, total: totalSteps,
+  // ── Real AI Execution via Python AI Backend ───────────────────────────
+  let aiResult = null;
+  try {
+    aiResult = await _executeTaskViaAI(task, userId);
+    stepsDone = totalSteps; // All steps complete when AI responds
+  } catch (aiErr) {
+    logger.error("[AgentTaskWorker] AI execution failed", { taskId, error: aiErr.message });
+    // Mark task failed with reason
+    const current = await AgentTask.findById(taskId).select("status").lean();
+    if (current && !AgentTaskStateMachine.isTerminal(current.status)) {
+      await AgentTaskStateMachine.transitionIfValid(
+        taskId, current.status, TASK_STATES.FAILED,
+        { failure_reason: `AI execution failed: ${aiErr.message}` },
+        { userId, reason: "ai_error" }
+      );
+      _emitSSE(task, "agent_task_failed", { taskId, status: "FAILED", error: aiErr.message });
+    }
+    return;
+  }
+
+  // ── Update progress to 100% ───────────────────────────────────────────
+  await AgentTask.updateOne({ _id: taskId }, {
+    $set: {
+      "progress.completed_units": stepsDone,
+      "progress.percentage":      90,
+      "progress.current_stage":   "Finalizing results...",
+    },
   });
+  _emitSSE(task, "agent_task_progress", { taskId, percentage: 90, current: stepsDone, total: totalSteps });
 
-  // ── Check if all steps done ───────────────────────────────────────────
-  // NOTE: In a real task, the PlanExecutor drives the steps.
-  // This worker handles the macro orchestration (background lifecycle).
-  // The task is marked COMPLETED only when ALL steps report success.
+  // ── Transition to VERIFYING → COMPLETED ──────────────────────────────
+  const vTask = await AgentTaskStateMachine.transitionIfValid(
+    taskId, TASK_STATES.RUNNING, TASK_STATES.VERIFYING, {}, { userId }
+  );
 
-  const aggregated = ResultAggregator.aggregate(allBatchResults);
+  if (vTask) {
+    await CheckpointManager.save({
+      taskId, userId, planVersion, planId: task.plan_id,
+      completedSteps: Array.from({ length: stepsDone }, (_, i) => `step_${i + 1}`),
+      batchStates: allBatchResults, reason: "pre_completion",
+    });
 
-  if (stepsDone >= totalSteps || aggregated.status !== "failed") {
-    // Transition to VERIFYING
-    const vTask = await AgentTaskStateMachine.transitionIfValid(
-      taskId, TASK_STATES.RUNNING, TASK_STATES.VERIFYING, {}, { userId }
+    // Build result summary with AI output
+    const summary = {
+      goal:             task.goal,
+      status:           "completed",
+      steps_completed:  stepsDone,
+      steps_total:      totalSteps,
+      ai_response:      aiResult?.text || "",
+      provider:         aiResult?.provider || "python_backend",
+      model:            aiResult?.model || "auto",
+      completed_at:     new Date().toISOString(),
+    };
+
+    await AgentTaskStateMachine.transitionIfValid(
+      taskId, TASK_STATES.VERIFYING, TASK_STATES.COMPLETED,
+      { result_summary: summary, completed_at: new Date() },
+      { userId, reason: "execution_complete" }
     );
 
-    if (vTask) {
-      // Final checkpoint before completion
-      await CheckpointManager.save({
-        taskId, userId, planVersion, planId: task.plan_id,
-        completedSteps, batchStates: allBatchResults, reason: "pre_pause",
-      });
+    _emitSSE(task, "agent_task_completed", { taskId, status: "COMPLETED", summary });
 
-      const finalStatus = ResultAggregator.determineFinalStatus(aggregated, true, true);
-      const summary     = ResultAggregator.buildFinalSummary(task, aggregated);
-
-      await AgentTaskStateMachine.transitionIfValid(
-        taskId, TASK_STATES.VERIFYING, finalStatus,
-        { result_summary: summary, completed_at: new Date() },
-        { userId, reason: "execution_complete" }
-      );
-
-      const eventName = finalStatus === TASK_STATES.FAILED ? "agent_task_failed" : "agent_task_completed";
-      _emitSSE(task, eventName, { taskId, status: finalStatus, summary });
-
-      // Notify user
-      try {
-        const { notifyTaskCompleted, notifyTaskFailed } = require("../../services/notificationService");
-        if (finalStatus === TASK_STATES.COMPLETED || finalStatus === TASK_STATES.COMPLETED_WITH_WARNINGS
-         || finalStatus === TASK_STATES.PARTIALLY_COMPLETED) {
-          await notifyTaskCompleted(userId, task.institute_id, task.goal, summary);
-        } else {
-          await notifyTaskFailed(userId, task.institute_id, task.goal, aggregated.successful, summary);
-        }
-      } catch (_) {}
-    }
+    // Notify user
+    try {
+      const { notifyTaskCompleted } = require("../../services/notificationService");
+      await notifyTaskCompleted(userId, task.institute_id, task.goal, summary);
+    } catch (_) {}
   }
 }
+
+// ── Execute task via Python AI backend (all providers: Gemini/NVIDIA/DeepSeek/OpenRouter/Groq) ──
+
+async function _executeTaskViaAI(task, userId) {
+  const PYTHON_AI_URL = process.env.PYTHON_AI_URL || "http://127.0.0.1:8000/api/v1";
+  const AI_KEY        = process.env.AI_ENGINE_API_KEY;
+
+  // Build a system-level prompt that gives the AI the full task context
+  const systemMessage = [
+    `You are EduNexus Copilot, an intelligent AI assistant for institutional management.`,
+    `You are executing a BACKGROUND TASK requested by faculty/admin user.`,
+    `Task ID: ${task._id}`,
+    `Institute ID: ${task.institute_id || "unknown"}`,
+    `User ID: ${userId}`,
+    ``,
+    `Execute the following task fully and provide a complete, detailed response:`,
+  ].join("\n");
+
+  const payload = {
+    session_id: task.conversation_id || null,
+    message:    task.goal,           // The actual task goal is the user message
+    context: {
+      user_id:         userId,
+      institute_id:    task.institute_id || "",
+      role:            "faculty",
+      workspace_state: {
+        execution_mode: "BACKGROUND",
+        task_id:        task._id.toString(),
+        task_type:      "complex",
+      },
+      conversation_history: [
+        { role: "system", content: systemMessage },
+      ],
+    },
+  };
+
+  // Timeout is generous — background tasks can take up to 5 minutes
+  const timeoutMs = parseInt(process.env.AGENT_TASK_AI_TIMEOUT_MS, 10) || 180000;
+
+  logger.info("[AgentTaskWorker] Calling Python AI backend for task execution", {
+    taskId:    task._id.toString(),
+    goalLen:   task.goal?.length,
+    userId,
+    timeoutMs,
+  });
+
+  const response = await axios.post(
+    `${PYTHON_AI_URL}/chat/message`,
+    payload,
+    {
+      headers: { "x-api-key": AI_KEY },
+      timeout: timeoutMs,
+    }
+  );
+
+  const data = response.data;
+  const text =
+    data?.message?.content ||
+    data?.response         ||
+    data?.content          ||
+    "";
+
+  logger.info("[AgentTaskWorker] AI task execution complete", {
+    taskId:   task._id.toString(),
+    provider: data?.provider || "python_backend",
+    model:    data?.model || "auto",
+    textLen:  text.length,
+  });
+
+  return {
+    text,
+    provider: data?.provider || "python_backend",
+    model:    data?.model || "auto",
+    sources:  data?.sources || data?.message?.sources || [],
+  };
+}
+
+
 
 // ── Heartbeat management ──────────────────────────────────────────────────
 

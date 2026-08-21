@@ -92,13 +92,18 @@ router.get("/api/records", authenticateToken, async (req, res) => {
       ActivityRecord.countDocuments(filter),
     ]);
 
-    // ── Status facets for sidebar filters ─────────────────────────────────
-    const statusAgg = await ActivityRecord.aggregate([
-      { $match: accessFilter },
-      { $group: { _id: "$status", count: { $sum: 1 } } },
-    ]);
-    const statusCounts = {};
-    statusAgg.forEach(r => { statusCounts[r._id] = r.count; });
+    // ── Status facets — cached separately with longer TTL (not critical to be real-time) ─
+    const facetCacheKey = `records_facets_${actorUserId}_${role}`;
+    let statusCounts = cache.get(facetCacheKey);
+    if (!statusCounts || req.query.fresh) {
+      const statusAgg = await ActivityRecord.aggregate([
+        { $match: accessFilter },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]);
+      statusCounts = {};
+      statusAgg.forEach(r => { statusCounts[r._id] = r.count; });
+      cache.set(facetCacheKey, statusCounts, 60); // 60s TTL — facets are non-critical
+    }
 
     const response = {
       data:         records,
@@ -109,7 +114,7 @@ router.get("/api/records", authenticateToken, async (req, res) => {
       facets: { statusCounts },
     };
 
-    cache.set(cacheKey, response, 10); // 10s TTL — short to keep UI fresh
+    cache.set(cacheKey, response, 30); // 30s TTL — increased from 10s
     return res.json(response);
   } catch (err) {
     console.error("GET /api/records error:", err.message);

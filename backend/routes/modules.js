@@ -174,7 +174,13 @@ router.get("/", authenticateToken, async (req, res) => {
     }
     query.inRecycleBin = { $ne: true };
 
-    const modules = await Module.find(query).sort({ isDefault: -1, createdAt: 1 }).lean();
+    // Cache for 30 seconds to reduce Atlas round-trips on rapid tab switching.
+    // Force-fresh with ?fresh=1 after mutations.
+    const cacheKey = `modules_list_${role}_${req.user.instituteName || ""}_${req.user.userId}`;
+    if (req.query.fresh) cache.del(cacheKey);
+    const modules = await cache.getOrSet(cacheKey, 30, () =>
+      Module.find(query, { templateMeta: 0 }).sort({ isDefault: -1, createdAt: 1 }).lean()
+    );
     res.json(modules);
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch modules" });

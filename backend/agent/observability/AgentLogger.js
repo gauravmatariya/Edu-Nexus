@@ -49,6 +49,17 @@ class AgentLogger {
   }
 
   /**
+   * Log an informational agent event (alias for success-level info logging).
+   * This is needed because AgentOrchestrator calls agentLogger.info().
+   */
+  info(message, meta = {}) {
+    logger.info(`[Agent] ${message}`, {
+      agentName: this._agentName,
+      ...sanitizeForLog(meta),
+    });
+  }
+
+  /**
    * Log a successful agent operation.
    */
   success(message, meta = {}) {

@@ -128,10 +128,13 @@ export default function CollectionManagementModal({
     setSelectedIds(newSet);
   };
 
-  const handleBulkDelete = () => {
+  const handleBulkDelete = async () => {
     if (window.confirm(`Are you sure you want to delete ${selectedIds.size} collections?`)) {
-      selectedIds.forEach(id => deleteBundle(id));
+      const ids = Array.from(selectedIds);
       setSelectedIds(new Set());
+      for (const id of ids) {
+        await deleteBundle(id);
+      }
     }
   };
 
@@ -478,10 +481,12 @@ export default function CollectionManagementModal({
                         <DownloadIcon />
                       </button>
                       {!b.isDefault && (
-                        <button className="cmm-action-btn delete" title="Delete Collection" onClick={(e) => {
+                        <button className="cmm-action-btn delete" title="Delete Collection" onClick={async (e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          if(window.confirm(`Delete collection "${b.name}"?`)) deleteBundle(b.id);
+                          if (window.confirm(`Delete collection "${b.name}"?`)) {
+                            await deleteBundle(b.id);
+                          }
                         }}>
                           <TrashIcon />
                         </button>

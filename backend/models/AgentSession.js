@@ -37,8 +37,9 @@ const agentSessionSchema = new Schema(
   {
     // ── Ownership (REQUIRED for isolation queries) ────────────────────────
     userId:      { type: String, required: true, index: true },
-    instituteId: { type: String, required: true, index: true },
+    instituteId: { type: String, default: "", index: true },  // optional — super_admin may have no institute
     role:        { type: String, required: true },
+
 
     // ── Conversation identity ─────────────────────────────────────────────
     conversationId: {

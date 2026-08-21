@@ -31,7 +31,7 @@ const ROLE_LABELS = { faculty: "Faculty", student: "Student" };
 const ROLE_COLORS = { faculty: "#6366f1", student: "#10b981" };
 
 // ── Bundle Registry ──
-function useBundleRegistry(modules, showToast) {
+function useBundleRegistry(modules, showToast, onModulesRefresh) {
   const [bundles, setBundles] = useState([]);
   const [moduleBundleMap, setModuleBundleMap] = useState({});
 
@@ -92,7 +92,13 @@ function useBundleRegistry(modules, showToast) {
         if (newMap[mId] === bundleId) delete newMap[mId];
       });
       setModuleBundleMap(newMap);
+      if (typeof onModulesRefresh === "function") {
+        await onModulesRefresh();
+      }
+      showToast?.("Collection moved to Recycle Bin");
       window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "deleted", bundleId } }));
+      window.dispatchEvent(new Event("records_changed"));
+      return true;
     } catch (err) {
       console.error("Delete bundle error:", err);
       if (showToast) {
@@ -100,6 +106,7 @@ function useBundleRegistry(modules, showToast) {
       } else {
         alert(err.response?.data?.error || err.message || "Failed to delete collection");
       }
+      return false;
     }
   };
 
@@ -144,6 +151,7 @@ function useBundleRegistry(modules, showToast) {
 function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [modules, setModules] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [activeModule, setActiveModule] = useState(null);
   const [filledModules, setFilledModules] = useState({});
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -157,9 +165,35 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [submitting, setSubmitting] = useState(false);
   const [roleAccessEditing, setRoleAccessEditing] = useState(null);
   
+  const role = localStorage.getItem("auth_role");
+  const isStudent = role === "student";
+  const isAdmin = role === "university_admin" || role === "institute_admin" || role === "super_admin" || role === "admin";
+
+  const loadModules = useCallback(async () => {
+    setLoadError(null);
+    setLoading(true);
+    try {
+      // 10 second timeout to prevent infinite loading
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Request timed out. Check your connection.")), 10000)
+      );
+      const data = await Promise.race([fetchModules(), timeoutPromise]);
+      setModules(data || []);
+    } catch (e) {
+      console.error("Failed to load modules:", e);
+      const msg = e.message || "Failed to load modules";
+      setLoadError(msg);
+      showToast?.(msg, "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => { loadModules(); }, [loadModules]);
+
   // ── New Bundle State ──
   const [activeBundleId, setActiveBundleId] = useState(null); // null = bundle list view
-  const { bundles, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle, setDefaultBundle } = useBundleRegistry(modules, showToast);
+  const { bundles, createBundle, updateBundle, deleteBundle, assignModuleToBundle, getModulesForBundle, setDefaultBundle } = useBundleRegistry(modules, showToast, loadModules);
   const [selectedBundleId, setSelectedBundleId] = useState(null);
   const [selectedModuleId, setSelectedModuleId] = useState(null);
   const [showCollectionManager, setShowCollectionManager] = useState(false);
@@ -189,18 +223,6 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       window.removeEventListener("keydown", handleGlobalKeyDown);
     };
   }, []);
-
-  const role = localStorage.getItem("auth_role");
-  const isStudent = role === "student";
-  const isAdmin = role === "university_admin" || role === "institute_admin" || role === "super_admin" || role === "admin";
-
-  const loadModules = useCallback(async () => {
-    try { setLoading(true); const data = await fetchModules(); setModules(data); }
-    catch (e) { console.error("Failed to load modules:", e); showToast?.("Failed to load modules", "error"); }
-    finally { setLoading(false); }
-  }, [showToast]);
-
-  useEffect(() => { loadModules(); }, [loadModules]);
 
   // ── Collection Management Handlers ──
   const handleDuplicateCollection = async (bundleId) => {
@@ -350,13 +372,16 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   };
 
   // ── Delete Module ──
-  const handleDeleteModule = async (id) => {
+  const handleDeleteModule = async (modOrId) => {
     if (!window.confirm("Delete this custom module? This cannot be undone.")) return false;
+    // Accept either a module object or a raw ID string
+    const id = typeof modOrId === "object" ? (modOrId._id || modOrId.moduleId) : modOrId;
     try {
       await deleteModule(id);
       showToast?.("Module deleted");
       loadModules();
       window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "module_deleted" } }));
+      window.dispatchEvent(new Event("records_changed"));
       return true;
     }
     catch (e) { 
@@ -487,7 +512,26 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   }
 
   // ── Bundle / Module Views ──
-  if (loading) return <div className="dashboard-loading"><span className="spinner"/><p>Loading Modules...</p></div>;
+  if (loading) return (
+    <div className="dashboard-loading">
+      <span className="spinner" style={{ width: 36, height: 36, borderWidth: 3 }} />
+      <p style={{ marginTop: 16, color: "var(--text-secondary)", fontSize: "0.95rem" }}>Loading Modules…</p>
+    </div>
+  );
+
+  if (loadError) return (
+    <div className="dashboard-loading" style={{ gap: 16 }}>
+      <div style={{ fontSize: "2.5rem" }}>⚠️</div>
+      <p style={{ color: "var(--text-secondary)", fontSize: "0.95rem", maxWidth: 340, textAlign: "center" }}>{loadError}</p>
+      <button
+        className="btn primary-btn small-btn"
+        onClick={loadModules}
+        style={{ marginTop: 8 }}
+      >
+        🔄 Retry
+      </button>
+    </div>
+  );
 
   const activeBundle = activeBundleId ? bundles.find(b => b.id === activeBundleId) : null;
   
@@ -714,7 +758,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                       <button className="mm-ctrl-btn mm-ctrl-edit" title="Customize Module"
                         onClick={e => { e.stopPropagation(); setEditingModule(mod); }}><SettingsIcon/></button>
                       <button className="mm-ctrl-btn mm-ctrl-delete" title="Delete Module"
-                        onClick={e => { e.stopPropagation(); handleDeleteModule(mod._id); }}><TrashIcon/></button>
+                        onClick={e => { e.stopPropagation(); handleDeleteModule(mod); }}><TrashIcon/></button>
                       <button className="mm-ctrl-btn" title="Duplicate Module"
                         style={{ color: "#8b5cf6" }}
                         onClick={e => { e.stopPropagation(); handleDuplicateModule(mod._id); }}>

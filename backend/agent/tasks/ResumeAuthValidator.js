@@ -42,8 +42,9 @@ class ResumeAuthValidator {
    */
   static async validate(task) {
     // ── 1. Re-fetch user from DB (NEVER use cached creation-time user) ─────
-    const user = await User.findById(task.user_id)
-      .select("_id role instituteName permissions isActive isLocked")
+    // NOTE: user_id in AgentTask is a UUID string (user.userId), NOT MongoDB _id
+    const user = await User.findOne({ userId: task.user_id })
+      .select("_id userId role instituteName permissions isActive isLocked")
       .lean();
 
     if (!user) {
