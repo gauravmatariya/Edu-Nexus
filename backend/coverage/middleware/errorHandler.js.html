@@ -23,30 +23,30 @@
         <div class='clearfix'>
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">92.3% </span>
+                <span class="strong">23.07% </span>
                 <span class="quiet">Statements</span>
-                <span class='fraction'>12/13</span>
+                <span class='fraction'>3/13</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">47.05% </span>
+                <span class="strong">0% </span>
                 <span class="quiet">Branches</span>
-                <span class='fraction'>8/17</span>
+                <span class='fraction'>0/17</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">100% </span>
+                <span class="strong">0% </span>
                 <span class="quiet">Functions</span>
-                <span class='fraction'>1/1</span>
+                <span class='fraction'>0/1</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
-                <span class="strong">92.3% </span>
+                <span class="strong">23.07% </span>
                 <span class="quiet">Lines</span>
-                <span class='fraction'>12/13</span>
+                <span class='fraction'>3/13</span>
             </div>
         
             
@@ -61,7 +61,7 @@
             </div>
         </template>
     </div>
-    <div class='status-line high'></div>
+    <div class='status-line low'></div>
     <pre><table class="coverage">
 <tr><td class="line-count quiet"><a name='L1'></a><a href='#L1'>1</a>
 <a name='L2'></a><a href='#L2'>2</a>
@@ -91,59 +91,59 @@
 <a name='L26'></a><a href='#L26'>26</a>
 <a name='L27'></a><a href='#L27'>27</a>
 <a name='L28'></a><a href='#L28'>28</a>
-<a name='L29'></a><a href='#L29'>29</a></td><td class="line-coverage quiet"><span class="cline-any cline-yes">4x</span>
+<a name='L29'></a><a href='#L29'>29</a></td><td class="line-coverage quiet"><span class="cline-any cline-yes">2x</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-yes">4x</span>
-<span class="cline-any cline-yes">1x</span>
-<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-yes">1x</span>
-<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-yes">1x</span>
-<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">2x</span>
 <span class="cline-any cline-neutral">&nbsp;</span></td><td class="text"><pre class="prettyprint lang-js">const logger = require("../utils/logger");
 &nbsp;
-const errorHandler = (err, req, res, next) =&gt; {
-  let error = { ...err };
-  error.message = err.message;
+const errorHandler = <span class="fstat-no" title="function not covered" >(e</span>rr, req, res, next) =&gt; {
+  let error = <span class="cstat-no" title="statement not covered" >{ ...err };</span>
+<span class="cstat-no" title="statement not covered" >  error.message = err.message;</span>
   
-  if (!err.isOperational) {
+<span class="cstat-no" title="statement not covered" >  if (!err.isOperational) {</span>
     // Log unexpected errors heavily
-    logger.error("🚨 UNEXPECTED ERROR: %o", err);
-  } else <span class="missing-if-branch" title="else path not taken" >E</span>{
+<span class="cstat-no" title="statement not covered" >    logger.error("🚨 UNEXPECTED ERROR: %o", err);</span>
+  } else {
     // Log expected operational errors
 <span class="cstat-no" title="statement not covered" >    logger.warn(`Operational Error: ${err.message}`);</span>
   }
 &nbsp;
-  const statusCode = err.statusCode || <span class="branch-1 cbranch-no" title="branch not covered" >err.status </span>|| <span class="branch-2 cbranch-no" title="branch not covered" >500;</span>
-  const errorResponse = {
-    error: statusCode === 500 &amp;&amp; <span class="branch-1 cbranch-no" title="branch not covered" >process.env.NODE_ENV === "production" </span>? <span class="branch-0 cbranch-no" title="branch not covered" >"Internal Server Error" </span>: error.type || <span class="branch-1 cbranch-no" title="branch not covered" >"Error",</span>
-    details: process.env.NODE_ENV === "production" &amp;&amp; <span class="branch-1 cbranch-no" title="branch not covered" >!err.isOperational </span>? <span class="branch-0 cbranch-no" title="branch not covered" >"Something went wrong!" </span>: error.message,
+  const statusCode = <span class="cstat-no" title="statement not covered" >err.statusCode || err.status || 500;</span>
+  const errorResponse = <span class="cstat-no" title="statement not covered" >{</span>
+    error: statusCode === 500 &amp;&amp; process.env.NODE_ENV === "production" ? "Internal Server Error" : error.type || "Error",
+    details: process.env.NODE_ENV === "production" &amp;&amp; !err.isOperational ? "Something went wrong!" : error.message,
   };
 &nbsp;
-  <span class="missing-if-branch" title="else path not taken" >E</span>if (process.env.NODE_ENV !== "production") {
-    errorResponse.stack = err.stack;
+<span class="cstat-no" title="statement not covered" >  if (process.env.NODE_ENV !== "production") {</span>
+<span class="cstat-no" title="statement not covered" >    errorResponse.stack = err.stack;</span>
   }
 &nbsp;
-  res.status(statusCode).json(errorResponse);
+<span class="cstat-no" title="statement not covered" >  res.status(statusCode).json(errorResponse);</span>
 };
 &nbsp;
 module.exports = errorHandler;
@@ -154,7 +154,7 @@ module.exports = errorHandler;
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://istanbul.js.org/" target="_blank" rel="noopener noreferrer">istanbul</a>
-                at 2026-07-27T11:09:01.051Z
+                at 2026-08-22T05:25:23.760Z
             </div>
         <script src="../prettify.js"></script>
         <script>

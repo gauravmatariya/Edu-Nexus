@@ -145,8 +145,8 @@ router.get("/", authenticateToken, async (req, res) => {
     let assignedModuleIds = [];
     if (role === "faculty") {
       const ActivityRecord = require("../models/ActivityRecord");
-      const assignments = await ActivityRecord.find({ userUUID: req.user.userId }, { moduleName: 1 }).lean();
-      assignedModuleIds = assignments.map(a => a.moduleName);
+      const assignments = await ActivityRecord.find({ userUUID: req.user.userId }, { moduleId: 1 }).lean();
+      assignedModuleIds = assignments.map(a => a.moduleId).filter(Boolean);
     }
 
     if (role === "institute_admin") {

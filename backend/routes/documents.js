@@ -371,24 +371,34 @@ router.post(
         req.body.bundleName ||
         (doc.originalName ? doc.originalName.replace(/\.[^/.]+$/, "") : "AI Generated Bundle");
 
-      // Generate a permanent, immutable collection ID for this generation run
-      const immutableCollId = Bundle.generateImmutableCollId();
+      let existingBundle = await Bundle.findOne({
+        name: bundleName,
+        createdByUserId: (req.user._id || req.user.userId || "").toString(),
+        inRecycleBin: { $ne: true }
+      }).session(session);
 
-      const [newBundle] = await Bundle.create(
-        [
-          {
-            name: bundleName,
-            icon: "AI",
-            subtitle: `AI Generated - ${modules.length} module${modules.length !== 1 ? "s" : ""}`,
-            accentGrad: gradPick.grad,
-            accentColor: gradPick.color,
-            createdByUserId: (req.user._id || req.user.userId || "").toString(),
-            instituteName: req.user.instituteName || "",
-            immutableCollId,
-          },
-        ],
-        { session }
-      );
+      let newBundle, immutableCollId;
+      if (existingBundle) {
+        newBundle = existingBundle;
+        immutableCollId = existingBundle.immutableCollId || Bundle.generateImmutableCollId();
+      } else {
+        immutableCollId = Bundle.generateImmutableCollId();
+        [newBundle] = await Bundle.create(
+          [
+            {
+              name: bundleName,
+              icon: "AI",
+              subtitle: `AI Generated - ${modules.length} module${modules.length !== 1 ? "s" : ""}`,
+              accentGrad: gradPick.grad,
+              accentColor: gradPick.color,
+              createdByUserId: (req.user._id || req.user.userId || "").toString(),
+              instituteName: req.user.instituteName || "",
+              immutableCollId,
+            },
+          ],
+          { session }
+        );
+      }
 
       logger.info("Document Lifecycle: bundle created", {
         documentId,
@@ -419,44 +429,55 @@ router.post(
       for (const modDef of modules) {
         const modName = modDef.name;
 
-        // ── Unconditional New Module Creation ─────────────────────────────────
-        // Fix for Collection Merge Bug: Every AI generation must create independent modules.
-        const safeId = await generateUniqueModuleId(session, modDef.name || "module");
-        const [newMod] = await Module.create(
-          [
-            {
-              moduleId:           safeId,
-              name:               modName,
-              icon:               modDef.icon || "📋",
-              sheetSection:       modName,
-              // Phase 3: Full semantic field schema
-              fields:             (modDef.fields || []).map(_mapField),
-              isDefault:          false,
-              createdBy:          req.user._id || null,
-              instituteName:      req.user.instituteName || "",
-              role_access:        modDef.roleAccess || ["faculty", "student"],
-              hasTemplate:        true,
-              version:            1,
-              sourceDocumentId:   documentId,
-              bundleId:           newBundle._id.toString(),
-              immutableCollId,
-              aiConfidence:       modDef.metadata?.confidence ?? modDef.confidence ?? 100,
-              isKnowledgeBase:    true,
-              // Phase 3: Semantic classification
-              category:           modDef.category || "unknown",
-              semanticTags:       modDef.semanticTags || [],
-              sourceRef:          modDef.sourceRef || {},
-              qualityScore:       modDef.qualityScore ?? 100,
-              generatedByPipeline:modDef.metadata?.generatedByPipeline || "enterprise_p3",
-              crossReferences:    [],  // Populated below after all IDs are known
-              // Smart Data Preservation: store full imported record rows
-              importedRecords:    Array.isArray(modDef.importedRecords) ? modDef.importedRecords : [],
-              hasImportedData:    Boolean(modDef.hasImportedData) || (Array.isArray(modDef.importedRecords) && modDef.importedRecords.length > 0),
-            },
-          ],
-          { session }
-        );
-        const finalMod = newMod;
+        // ── Deduplicate Module Creation ─────────────────────────────────
+        let existingMod = await Module.findOne({
+          bundleId: newBundle._id.toString(),
+          name: modName,
+          inRecycleBin: { $ne: true }
+        }).session(session);
+
+        let finalMod, safeId;
+        if (existingMod) {
+          finalMod = existingMod;
+          safeId = finalMod.moduleId;
+        } else {
+          safeId = await generateUniqueModuleId(session, modDef.name || "module");
+          const [newMod] = await Module.create(
+            [
+              {
+                moduleId:           safeId,
+                name:               modName,
+                icon:               modDef.icon || "📋",
+                sheetSection:       modName,
+                // Phase 3: Full semantic field schema
+                fields:             (modDef.fields || []).map(_mapField),
+                isDefault:          false,
+                createdBy:          req.user._id || null,
+                instituteName:      req.user.instituteName || "",
+                role_access:        modDef.roleAccess || ["faculty", "student"],
+                hasTemplate:        true,
+                version:            1,
+                sourceDocumentId:   documentId,
+                bundleId:           newBundle._id.toString(),
+                immutableCollId,
+                aiConfidence:       modDef.metadata?.confidence ?? modDef.confidence ?? 100,
+                isKnowledgeBase:    true,
+                // Phase 3: Semantic classification
+                category:           modDef.category || "unknown",
+                semanticTags:       modDef.semanticTags || [],
+                sourceRef:          modDef.sourceRef || {},
+                qualityScore:       modDef.qualityScore ?? 100,
+                generatedByPipeline:modDef.metadata?.generatedByPipeline || "enterprise_p3",
+                crossReferences:    [],  // Populated below after all IDs are known
+                // Smart Data Preservation: store full imported record rows
+                importedRecords:    Array.isArray(modDef.importedRecords) ? modDef.importedRecords : [],
+                hasImportedData:    Boolean(modDef.hasImportedData) || (Array.isArray(modDef.importedRecords) && modDef.importedRecords.length > 0),
+              },
+            ],
+            { session }
+          );
+          finalMod = newMod;
+        }
 
         createdIds.push(finalMod.moduleId);
         createdObjectIds.push(finalMod._id);
@@ -614,8 +635,76 @@ router.post(
             });
 
             if (docs.length > 0) {
-              await ActivityRecord.insertMany(docs, { ordered: false });
-              totalSaved += docs.length;
+              const crypto = require("crypto");
+              const RevisionHistory = require("../models/RevisionHistory");
+              
+              // To prevent multiple rows in the same import from overwriting the same existing record
+              const updatedRecordIds = new Set();
+
+              for (const doc of docs) {
+                const existingRecords = await ActivityRecord.find({ 
+                  moduleId: doc.moduleId, 
+                  userUUID: doc.userUUID,
+                  status: { $nin: ["Archived", "Deprecated", "Superseded"] },
+                  inRecycleBin: { $ne: true }
+                });
+
+                let bestMatch = null;
+                let highestOverlap = 0;
+                
+                const docKeys = Object.keys(doc.formFields).filter(k => doc.formFields[k] != null && doc.formFields[k] !== "");
+                
+                for (const rec of existingRecords) {
+                  if (updatedRecordIds.has(String(rec._id))) continue;
+                  
+                  let matches = 0;
+                  for (const k of docKeys) {
+                    if (rec.formFields[k] && String(rec.formFields[k]).trim().toLowerCase() === String(doc.formFields[k]).trim().toLowerCase()) {
+                      matches++;
+                    }
+                  }
+                  const overlap = docKeys.length > 0 ? matches / docKeys.length : 0;
+                  logger.info(`[DEBUG] docKeys: ${docKeys}, matches: ${matches}, overlap: ${overlap}`);
+                  if (overlap > highestOverlap) {
+                    highestOverlap = overlap;
+                    bestMatch = rec;
+                  }
+                }
+                
+                logger.info(`[DEBUG] highestOverlap for doc: ${highestOverlap}`);
+
+                if (bestMatch && highestOverlap === 1) {
+                  // Exactly identical, skip
+                  updatedRecordIds.add(String(bestMatch._id));
+                  continue;
+                } else if (bestMatch && highestOverlap >= 0.5) {
+                  // It's an update!
+                  updatedRecordIds.add(String(bestMatch._id));
+                  bestMatch.formFields = doc.formFields;
+                  bestMatch.markModified('formFields');
+                  bestMatch.version = (bestMatch.version || 1) + 1;
+                  await bestMatch.save();
+                  
+                  const snapshot = { moduleId: bestMatch.moduleId, formFields: doc.formFields, version: bestMatch.version };
+                  await RevisionHistory.create({
+                    entityId: String(bestMatch._id),
+                    entityType: "ActivityRecord",
+                    snapshot,
+                    version: bestMatch.version,
+                    modifiedBy: doc.userUUID,
+                    reason: "Updated via AI Import",
+                    hash: crypto.createHash("sha256").update(JSON.stringify(snapshot)).digest("hex").substring(0, 32),
+                    instituteId: doc.instituteId,
+                  }).catch(console.error);
+                  
+                  totalSaved++;
+                } else {
+                  // Genuinely new record
+                  const newRec = await ActivityRecord.create(doc);
+                  updatedRecordIds.add(String(newRec._id));
+                  totalSaved++;
+                }
+              }
             }
           }
           logger.info("Document Lifecycle: imported records saved as ActivityRecords", {

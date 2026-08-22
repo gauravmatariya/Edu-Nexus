@@ -77,12 +77,21 @@ router.post("/request", authenticateToken, async (req, res) => {
 
     const modules = await Module.find(moduleQuery).lean();
 
-    // Fetch records
-    const recordQuery = recordIds.length > 0
-      ? { _id: { $in: recordIds }, inRecycleBin: { $ne: true } }
-      : ADMIN_ROLES.includes(role)
-        ? { instituteId: req.user.instituteName, inRecycleBin: { $ne: true } }
-        : { userUUID: req.user.userId, inRecycleBin: { $ne: true } };
+    // Fetch records - CRITICAL: Must mirror records.js to only export CURRENT data
+    const recordQuery = {
+      inRecycleBin: { $ne: true },
+      status: { $nin: ["Archived", "Deprecated", "Superseded"] }
+    };
+
+    if (recordIds.length > 0) {
+      recordQuery._id = { $in: recordIds };
+    } else if (moduleIds.length > 0) {
+      recordQuery.moduleId = { $in: moduleIds };
+    } else if (ADMIN_ROLES.includes(role)) {
+      recordQuery.instituteId = req.user.instituteName;
+    } else {
+      recordQuery.userUUID = req.user.userId;
+    }
 
     const records = await ActivityRecord.find(recordQuery).lean();
 
@@ -95,7 +104,7 @@ router.post("/request", authenticateToken, async (req, res) => {
     // Fetch template if needed for TEMPLATE_REPLICA
     let template = null;
     if (strategy === "TEMPLATE_REPLICA" && moduleIds.length > 0) {
-      template = await ModuleTemplate.findOne({ moduleId: moduleIds[0] }).lean();
+      template = await ModuleTemplate.findOne({ moduleId: { $in: moduleIds } }).lean();
     }
 
     const payload = {

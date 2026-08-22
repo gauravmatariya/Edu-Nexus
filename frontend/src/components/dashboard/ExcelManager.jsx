@@ -76,6 +76,19 @@ function ExcelManager({ onRefresh, showToast }) {
   // Cache of moduleId lists fetched per binId: { [binId]: { loading, data } }
   const [binModuleCache, setBinModuleCache] = useState({});
 
+  // ── Phase 4 Stability: Request generation counter ──────────────────────────
+  // Prevents stale/out-of-order API responses from overwriting newer valid data.
+  // Each call to loadDbRecords captures the current generation; the .then()
+  // only commits state if the generation hasn't changed (i.e., no newer request
+  // was started in the meantime).
+  const recordsLoadGenRef = React.useRef(0);
+
+  // ── Phase 4 Stability: Initial load tracking ───────────────────────────────
+  // Distinguishes the very first data load from background refreshes.
+  // Background refreshes must NEVER show a blank loading screen or clear
+  // valid state if the new response is empty.
+  const initialLoadDoneRef = React.useRef(false);
+
   useEffect(() => {
     const handleGlobalClick = (e) => {
       if (e.target.closest(".mm-collection-card") || e.target.closest(".mm-card")) {
@@ -121,7 +134,13 @@ function ExcelManager({ onRefresh, showToast }) {
   const { isConnected: sseConnected } = useSSE();
 
   // ── Data loading ─────────────────────────────────────────────────────────
+  //
+  // PHASE 4 STABILITY: loadDbRecords uses a generation counter to prevent
+  // stale responses from overwriting newer valid data (race-condition guard).
+  // The counter is incremented on every call; the .then() callback only
+  // commits state if its captured generation is still current.
   const loadDbRecords = React.useCallback((filters = {}) => {
+    const myGen = ++recordsLoadGenRef.current;
     const params = {};
     if (filters.status && filters.status !== "All") params.status = filters.status;
     if (filters.search)   params.search   = filters.search;
@@ -129,6 +148,11 @@ function ExcelManager({ onRefresh, showToast }) {
     if (filters.dateTo)   params.dateTo   = filters.dateTo;
     return fetchRecords(params)
       .then((result) => {
+        // Stale-response guard: discard if a newer request has already resolved
+        if (myGen !== recordsLoadGenRef.current) {
+          console.debug(`[DataManager] Discarding stale records response (gen ${myGen}, current ${recordsLoadGenRef.current})`);
+          return;
+        }
         // Phase 4: handle both old array response and new paginated envelope
         const records = Array.isArray(result) ? result : (result.data || []);
         const facets  = result.facets?.statusCounts || {};
@@ -138,44 +162,82 @@ function ExcelManager({ onRefresh, showToast }) {
         setTotalRecords(total);
       })
       .catch((err) => {
+        // Only log and toast — NEVER clear dbRecords on error.
+        // A failed refresh must not erase data that was previously valid.
         console.error("Data Manager fetch error:", err);
         showToast?.("Failed to load data records", "error");
       });
-  }, [showToast]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showToast]); // recordsLoadGenRef is a ref — stable, doesn't need to be a dep
 
+  // PHASE 4 STABILITY: loadModules guards against empty responses on background
+  // refreshes. If fetchModules() returns [] (slow DB, transient error), and we
+  // already have valid modules, we keep the current data.
   const loadModules = React.useCallback(() => {
     return fetchModules()
-      .then(setAllModules)
+      .then((result) => {
+        const modules = Array.isArray(result) ? result : [];
+        if (modules.length > 0) {
+          // Always accept non-empty responses
+          setAllModules(modules);
+        } else if (!initialLoadDoneRef.current) {
+          // On the very first load, accept empty (no modules created yet)
+          setAllModules([]);
+        }
+        // On background refreshes: if modules === [], KEEP current allModules.
+        // Empty background response is treated as a transient non-authoritative signal.
+      })
       .catch((err) => {
+        // NEVER clear allModules on error — preserve currently displayed data
         console.error("Data Manager modules fetch error:", err);
-        showToast?.("Failed to load modules", "error");
+        // Do NOT call showToast here — modules refresh in the background silently
       });
-  }, [showToast]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // intentionally no showToast dep — module errors are silent background ops
 
   // Phase 1: Load bundles from API (replaces localStorage reads)
+  // PHASE 4 STABILITY: guards against empty/error responses replacing valid bundles
   const loadBundles = React.useCallback(() => {
     return fetchBundles()
       .then((data) => {
         const bundles = Array.isArray(data) ? data : (data.bundles || data.data || []);
-        setApiBundles(bundles);
+        if (bundles.length > 0) {
+          // Always accept non-empty bundle responses
+          setApiBundles(bundles);
+        } else if (!initialLoadDoneRef.current) {
+          // On the very first load, accept empty (no bundles yet)
+          setApiBundles([]);
+        }
+        // On background refreshes: if bundles === [], KEEP current apiBundles.
       })
       .catch((err) => {
+        // NEVER call setApiBundles([]) on error — that destroys bundle groupings
+        // and causes the openBundle sync effect to navigate away from the current view.
         console.error("Data Manager bundles fetch error:", err);
-        // Non-fatal: gracefully degrade to showing all modules as ungrouped
-        setApiBundles([]);
+        // Silently degrade — existing bundle data stays visible
       });
   }, []);
 
   const debounceRef = React.useRef(null);
 
+  // ── INITIAL LOAD ───────────────────────────────────────────────────────────
+  // This effect runs ONCE on mount (because loadDbRecords, loadModules, loadBundles
+  // are stable useCallback references with empty or [showToast] deps).
+  // setDataLoading(true) is ONLY called here — background refreshes must never
+  // replace visible data with a loading spinner.
   React.useEffect(() => {
     setDataLoading(true);
     Promise.all([loadDbRecords(), loadModules(), loadBundles()])
-      .finally(() => setDataLoading(false));
+      .finally(() => {
+        setDataLoading(false);
+        initialLoadDoneRef.current = true; // Mark initial load complete
+      });
   }, [loadDbRecords, loadModules, loadBundles]);
 
   // Phase 4 / Component 11: Debounced search
+  // Only reloads RECORDS — modules and bundles do not change on search.
   React.useEffect(() => {
+    if (!initialLoadDoneRef.current) return; // Skip during initial load
     clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       loadDbRecords({ status: statusFilter, search: searchQuery, dateFrom, dateTo });
@@ -184,23 +246,37 @@ function ExcelManager({ onRefresh, showToast }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery]);
 
-  // Phase 4: Re-fetch when non-search filters change
+  // Phase 4: Re-fetch records when non-search filters change
+  // Only reloads RECORDS — modules and bundles are structural, not filter-dependent.
   React.useEffect(() => {
+    if (!initialLoadDoneRef.current) return; // Skip during initial load
     loadDbRecords({ status: statusFilter, search: searchQuery, dateFrom, dateTo });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, dateFrom, dateTo]);
 
   // Sync on save / clear events from Add New Module or AI Manager generation
+  // PHASE 4 STABILITY FIX: records_changed and sse:record_workflow_transition
+  // should ONLY reload records. They must NOT reload modules or bundles —
+  // a record save does not change module/bundle structure. Loading modules/bundles
+  // here was the primary cause of transient empty states erasing visible data.
   React.useEffect(() => {
-    const handle = () => { loadDbRecords({ status: statusFilter, search: searchQuery, dateFrom, dateTo }); loadModules(); loadBundles(); };
-    window.addEventListener("records_changed", handle);
-    window.addEventListener("modules_created", handle);
-    // Phase 4: SSE-driven refresh
-    window.addEventListener("sse:record_workflow_transition", handle);
+    const handleRecordsChanged = () => {
+      loadDbRecords({ status: statusFilter, search: searchQuery, dateFrom, dateTo });
+    };
+    // modules_created IS a structural event — reload modules + bundles
+    const handleModulesCreated = () => {
+      loadDbRecords({ status: statusFilter, search: searchQuery, dateFrom, dateTo });
+      loadModules();
+      loadBundles();
+    };
+    window.addEventListener("records_changed",              handleRecordsChanged);
+    window.addEventListener("modules_created",              handleModulesCreated);
+    // SSE record workflow events only affect record status — not structure
+    window.addEventListener("sse:record_workflow_transition", handleRecordsChanged);
     return () => {
-      window.removeEventListener("records_changed", handle);
-      window.removeEventListener("modules_created", handle);
-      window.removeEventListener("sse:record_workflow_transition", handle);
+      window.removeEventListener("records_changed",              handleRecordsChanged);
+      window.removeEventListener("modules_created",              handleModulesCreated);
+      window.removeEventListener("sse:record_workflow_transition", handleRecordsChanged);
     };
   }, [loadDbRecords, loadModules, loadBundles, statusFilter, searchQuery, dateFrom, dateTo]);
 
@@ -403,19 +479,39 @@ function ExcelManager({ onRefresh, showToast }) {
   }, [visibleModules, allModules, apiBundles]);
 
   // Keep openBundle in sync when records refresh while viewing a bundle
+  //
+  // PHASE 4 STABILITY FIX: This effect previously navigated back to LIST any time
+  // bundleGroups didn't contain the current openBundle — including during transient
+  // empty states where allModules or apiBundles temporarily returned [].
+  //
+  // The fix: only navigate away if the initial load is done AND modules/bundles
+  // are non-empty (confirming the data is authoritative). If either is still empty,
+  // treat it as a transient state and keep the current view.
   React.useEffect(() => {
     if (openBundle && view === VIEW_BUNDLE) {
       const refreshed = bundleGroups.find(g => g.bundle.id === openBundle.bundle.id);
       if (refreshed) {
+        // Update the openBundle reference with the freshest data
         setOpenBundle(refreshed);
       } else {
-        // Bundle no longer has data — go back to list
-        setView(VIEW_LIST);
-        setOpenBundle(null);
+        // Only navigate away if we are CERTAIN data is fully loaded and authoritative:
+        // - Initial load must have completed (initialLoadDoneRef.current === true)
+        // - We must have some modules OR bundles (not a transient empty state)
+        // If modules/bundles are both empty, this is likely a background refresh
+        // that returned empty — keep the current view to preserve the user's context.
+        const dataIsAuthoritative = initialLoadDoneRef.current &&
+          (allModules.length > 0 || apiBundles.length > 0);
+        if (dataIsAuthoritative) {
+          // Bundle is genuinely gone (deleted/moved) — go back to list
+          console.debug(`[DataManager] Bundle ${openBundle.bundle.id} not found in authoritative data — returning to list`);
+          setView(VIEW_LIST);
+          setOpenBundle(null);
+        }
+        // else: transient empty state — stay in current view, data will refresh
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bundleGroups]);
+  }, [bundleGroups, allModules.length, apiBundles.length]);
 
   // ── getHeaders helper ─────────────────────────────────────────────────
   const getHeaders = React.useCallback((sectionName) => {
@@ -453,7 +549,11 @@ function ExcelManager({ onRefresh, showToast }) {
     if (format === "json") {
       const exportData = bundleModules.map(({ sectionName, records }) => ({
         moduleName: sectionName,
-        data: records.map(r => { const { _id, _createdAt, ...rest } = r; return rest; }),
+        data: records.map(r => { 
+          const { _id, _createdAt, formFields, ...rest } = r; 
+          // Flatten formFields into the rest of the object
+          return { ...rest, ...(formFields || {}) };
+        }),
       }));
       const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
       const url  = URL.createObjectURL(blob);
@@ -475,7 +575,10 @@ function ExcelManager({ onRefresh, showToast }) {
       const headers = getHeaders(sectionName);
       rows.push(["Sr. No.", ...headers.map(h => h.label)]);
       records.forEach((record, idx) => {
-        rows.push([idx + 1, ...headers.map(h => record[h.key] !== undefined ? record[h.key] : "")]);
+        rows.push([idx + 1, ...headers.map(h => {
+          const val = record.formFields && record.formFields[h.key] !== undefined ? record.formFields[h.key] : record[h.key];
+          return val !== undefined && val !== null ? val : "";
+        })]);
       });
     });
 
@@ -515,7 +618,8 @@ function ExcelManager({ onRefresh, showToast }) {
         records.forEach((record, idx) => {
           htmlContent += `<tr><td>${idx + 1}</td>`;
           headers.forEach(h => {
-            const val = record[h.key] !== undefined && record[h.key] !== null ? record[h.key] : "";
+            let val = record.formFields && record.formFields[h.key] !== undefined ? record.formFields[h.key] : record[h.key];
+            if (val === undefined || val === null) val = "";
             htmlContent += `<td>${String(val).replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td>`;
           });
           htmlContent += `</tr>`;
@@ -1278,7 +1382,7 @@ function ExcelManager({ onRefresh, showToast }) {
                   try {
                     const backendApi = (await import("../../services/api")).default;
                     const moduleIds = bundleModules.map(m => {
-                      const mod = allModules.find(am => am.name === m.sectionName);
+                      const mod = allModules.find(am => am.moduleId === m.activity.id);
                       return mod ? mod.moduleId : null;
                     }).filter(Boolean);
 

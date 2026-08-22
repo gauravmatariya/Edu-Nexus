@@ -44,7 +44,10 @@ router.get("/api/records", authenticateToken, async (req, res) => {
     const { role, userId: actorUserId, instituteName } = req.user;
 
     // ── Build access filter ────────────────────────────────────────────────
-    let accessFilter = { inRecycleBin: { $ne: true } };
+    let accessFilter = { 
+      inRecycleBin: { $ne: true },
+      status: { $nin: ["Archived", "Deprecated", "Superseded"] }
+    };
     if (role === "institute_admin") {
       accessFilter.instituteId = instituteName;
     } else if (role !== "super_admin" && role !== "university_admin" && role !== "admin") {
@@ -240,24 +243,26 @@ router.post("/save-data", authenticateToken, async (req, res) => {
     }
 
     // Knowledge ingestion (non-blocking)
-    setImmediate(async () => {
-      try {
-        // For super_admin, instituteName is empty — fall back to the submitted
-        // instituteId from the request body so their data still enters the knowledge base.
-        const ingestInstituteId = user.instituteName || req.body?.instituteId || "";
-        await knowledge.ingestRecord({
-          recordId:     record._id,
-          userId:       user.userId,
-          moduleId:     resolvedModuleId,
-          instituteId:  ingestInstituteId,
-          formFields:   data,
-          moduleFields: moduleDef?.fields || [],
-          username:     user.username || "",
-        }, req);
-      } catch (kErr) {
-        console.error("Knowledge ingestion error (non-blocking):", kErr.message);
-      }
-    });
+    if (!autosave) {
+      setImmediate(async () => {
+        try {
+          // For super_admin, instituteName is empty — fall back to the submitted
+          // instituteId from the request body so their data still enters the knowledge base.
+          const ingestInstituteId = user.instituteName || req.body?.instituteId || "";
+          await knowledge.ingestRecord({
+            recordId:     record._id,
+            userId:       user.userId,
+            moduleId:     resolvedModuleId,
+            instituteId:  ingestInstituteId,
+            formFields:   data,
+            moduleFields: moduleDef?.fields || [],
+            username:     user.username || "",
+          }, req);
+        } catch (kErr) {
+          console.error("Knowledge ingestion error (non-blocking):", kErr.message);
+        }
+      });
+    }
 
     return res.status(201).json({
       success:  true,

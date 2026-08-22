@@ -129,6 +129,7 @@ async function ingestRecord({
       instituteId,
       userId,
       moduleId,
+      recordId: String(recordId),
       fieldName,
       status: "active",
     }).lean();
