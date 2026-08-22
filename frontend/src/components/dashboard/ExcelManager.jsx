@@ -1339,13 +1339,7 @@ function ExcelManager({ onRefresh, showToast }) {
               Only this bundle's data will be exported.
             </p>
             <div style={{ display: "flex", gap: "12px", justifyContent: "center", flexWrap: "wrap" }}>
-              <button
-                className="btn primary-btn"
-                style={{ padding: "12px 24px", fontSize: "0.95rem" }}
-                onClick={() => { setShowExportPicker(false); exportBundle("xlsx"); }}
-              >
-                📥 Download .xlsx
-              </button>
+
               <button
                 className="btn primary-btn"
                 style={{ padding: "12px 24px", fontSize: "0.95rem", background: "#f59e0b", borderColor: "#f59e0b" }}

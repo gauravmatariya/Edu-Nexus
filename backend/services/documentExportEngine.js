@@ -351,14 +351,39 @@ async function _buildAccreditationPack(payload) {
 async function _buildTemplateReplica(payload) {
   const { template, modules, records, instituteName, generatedBy } = payload;
 
-  if (!template?.originalFileData) {
+  if (!template?.originalFileData || !template?.originalFileName?.toLowerCase().endsWith('.xlsx')) {
     const logger = require("../utils/logger");
-    logger.warn("[ExportEngine] TEMPLATE_REPLICA called but no originalFileData found. Falling back to INSTITUTIONAL_REPORT.");
+    logger.warn(`[ExportEngine] TEMPLATE_REPLICA called but no valid Excel originalFileData found (file: ${template?.originalFileName}). Falling back to INSTITUTIONAL_REPORT.`);
     return await _buildInstitutionalReport(payload);
   }
 
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(template.originalFileData);
+  let fileBuffer;
+  if (Buffer.isBuffer(template.originalFileData)) {
+    fileBuffer = template.originalFileData;
+  } else if (template.originalFileData?.buffer) {
+    fileBuffer = Buffer.isBuffer(template.originalFileData.buffer) 
+      ? template.originalFileData.buffer 
+      : Buffer.from(template.originalFileData.buffer);
+  } else if (typeof template.originalFileData === 'string') {
+    // Sometimes files are accidentally saved as base64 strings
+    fileBuffer = Buffer.from(template.originalFileData, 'base64');
+  } else {
+    fileBuffer = Buffer.from(template.originalFileData);
+  }
+  
+  // If it's a base64-encoded string accidentally stored as a buffer (e.g. legacy save bug),
+  // try to decode it. Check for XLSX magic bytes PK (0x50 0x4B).
+  if (fileBuffer[0] !== 0x50 || fileBuffer[1] !== 0x4B) {
+    try {
+      const b64Decoded = Buffer.from(fileBuffer.toString('utf8'), 'base64');
+      if (b64Decoded[0] === 0x50 && b64Decoded[1] === 0x4B) {
+        fileBuffer = b64Decoded;
+      }
+    } catch (e) { /* not base64 — ignore */ }
+  }
+  
+  await workbook.xlsx.load(fileBuffer);
 
   const modArray = modules || [];
   if (modArray.length === 0 && payload.module) {
@@ -366,132 +391,185 @@ async function _buildTemplateReplica(payload) {
   }
 
   for (const mod of modArray) {
-    // 1. Locate the correct sheet for this module
-    let sheet = workbook.worksheets.find(s => s.name === mod.sheetSection);
-    if (!sheet && workbook.worksheets.length > 0) {
-      sheet = workbook.worksheets[0];
-    }
-    if (!sheet) continue;
-
+    const modRecords = (records || []).filter(r => r.moduleName === mod.name || r.moduleId === mod.moduleId);
+    if (modRecords.length === 0) continue;
+    
     const fields = mod.fields || [];
     if (fields.length === 0) continue;
 
-    // 2. Find the header row
-    // We look for the row that has the maximum number of matches with field labels
-    let headerRowNumber = 1;
-    let maxMatches = 0;
+    // 1. Analyze structure based on AI sourceRef
+    let isTableMode = true;
+    const rowCounts = {};
+    let targetSheetName = mod.sheetSection;
     
-    sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-      let matches = 0;
-      row.eachCell({ includeEmpty: false }, (cell) => {
+    for (const f of fields) {
+      if (f.sourceRef) {
+        if (f.sourceRef.sheet && !targetSheetName) targetSheetName = f.sourceRef.sheet;
+        const rIndex = f.sourceRef.rowIndex;
+        if (rIndex !== undefined) {
+          rowCounts[rIndex] = (rowCounts[rIndex] || 0) + 1;
+        }
+      }
+    }
+    
+    let sheet = workbook.worksheets.find(s => s.name === targetSheetName);
+    if (!sheet && workbook.worksheets.length > 0) sheet = workbook.worksheets[0];
+    if (!sheet) continue;
+
+    let anchorHeaderRowNumber = -1; 
+    let maxCount = 0;
+    for (const [rIdx, count] of Object.entries(rowCounts)) {
+      if (count > maxCount) {
+        maxCount = count;
+        // sourceRef.rowIndex is 0-indexed from python, exceljs is 1-indexed
+        anchorHeaderRowNumber = parseInt(rIdx) + 1; 
+      }
+    }
+    
+    if (maxCount < Math.max(3, fields.length * 0.4)) {
+      isTableMode = false; // Scattered form layout
+    }
+
+    if (isTableMode) {
+      // ── TABLE MODE (Dynamic Expansion) ──
+      // Fallback if no sourceRef found
+      if (anchorHeaderRowNumber === -1) {
+        let maxMatches = 0;
+        sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+          let matches = 0;
+          row.eachCell({ includeEmpty: false }, (cell) => {
+            const cellText = String(cell.value || "").trim().toLowerCase();
+            if (fields.some(f => cellText === (f.label||f.name).toLowerCase().trim() || cellText.includes((f.label||f.name).toLowerCase().trim()))) {
+              matches++;
+            }
+          });
+          if (matches > maxMatches) {
+            maxMatches = matches;
+            anchorHeaderRowNumber = rowNumber;
+          }
+        });
+        if (anchorHeaderRowNumber === -1) anchorHeaderRowNumber = 1;
+      }
+      
+      const headerRow = sheet.getRow(anchorHeaderRowNumber);
+      
+      // Map fields to columns exactly
+      const fieldColMap = {}; // field.name -> colNumber (1-indexed)
+      
+      // Use sourceRef if available
+      for (const f of fields) {
+        if (f.sourceRef?.colIndex !== undefined) {
+          fieldColMap[f.name] = f.sourceRef.colIndex + 1;
+        }
+      }
+      
+      // Fallback string matching for unmapped fields
+      headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
         const cellText = String(cell.value || "").trim().toLowerCase();
-        for (const field of fields) {
-          const labelLower = (field.label || field.name || "").toLowerCase().trim();
-          if (cellText === labelLower || cellText.includes(labelLower)) {
-            matches++;
-            break;
+        for (const f of fields) {
+          if (!fieldColMap[f.name]) {
+            const labelLower = (f.label || f.name || "").toLowerCase().trim();
+            if (cellText === labelLower || cellText.includes(labelLower)) {
+              fieldColMap[f.name] = colNumber;
+            }
           }
         }
       });
-      if (matches > maxMatches) {
-        maxMatches = matches;
-        headerRowNumber = rowNumber;
+      
+      // The style template row is the row immediately below the header
+      const styleRowNumber = anchorHeaderRowNumber + 1;
+      const numRecords = modRecords.length;
+      
+      // Count existing empty/dummy rows below header before hitting something else
+      let availableDummyRows = 0;
+      for (let r = styleRowNumber; r <= sheet.rowCount; r++) {
+        const row = sheet.getRow(r);
+        let hasData = false;
+        row.eachCell(c => { if (c.value) hasData = true; });
+        if (!hasData || r === styleRowNumber) availableDummyRows++;
+        else break;
       }
-    });
-
-    const headerRow = sheet.getRow(headerRowNumber);
-    
-    // 3. Map fields to columns
-    const fieldColMap = {}; // field.name -> colNumber
-    const existingCols = new Set();
-    
-    headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-      const cellText = String(cell.value || "").trim().toLowerCase();
-      for (const field of fields) {
-        if (!fieldColMap[field.name]) {
-          const labelLower = (field.label || field.name || "").toLowerCase().trim();
-          if (cellText === labelLower || cellText.includes(labelLower)) {
-            fieldColMap[field.name] = colNumber;
-            existingCols.add(colNumber);
-            break;
+      
+      // We need (numRecords) rows. If we have less, we duplicate the style row.
+      if (numRecords > availableDummyRows && availableDummyRows > 0) {
+        const insertCount = numRecords - availableDummyRows;
+        sheet.duplicateRow(styleRowNumber, insertCount, true);
+        
+        // CRITICAL FIX: ExcelJS `duplicateRow(insert=true)` does NOT shift merged cells downwards!
+        // We manually shift any merges that are below or intersecting the insertion point.
+        const newMerges = {};
+        for (const merge of Object.values(sheet._merges)) {
+          if (merge.top > styleRowNumber) {
+            merge.top += insertCount;
+            merge.bottom += insertCount;
+          } else if (merge.top <= styleRowNumber && merge.bottom >= styleRowNumber) {
+            // Merge spans across the insertion point; expand it
+            merge.bottom += insertCount;
+          }
+          const newAddress = sheet.getCell(merge.top, merge.left).address + ':' + sheet.getCell(merge.bottom, merge.right).address;
+          newMerges[newAddress] = merge;
+        }
+        sheet._merges = newMerges;
+      }
+      
+      // Inject Data Rows
+      for (let i = 0; i < numRecords; i++) {
+        const rec = modRecords[i];
+        const targetRowNumber = styleRowNumber + i;
+        const targetRow = sheet.getRow(targetRowNumber);
+        
+        for (const f of fields) {
+          const colNum = fieldColMap[f.name];
+          if (colNum) {
+            const cell = targetRow.getCell(colNum);
+            const rawVal = (rec.formFields || {})[f.name];
+            cell.value = _formatValue(rawVal, f.type);
+            // We do NOT overwrite styles, keeping original formatting intact
           }
         }
+        targetRow.commit();
       }
-    });
-
-    // 4. Dynamic Template Synchronization (Append missing fields)
-    let nextAvailableCol = 1;
-    while (headerRow.getCell(nextAvailableCol).value) {
-      nextAvailableCol++;
-    }
-    
-    for (const field of fields) {
-      if (!fieldColMap[field.name]) {
-        fieldColMap[field.name] = nextAvailableCol;
-        const newHeaderCell = headerRow.getCell(nextAvailableCol);
-        newHeaderCell.value = field.label || field.name;
-        // Copy style from an existing header cell if possible
-        if (existingCols.size > 0) {
-          const firstExistingCol = Array.from(existingCols)[0];
-          const styleTemplate = headerRow.getCell(firstExistingCol);
-          newHeaderCell.font = styleTemplate.font;
-          newHeaderCell.fill = styleTemplate.fill;
-          newHeaderCell.border = styleTemplate.border;
-          newHeaderCell.alignment = styleTemplate.alignment;
+      
+      // Clear excess dummy rows (only if they are empty of other structures)
+      const endDataRow = styleRowNumber + numRecords - 1;
+      for (let r = endDataRow + 1; r < endDataRow + 10; r++) {
+        const row = sheet.getRow(r);
+        let hasData = false;
+        row.eachCell(c => { if (c.value) hasData = true; });
+        if (!hasData) {
+          row.eachCell(c => { c.value = null; });
+          row.commit();
+        } else {
+          break; // Stop at the first non-empty row (e.g. Footer)
         }
-        nextAvailableCol++;
       }
-    }
-
-    // 5. Inject Data Rows
-    const modRecords = (records || []).filter(r => r.moduleName === mod.name || r.moduleId === mod.moduleId);
-    
-    // The row immediately following the header is usually the first data row (for styles)
-    const styleRowNumber = headerRowNumber + 1;
-    const styleRow = sheet.getRow(styleRowNumber);
-    
-    for (let i = 0; i < modRecords.length; i++) {
-      const rec = modRecords[i];
-      const targetRowNumber = headerRowNumber + 1 + i;
-      const targetRow = sheet.getRow(targetRowNumber);
       
-      // Copy height
-      targetRow.height = styleRow.height;
+    } else {
+      // ── FORM MODE (Scattered Layout) ──
+      // In Form mode, we write only the first record (most current).
+      const rec = modRecords[0];
       
-      for (const field of fields) {
-        const colNum = fieldColMap[field.name];
-        if (colNum) {
-          const cell = targetRow.getCell(colNum);
-          const rawVal = (rec.formFields || {})[field.name];
-          cell.value = _formatValue(rawVal, field.type);
+      for (const f of fields) {
+        let cellToWrite = null;
+        if (f.sourceRef?.coordinate) {
+          // Python LABEL coordinate points to the label cell (e.g., "B2")
+          const labelCell = sheet.getCell(f.sourceRef.coordinate);
           
-          // Clone style from styleRow
-          const styleCell = styleRow.getCell(colNum);
-          if (styleCell) {
-            cell.font = styleCell.font;
-            cell.fill = styleCell.fill;
-            cell.border = styleCell.border;
-            cell.alignment = styleCell.alignment;
-            cell.numFmt = styleCell.numFmt;
-            cell.dataValidation = styleCell.dataValidation;
+          // Try right (same row, next column)
+          const rightCell = sheet.getCell(labelCell.row, labelCell.col + 1);
+          if (!rightCell.value || (f.sampleValues && rightCell.value == f.sampleValues[0])) {
+             cellToWrite = rightCell;
+          } else {
+             // Try below
+             cellToWrite = sheet.getCell(labelCell.row + 1, labelCell.col);
           }
         }
+        
+        if (cellToWrite) {
+          const rawVal = (rec.formFields || {})[f.name];
+          cellToWrite.value = _formatValue(rawVal, f.type);
+        }
       }
-      targetRow.commit();
-    }
-    
-    // Clear any remaining dummy rows below our injected records (e.g. if original template had 5 empty rows)
-    const endDataRow = headerRowNumber + modRecords.length;
-    for (let i = endDataRow + 1; i <= sheet.rowCount; i++) {
-      const rowToClear = sheet.getRow(i);
-      let hasData = false;
-      rowToClear.eachCell((cell) => {
-        if (cell.value) hasData = true;
-        cell.value = null;
-      });
-      // If the row was empty, we can stop clearing to save time
-      if (!hasData && i > endDataRow + 10) break;
-      rowToClear.commit();
     }
   }
 

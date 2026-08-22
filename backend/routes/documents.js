@@ -664,14 +664,11 @@ router.post(
                     }
                   }
                   const overlap = docKeys.length > 0 ? matches / docKeys.length : 0;
-                  logger.info(`[DEBUG] docKeys: ${docKeys}, matches: ${matches}, overlap: ${overlap}`);
                   if (overlap > highestOverlap) {
                     highestOverlap = overlap;
                     bestMatch = rec;
                   }
                 }
-                
-                logger.info(`[DEBUG] highestOverlap for doc: ${highestOverlap}`);
 
                 if (bestMatch && highestOverlap === 1) {
                   // Exactly identical, skip
@@ -695,7 +692,7 @@ router.post(
                     reason: "Updated via AI Import",
                     hash: crypto.createHash("sha256").update(JSON.stringify(snapshot)).digest("hex").substring(0, 32),
                     instituteId: doc.instituteId,
-                  }).catch(console.error);
+                  }).catch(err => logger.warn("Document Lifecycle: RevisionHistory write failed (non-fatal)", { error: err.message }));
                   
                   totalSaved++;
                 } else {

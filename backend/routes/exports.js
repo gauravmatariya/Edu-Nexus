@@ -68,9 +68,18 @@ router.post("/request", authenticateToken, async (req, res) => {
       });
     }
 
-    // Fetch modules
+    // Fetch modules — always enforce institute isolation.
+    // When specific moduleIds are given, verify they belong to the caller's institute
+    // (or are default/system modules). This prevents cross-institute data access.
     const moduleQuery = moduleIds.length > 0
-      ? { moduleId: { $in: moduleIds }, inRecycleBin: { $ne: true } }
+      ? {
+          moduleId: { $in: moduleIds },
+          inRecycleBin: { $ne: true },
+          $or: [
+            { isDefault: true },
+            { instituteName: req.user.instituteName },
+          ],
+        }
       : ADMIN_ROLES.includes(role)
         ? { $or: [{ isDefault: true }, { instituteName: req.user.instituteName }], inRecycleBin: { $ne: true } }
         : { instituteName: req.user.instituteName, role_access: role, inRecycleBin: { $ne: true } };
@@ -159,9 +168,9 @@ router.post("/request", authenticateToken, async (req, res) => {
 
     return res.send(result.buffer);
 
-  } catch (err) {
-    logger.error("[ExportsRoute] Export request failed:", { error: err.message });
-    return res.status(500).json({ error: "Export failed", details: err.message });
+  } catch (engineError) {
+    logger.error("[ExportsRoute] Export request failed:", { error: engineError.message, stack: engineError.stack });
+    return res.status(500).json({ error: "Export failed", details: engineError.message });
   }
 });
 

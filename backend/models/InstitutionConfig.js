@@ -132,8 +132,7 @@ const institutionConfigSchema = new mongoose.Schema(
   }
 );
 
-// Indexes
-institutionConfigSchema.index({ onboardingStatus: 1 });
+// Indexes (onboardingStatus index is declared inline on the field — do not repeat here)
 institutionConfigSchema.index({ country: 1 });
 institutionConfigSchema.index({ "accreditationFrameworks.id": 1 });
 
