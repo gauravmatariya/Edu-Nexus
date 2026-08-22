@@ -216,16 +216,6 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
         {/* AI Assist Panel (moved from floating bottom-right) */}
         <AIAssistPanel currentView={currentView} user={user} />
 
-        {/* AI Chat Toggle */}
-        <button
-          onClick={toggleChat}
-          className="notif-bell-btn theme-toggle"
-          title="Open AI Copilot"
-          aria-label="Toggle AI Chat"
-        >
-          ✨
-        </button>
-
         {/* Theme toggle */}
         <button
           onClick={toggleTheme}

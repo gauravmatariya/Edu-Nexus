@@ -24,6 +24,7 @@ import LoginPage from "./pages/auth/LoginPage";
 import Toast from "./components/common/Toast";
 import Modal from "./components/common/Modal";
 import GlobalAIChat from "./components/common/GlobalAIChat";
+import AIChatFAB from "./components/ai/AIChatFAB";
 // Hooks
 import useAuth  from "./hooks/useAuth";
 import useToast from "./hooks/useToast";
@@ -244,6 +245,7 @@ function App() {
   // ── Render ────────────────────────────────────────────────────────────
   return (
     <div className="app-layout">
+      <AIChatFAB />
 
       {/* ── Sidebar ──────────────────────────────────────────────── */}
       <Sidebar
