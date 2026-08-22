@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 // eslint-disable-next-line
 // eslint-disable-next-line
-import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, submitRecord, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment, changeModuleTemplate, duplicateModule, fetchBundles, createBundle as apiCreateBundle, updateBundle as apiUpdateBundle, deleteBundle as apiDeleteBundle } from "../../services/api";
+import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, submitRecord, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment, changeModuleTemplate, duplicateModule, fetchBundles, createBundle as apiCreateBundle, updateBundle as apiUpdateBundle, deleteBundle as apiDeleteBundle, fetchAssignedModules, submitAssignedModule } from "../../services/api";
 import { autoSelectIcon } from "../../utils/iconService";
 import AIManager from "./AIManager";
 import AutoFillDialog    from "./AutoFillDialog";
@@ -62,13 +62,16 @@ function useBundleRegistry(modules, showToast, onModulesRefresh) {
   useEffect(() => {
     // Reconstruct mapping based on the module's bundleId field
     const map = {};
+    const defaultBundle = bundles.find(b => b.isDefault) || bundles[0];
     modules.forEach((m) => {
       if (m.bundleId) {
-        map[m.moduleId] = m.bundleId;
+        map[m.moduleId || m._id] = m.bundleId;
+      } else if (m.isAssigned && defaultBundle) {
+        map[m.moduleId || m._id] = defaultBundle.id;
       }
     });
     setModuleBundleMap(map);
-  }, [modules]);
+  }, [modules, bundles]);
 
   const createBundle = async (bundleDef) => {
     try {
@@ -177,8 +180,34 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error("Request timed out. Check your connection.")), 10000)
       );
-      const data = await Promise.race([fetchModules(), timeoutPromise]);
-      setModules(data || []);
+      
+      const standardPromise = fetchModules();
+      // Allow Assigned Modules to fail silently if not accessible
+      const assignedPromise = fetchAssignedModules().catch(() => ({ assignments: [] }));
+
+      const [standardData, assignedData] = await Promise.race([
+        Promise.all([standardPromise, assignedPromise]),
+        timeoutPromise
+      ]);
+      
+      const normalModules = standardData || [];
+      const assignedModulesRaw = assignedData?.assignments || [];
+
+      // Map assigned modules to standard format so they blend in perfectly
+      const mappedAssigned = assignedModulesRaw.map(a => ({
+        _id: a._id,
+        isAssigned: true,
+        moduleId: a.moduleId || a._id,
+        name: a.moduleName,
+        icon: a.moduleIcon,
+        fields: a.moduleFields || [],
+        formData: a.formData,
+        status: a.status,
+        batchId: a.batchId,
+        sheetSection: a.moduleName // fallback for sheetSection if needed
+      }));
+
+      setModules([...normalModules, ...mappedAssigned]);
     } catch (e) {
       console.error("Failed to load modules:", e);
       const msg = e.message || "Failed to load modules";
@@ -297,6 +326,16 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const handleFormSave = async (moduleData, formValues, recordId) => {
     try {
       const userId = localStorage.getItem("auth_userId");
+      
+      // If this is an assigned module, submit it using the designated API
+      if (moduleData.isAssigned) {
+        await submitAssignedModule(moduleData._id, formValues);
+        showToast?.(`✅ ${moduleData.name} submitted successfully`);
+        onRefresh?.();
+        loadModules(); // Reload to update status if backend changes it
+        return true;
+      }
+
       const moduleId = moduleData.moduleId || moduleData._id;
       // First save it as draft
       const saveRes = await saveUserData(userId, moduleId, moduleData.name, formValues, recordId);
@@ -308,7 +347,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
       onRefresh?.();
       return true;
     } catch (e) {
-      const msg = e.response?.data?.message || e.message || "Failed to submit data";
+      const msg = e.response?.data?.message || e.response?.data?.error || e.message || "Failed to submit data";
       console.error("handleFormSave error:", msg, e);
       showToast?.(msg, "error");
       throw e;
@@ -942,19 +981,23 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
   useEffect(() => {
     fetchUserData(userId).then(data => {
       let hasData = false;
-      if (data.modules && data.modules[module.name]) {
+      if (data && data.modules && data.modules[module.name]) {
         const savedVals = data.modules[module.name];
         setValues(savedVals);
-        // check if at least one value is non-empty
-        hasData = Object.values(savedVals).some(v => v !== null && v !== undefined && String(v).trim() !== "");
-      } else {
-        // If no saved draft, check if we pre-filled from importedRecords
-        hasData = Object.values(values).some(v => v !== null && v !== undefined && String(v).trim() !== "");
+        // check if user has real non-empty saved data (ignoring default select options)
+        hasData = fields.some(f => {
+          const val = savedVals[f.name];
+          if (val === null || val === undefined || String(val).trim() === "") return false;
+          if (f.type === "select" && f.options?.length && val === f.options[0]) return false;
+          return true;
+        });
+      } else if (module.hasImportedData && Array.isArray(module.importedRecords) && module.importedRecords.length > 0) {
+        hasData = true;
       }
       setAutoFillPhase(hasData ? "form" : "dialog");
     }).catch(err => {
       console.error(err);
-      setAutoFillPhase("form");
+      setAutoFillPhase("dialog");
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [module.name, userId]);
@@ -1163,7 +1206,7 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
           fieldCount={fields.length}
           onAutoFill={handleAutoFill}
           onManual={() => setAutoFillPhase("form")}
-          onClose={onCancel}
+          onClose={() => setAutoFillPhase("form")}
         />
       </Portal>
     );
@@ -1200,9 +1243,22 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
     <form className="glass-form module-form animate-slide-up" onSubmit={handleSubmit} style={{marginTop:"16px", position: "relative"}}>
       <div className="module-form-header">
         <h3 className="section-title"><span className="module-form-icon">{module.icon}</span> {module.name}</h3>
-        <div style={{display: "flex", gap: "12px", alignItems: "center"}}>
+        <div style={{display: "flex", gap: "10px", alignItems: "center"}}>
+          <button
+            type="button"
+            className="ai-autofill-btn"
+            onClick={() => setAutoFillPhase("dialog")}
+            title="Auto-fill form with AI from your knowledge base"
+          >
+            <span className="ai-autofill-sparkle-icon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z" />
+              </svg>
+            </span>
+            <span>AI Auto-Fill</span>
+          </button>
           <span className="module-record-badge">{fields.length} fields</span>
-          <button type="button" className="btn primary-btn small-btn" onClick={openAddBuilder} style={{padding: "4px 10px", fontSize: "0.85rem", boxShadow: "none"}}>
+          <button type="button" className="btn icon-btn small-btn" onClick={openAddBuilder} style={{padding: "4px 10px", fontSize: "0.85rem", boxShadow: "none"}}>
              + Add Field
           </button>
         </div>
@@ -1413,6 +1469,19 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
             onClick={() => document.getElementById(`change-template-${module.moduleId || module.name}`).click()}
           >
             📎 Change Template
+          </button>
+          <button
+            type="button"
+            className="ai-autofill-btn"
+            onClick={() => setAutoFillPhase("dialog")}
+            title="Open AI Auto-Fill / Manual options"
+          >
+            <span className="ai-autofill-sparkle-icon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z" />
+              </svg>
+            </span>
+            <span>AI Auto-Fill</span>
           </button>
           <button 
             type="button" 

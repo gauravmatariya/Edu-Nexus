@@ -209,7 +209,6 @@ const MENU = {
   faculty: [
     { view: "facultyDashboard", icon: <DashboardIcon />, label: "Dashboard" },
     { view: "aiCopilot",        icon: <SparkleIcon />,   label: "AI Copilot" },
-    { view: "assignedModules",  icon: <MyModulesIcon />, label: "My Modules" },
     { view: "moduleManager",    icon: <FormIcon />,      label: "Add New Module" },
     { view: "excelManager",     icon: <DatabaseIcon />,  label: "Data Manager" },
     { view: "exportCenter",     icon: <ExportIcon />,    label: "Export" },

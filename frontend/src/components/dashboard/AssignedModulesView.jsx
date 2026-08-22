@@ -289,7 +289,7 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
           fieldCount={fields.length}
           onAutoFill={handleAutoFill}
           onManual={() => setAutoFillPhase("form")}
-          onClose={onBack}
+          onClose={() => setAutoFillPhase("form")}
         />
       </Portal>
     );
@@ -374,7 +374,24 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
             <span className="module-form-icon">{assignment.moduleIcon}</span>
             {assignment.moduleName}
           </h3>
-          <span className="module-record-badge">{fields.length} fields</span>
+          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+            {!isSubmitted && (
+              <button
+                type="button"
+                className="ai-autofill-btn"
+                onClick={() => setAutoFillPhase("dialog")}
+                title="Auto-fill form with AI from your knowledge base"
+              >
+                <span className="ai-autofill-sparkle-icon">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z" />
+                  </svg>
+                </span>
+                <span>AI Auto-Fill</span>
+              </button>
+            )}
+            <span className="module-record-badge">{fields.length} fields</span>
+          </div>
         </div>
 
         <div className="input-grid">
@@ -467,6 +484,19 @@ function AssignedModuleForm({ assignment, onBack, showToast, onRefresh }) {
               onClick={onBack}
             >← Back</button>
             <div style={{ display: "flex", gap: "10px" }}>
+              <button
+                type="button"
+                className="ai-autofill-btn"
+                onClick={() => setAutoFillPhase("dialog")}
+                title="Open AI Auto-Fill / Manual options"
+              >
+                <span className="ai-autofill-sparkle-icon">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z" />
+                  </svg>
+                </span>
+                <span>AI Auto-Fill</span>
+              </button>
               <button
                 type="button"
                 className="btn small-btn"
