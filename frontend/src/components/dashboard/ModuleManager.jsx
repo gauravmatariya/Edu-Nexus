@@ -949,7 +949,7 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
         hasData = Object.values(savedVals).some(v => v !== null && v !== undefined && String(v).trim() !== "");
       } else {
         // If no saved draft, check if we pre-filled from importedRecords
-        hasData = Object.values(values).some(v => v !== null && v !== undefined && String(v).trim() !== "");
+        hasData = Boolean(module.hasImportedData && Array.isArray(module.importedRecords) && module.importedRecords.length > 0);
       }
       setAutoFillPhase(hasData ? "form" : "dialog");
     }).catch(err => {
