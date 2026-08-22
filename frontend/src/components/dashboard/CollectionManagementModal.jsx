@@ -52,6 +52,9 @@ export default function CollectionManagementModal({
       setBinEntries(prev => prev.filter(e => e.binId !== binId));
       setBinModuleCache(prev => { const next = { ...prev }; delete next[binId]; return next; });
       setExpandedBinIds(prev => { const next = new Set(prev); next.delete(binId); return next; });
+      // Signal ModuleManager to refresh so restored modules appear in "Add New Module"
+      window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "bundle_restored", name } }));
+      alert(`Restored "${name}" successfully! It will now appear under "Add New Module".`);
     } catch (err) {
       alert('Restore failed: ' + err.message);
     }
@@ -101,6 +104,8 @@ export default function CollectionManagementModal({
           e.binId === binId ? { ...e, moduleCount: Math.max(0, (e.moduleCount || 1) - 1) } : e
         ));
       }
+      // Signal ModuleManager to refresh — restored module appears in "Add New Module"
+      window.dispatchEvent(new CustomEvent("bundles_changed", { detail: { action: "module_restored", moduleId } }));
     } catch (err) {
       alert('Restore failed: ' + (err.response?.data?.error || err.message));
     }

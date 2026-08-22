@@ -194,6 +194,7 @@ export default function ModuleFormEngine({
   onCancel,
   onClear,
   showToast,
+  onValuesChange,  // optional: called whenever form values change, for parent read
 }) {
   const userId = user?.userId || localStorage.getItem("auth_userId");
   const moduleId = module?.moduleId || module?.name;
@@ -228,9 +229,10 @@ export default function ModuleFormEngine({
   const handleAutosaveIntercepted = useCallback(async (values, recordId) => {
     formValuesRef.current = values;
     markDirty();
+    onValuesChange?.(values);  // forward to parent for export
     const result = await onAutosave?.(values, recordId);
     return result;
-  }, [onAutosave, markDirty]);
+  }, [onAutosave, markDirty, onValuesChange]);
 
   // Intercept onSave — update local status after submit
   const handleSaveIntercepted = useCallback(async (values, recordId) => {

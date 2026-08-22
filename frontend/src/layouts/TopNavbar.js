@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, memo } from "react";
 import ProfileDropdown from "../components/ProfileDropdown";
 import { useTheme } from "../contexts/ThemeContext";
-import { useIntelligence } from "../contexts/IntelligenceContext";
 import { checkGoogleStatus, disconnectGoogleDrive, fetchNotifications, markNotificationRead } from "../services/api";
 import AIAssistPanel from "../components/ai/AIAssistPanel";
 
@@ -104,7 +103,6 @@ const TopNavbar = memo(function TopNavbar({ user, currentView, onNavigate, onLog
   const rd        = ROLE_DISPLAY[user?.role] || { label: "User", color: "#94a3b8" };
   const pageTitle = VIEW_TITLES[currentView] || "Portal";
   const { theme, toggleTheme, isDark } = useTheme();
-  const { toggleChat } = useIntelligence();
 
   // ── Drive state ────────────────────────────────────────────────────────
   const [connected, setConnected] = useState(false);

@@ -13,6 +13,7 @@ import { analyzeAutoFill, learnAutoFill } from "../../services/api";
 import Portal from "../common/Portal";
 import CollectionManagementModal from "./CollectionManagementModal";
 import ModuleFormEngine from "./ModuleFormEngine"; // Phase 4
+import ExportModal from "./ExportModal";
 
 // ── Icons ──
 function PlusIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>; }
@@ -156,6 +157,8 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [activeModule, setActiveModule] = useState(null);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFormValues, setExportFormValues] = useState({});
   const [filledModules, setFilledModules] = useState({});
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showCreateBundleModal, setShowCreateBundleModal] = useState(false);
@@ -499,7 +502,29 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
         <div className="form-header-bar">
           <button className="btn icon-btn" onClick={() => setActiveModule(null)}>← Back to Modules</button>
           <h2>{activeModule.icon} {activeModule.name}</h2>
-          <span className="module-record-badge">{activeModule.fields.length} fields</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <span className="module-record-badge">{activeModule.fields.length} fields</span>
+            <button
+              className="btn small-btn aim-trigger-btn"
+              style={{ padding: "5px 14px", fontSize: "0.82rem", boxShadow: "none", display: "flex", alignItems: "center", gap: "6px" }}
+              onClick={() => {
+                setExportFormValues(exportFormValues);
+                setShowExportModal(true);
+              }}
+              title="Smart Export — export data strictly mapped to your format schema"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              Export
+            </button>
+            <button
+              className="btn small-btn"
+              style={{ padding: "5px 14px", fontSize: "0.82rem", background: "var(--bg-secondary)", border: "1px solid var(--surface-border)", color: "var(--text-secondary)" }}
+              onClick={() => setEditingModule(activeModule)}
+              title="Customize this module's fields and settings"
+            >
+              ⚙️ Customize
+            </button>
+          </div>
         </div>
         <ModuleFormEngine
           module={activeModule}
@@ -509,7 +534,18 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           onCancel={() => setActiveModule(null)}
           onClear={() => { removeFilledModule(activeModule.moduleId); setActiveModule(null); }}
           showToast={showToast}
+          onValuesChange={(vals) => setExportFormValues(vals)}
         />
+        {showExportModal && (
+          <Portal>
+            <ExportModal
+              module={activeModule}
+              currentValues={exportFormValues}
+              onClose={() => setShowExportModal(false)}
+              showToast={showToast}
+            />
+          </Portal>
+        )}
       </div>
     );
   }
@@ -1596,7 +1632,7 @@ function ModuleFormModal({ mode, module, onClose, onSubmit, onDelete, showToast 
       <div className="modal-box glass-form mm-modal-scale" onClick={e => e.stopPropagation()} style={{ maxWidth: 600, maxHeight: "85vh", overflowY: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <h3 style={{ margin: 0 }}>{isEdit ? "🛠️ Customize Module" : "✨ Create New Module"}</h3>
-          {isEdit && module.hasTemplate && (
+          {isEdit && (
             <div>
               <input
                 type="file"
