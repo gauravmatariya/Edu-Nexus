@@ -991,8 +991,9 @@ export function DynamicForm({ module, onSave, onAutosave, onCancel, onClear, onT
           if (f.type === "select" && f.options?.length && val === f.options[0]) return false;
           return true;
         });
-      } else if (module.hasImportedData && Array.isArray(module.importedRecords) && module.importedRecords.length > 0) {
-        hasData = true;
+      } else {
+        // If no saved draft, check if we pre-filled from importedRecords
+        hasData = Boolean(module.hasImportedData && Array.isArray(module.importedRecords) && module.importedRecords.length > 0);
       }
       setAutoFillPhase(hasData ? "form" : "dialog");
     }).catch(err => {
