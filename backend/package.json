@@ -23,6 +23,7 @@
   "description": "",
   "dependencies": {
     "@supabase/supabase-js": "^2.100.1",
+    "@xmldom/xmldom": "^0.9.12",
     "adm-zip": "^0.6.0",
     "axios": "^1.18.1",
     "bcryptjs": "^3.0.3",
