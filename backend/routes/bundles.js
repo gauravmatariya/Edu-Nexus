@@ -23,6 +23,10 @@ const CollectionBin = require("../models/CollectionBin");
 const { authenticateToken } = require("../middleware/auth");
 const sseEmitter = require("../services/sseEmitter");
 const knowledge  = require("../services/knowledge");
+const multer     = require("multer");
+const { aggregateAndInject } = require("../services/excelAggregator");
+
+const upload = multer({ storage: multer.memoryStorage() });
 
 const getUploadedByUserId = (req) => {
   return (req.user?.userId || req.user?._id || "").toString();
@@ -38,6 +42,29 @@ function invalidateBundleCaches() {
     }
   } catch (_) {}
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /:bundleId/export-full — 1:1 Strict Template Injection Export
+// ─────────────────────────────────────────────────────────────────────────────
+router.post("/:bundleId/export-full", authenticateToken, upload.single("document"), async (req, res) => {
+  try {
+    const { bundleId } = req.params;
+    const { instituteName } = req.user;
+    
+    if (!req.file) {
+      return res.status(400).json({ error: "No template file provided." });
+    }
+
+    const modifiedBuffer = await aggregateAndInject(bundleId, instituteName, req.file.buffer);
+
+    res.setHeader("Content-Disposition", `attachment; filename="Bundle_Export_${bundleId}.xlsx"`);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.send(modifiedBuffer);
+  } catch (error) {
+    console.error("Bundle Export Error:", error);
+    res.status(500).json({ error: error.message || "Failed to export bundle." });
+  }
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET / — List all active bundles for the user's institute or their own bundles

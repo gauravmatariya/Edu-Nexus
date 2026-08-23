@@ -481,6 +481,17 @@ export const exportAssignedModuleReport = (moduleId = "") => {
   });
 };
 
+// ── Export Bundle (1:1 Template Injection) ────────────────────────────────
+export const exportBundleFull = (bundleId, file) => {
+  const formData = new FormData();
+  formData.append("document", file);
+  
+  return backendApi.post(`/api/bundles/${bundleId}/export-full`, formData, {
+    responseType: "blob",
+    headers: { "Content-Type": "multipart/form-data" }
+  });
+};
+
 export const exportTemplateReport = (moduleId) => {
   const fullUrl = `/api/assigned-modules/admin/export/template?moduleId=${moduleId}`;
   backendApi.get(fullUrl, { responseType: "blob" }).then(response => {

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { fetchModules, createModule, updateModule, deleteModule, submitBulkActivity, updateModuleRoleAccess, saveUserData, submitRecord, fetchUserData, clearUserData, sendAllModules, resetAllModules, sendModule, sendModuleBatch, fetchFacultyDepartments, fetchFacultyByDepartment, changeModuleTemplate, duplicateModule, fetchBundles, createBundle as apiCreateBundle, updateBundle as apiUpdateBundle, deleteBundle as apiDeleteBundle, fetchAssignedModules, submitAssignedModule } from "../../services/api";
 import { autoSelectIcon } from "../../utils/iconService";
 import AIManager from "./AIManager";
+import AnimatedExportButton from "./AnimatedExportButton";
 import AutoFillDialog    from "./AutoFillDialog";
 import AutoFillProgress  from "./AutoFillProgress";
 import AutoFillPreview   from "./AutoFillPreview";
@@ -769,6 +770,7 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
                   <SettingsIcon/> Customize
                 </button>
               </div>
+              <AnimatedExportButton onClick={() => setShowExportModal(true)} />
               <button className="btn primary-btn small-btn" style={{background:"linear-gradient(135deg,#10b981,#059669)"}} onClick={() => setShowCreateModal(true)}>
                 <PlusIcon/> Create Form
               </button>
@@ -941,6 +943,26 @@ function ModuleManager({ showToast, onRefresh, onNavigate }) {
           <AIManager
             onClose={() => setShowAIManager(false)}
             onModulesCreated={loadModules}
+            showToast={showToast}
+          />
+        </Portal>
+      )}
+
+      {/* ── Smart Export Modal (Collection level) ── */}
+      {showExportModal && !activeModule && (
+        <Portal>
+          <ExportModal
+            module={{
+              name: activeBundle ? activeBundle.name : "All Modules",
+              icon: activeBundle ? (activeBundle.icon || "📦") : "📦",
+              bundleId: activeBundleId,
+              fields: activeBundle
+                ? getModulesForBundle(activeBundleId, modules).flatMap(m => m.fields || [])
+                : modules.flatMap(m => m.fields || []),
+              hasTemplate: false,
+            }}
+            currentValues={exportFormValues}
+            onClose={() => setShowExportModal(false)}
             showToast={showToast}
           />
         </Portal>

@@ -15,7 +15,7 @@
 
 import React, { useState, useRef } from "react";
 import { smartExport } from "../../services/aiExportMapper";
-import { changeModuleTemplate } from "../../services/api";
+import { changeModuleTemplate, exportBundleFull } from "../../services/api";
 import "./ExportModal.css";
 
 const DOWNLOAD_FORMATS = [
@@ -30,10 +30,13 @@ export default function ExportModal({ module, currentValues, onClose, showToast 
     module.hasTemplate ? "original" : "upload"
   );
   const [uploadedFields, setUploadedFields] = useState(null);
+  const [uploadedBundleFile, setUploadedBundleFile] = useState(null); // New state for bundle template file
   const [uploading, setUploading]     = useState(false);
   const [exporting, setExporting]     = useState(false);
   const [aiStatus, setAiStatus]       = useState("");
   const fileInputRef = useRef(null);
+
+  const isBundle = !!module.bundleId;
 
   // ── Determine active schema fields ──────────────────────────────────────
   const activeFields = schemaSource === "original"
@@ -44,14 +47,19 @@ export default function ExportModal({ module, currentValues, onClose, showToast 
   const handleSchemaUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    
+    if (isBundle) {
+      setUploadedBundleFile(file);
+      setAiStatus(`✅ Template loaded: ${file.name}`);
+      return;
+    }
+
     setUploading(true);
     setAiStatus("📡 Analyzing uploaded schema…");
     try {
       const formData = new FormData();
       formData.append("document", file);
       // Use changeModuleTemplate in READ-ONLY probe mode:
-      // We use a special moduleId "probe" to signal the backend we only want
-      // parsed field names and NOT to overwrite any existing module.
       const res = await changeModuleTemplate(`probe_${module.moduleId || module.name}`, formData);
       if (res.newFields && res.newFields.length > 0) {
         setUploadedFields(res.newFields.map(f => ({ ...f, options: Array.isArray(f.options) ? f.options : [] })));
@@ -72,6 +80,41 @@ export default function ExportModal({ module, currentValues, onClose, showToast 
 
   // ── Run export pipeline ──────────────────────────────────────────────────
   const handleExport = async () => {
+    if (isBundle) {
+      if (!uploadedBundleFile) {
+        showToast?.("Please upload a template file first.", "error");
+        return;
+      }
+      setExporting(true);
+      setStep("mapping");
+      try {
+        setAiStatus("🤖 Compiling bundle data and injecting into template…");
+        const response = await exportBundleFull(module.bundleId, uploadedBundleFile);
+        
+        const blob = new Blob([response.data], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+        const dlUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = `Bundle_Export_${module.name}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(dlUrl);
+        a.remove();
+        
+        setStep("done");
+        showToast?.(`✅ Bundle exported successfully`, "success");
+      } catch (err) {
+        setAiStatus("❌ Export failed: " + (err.message || "Unknown error"));
+        showToast?.(err.message || "Export failed", "error");
+        setStep("choose");
+      } finally {
+        setExporting(false);
+      }
+      return;
+    }
+
     if (activeFields.length === 0) {
       showToast?.("Please select or upload a target schema first.", "error");
       return;
@@ -132,7 +175,7 @@ export default function ExportModal({ module, currentValues, onClose, showToast 
             <div className="export-section">
               <p className="export-section-label">Export Schema</p>
 
-              {module.hasTemplate ? (
+              {module.hasTemplate && !isBundle ? (
                 <div className="export-schema-badge original">
                   <span>✅</span>
                   <div>
@@ -145,14 +188,23 @@ export default function ExportModal({ module, currentValues, onClose, showToast 
                   <div className="export-schema-badge manual">
                     <span>📋</span>
                     <div>
-                      <strong>Custom Export Format</strong>
-                      <p>Upload a target format file (Excel, PDF, CSV, Word) to define the export schema. Only fields in that schema will appear in the export.</p>
+                      {isBundle ? (
+                        <>
+                          <strong>Strict 1:1 Excel Clone</strong>
+                          <p>Upload your Excel template. The system will compile data from all modules in this collection and strictly inject it into your template, preserving 100% of the original styling.</p>
+                        </>
+                      ) : (
+                        <>
+                          <strong>Custom Export Format</strong>
+                          <p>Upload a target format file to define the export schema. Only fields in that schema will appear in the export.</p>
+                        </>
+                      )}
                     </div>
                   </div>
-                  {uploadedFields && (
+                  {(uploadedFields || uploadedBundleFile) && (
                     <div className="export-schema-loaded">
                       <span className="export-schema-loaded-dot" />
-                      <strong>{uploadedFields.length} schema fields loaded</strong>
+                      <strong>{isBundle ? "Template Loaded" : `${uploadedFields?.length} schema fields loaded`}</strong>
                       <button
                         className="export-schema-change-btn"
                         onClick={() => fileInputRef.current?.click()}
@@ -169,7 +221,7 @@ export default function ExportModal({ module, currentValues, onClose, showToast 
                     accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ods,.txt,.rtf,.ppt,.pptx"
                     onChange={handleSchemaUpload}
                   />
-                  {!uploadedFields && (
+                  {!(uploadedFields || uploadedBundleFile) && (
                     <button
                       className="export-upload-btn"
                       onClick={() => fileInputRef.current?.click()}
@@ -188,31 +240,35 @@ export default function ExportModal({ module, currentValues, onClose, showToast 
             </div>
 
             {/* Strict Exclusion Rule Callout */}
-            <div className="export-exclusion-rule">
-              <span>🔒</span>
-              <p><strong>Strict Schema Mode:</strong> Only fields defined in the selected schema will appear in the export. All other data fields are automatically excluded.</p>
-            </div>
+            {!isBundle && (
+              <div className="export-exclusion-rule">
+                <span>🔒</span>
+                <p><strong>Strict Schema Mode:</strong> Only fields defined in the selected schema will appear in the export. All other data fields are automatically excluded.</p>
+              </div>
+            )}
 
             {/* Format Selection */}
-            <div className="export-section">
-              <p className="export-section-label">Output Format</p>
-              <div className="export-format-grid">
-                {DOWNLOAD_FORMATS.map((f) => (
-                  <button
-                    key={f.id}
-                    className={`export-format-btn ${format === f.id ? "active" : ""}`}
-                    onClick={() => setFormat(f.id)}
-                  >
-                    <span className="export-format-icon">{f.icon}</span>
-                    {f.label}
-                    {format === f.id && <span className="export-format-check">✓</span>}
-                  </button>
-                ))}
+            {!isBundle && (
+              <div className="export-section">
+                <p className="export-section-label">Output Format</p>
+                <div className="export-format-grid">
+                  {DOWNLOAD_FORMATS.map((f) => (
+                    <button
+                      key={f.id}
+                      className={`export-format-btn ${format === f.id ? "active" : ""}`}
+                      onClick={() => setFormat(f.id)}
+                    >
+                      <span className="export-format-icon">{f.icon}</span>
+                      {f.label}
+                      {format === f.id && <span className="export-format-check">✓</span>}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Schema Preview */}
-            {activeFields.length > 0 && (
+            {!isBundle && activeFields.length > 0 && (
               <div className="export-section">
                 <p className="export-section-label">
                   Schema Preview
@@ -235,11 +291,11 @@ export default function ExportModal({ module, currentValues, onClose, showToast 
               <button
                 className="export-run-btn"
                 onClick={handleExport}
-                disabled={activeFields.length === 0 || uploading}
+                disabled={(isBundle ? !uploadedBundleFile : activeFields.length === 0) || uploading}
               >
-                {activeFields.length === 0
+                {(isBundle ? !uploadedBundleFile : activeFields.length === 0)
                   ? "Upload Schema to Continue"
-                  : `🚀 Export as ${format.toUpperCase()}`}
+                  : `🚀 Export Data`}
               </button>
             </div>
           </>
