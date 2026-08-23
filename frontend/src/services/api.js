@@ -170,6 +170,27 @@ export const changeModuleTemplate = (moduleId, fileData) => backendApi.post(`/ap
 
 export const exportModuleTemplate = (moduleId, formData, format = "original") =>
   backendApi.post(`/api/modules/${moduleId}/export-template`, { formData, format }, { responseType: "blob" });
+
+/**
+ * exportSavedTemplate — Strict 1:1 template export for AI-imported modules.
+ *
+ * Calls POST /api/modules/:moduleId/export-saved-template which:
+ *   1. Loads the stored ModuleTemplate binary from the database
+ *   2. Fetches all ActivityRecords for this module
+ *   3. Injects values via xlsx-populate (zero style mutation)
+ *   4. Returns the filled .xlsx as a blob
+ *
+ * Use this when module.hasTemplate === true (bypasses the upload modal).
+ *
+ * @param {string} moduleId  — The module's moduleId string (NOT MongoDB _id)
+ * @returns {Promise}        — Axios response with data as Blob
+ */
+export const exportSavedTemplate = (moduleId) =>
+  backendApi.post(
+    `/api/modules/${moduleId}/export-saved-template`,
+    {},
+    { responseType: "blob" }
+  );
 export const fetchUsers = (page = 1, limit = 50) =>
   backendApi.get("/api/users", { params: { page, limit } }).then((r) => r.data);
 

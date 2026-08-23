@@ -16,11 +16,12 @@ const AssignedModule = require("../models/AssignedModule");
 const Notification = require("../models/Notification");
 const ModuleTemplate = require("../models/ModuleTemplate");
 const { authenticateToken, authorizeRoles } = require("../middleware/auth");
-const cache            = require("../config/cache");
-const schemaEvolution  = require("../services/schemaEvolution");   // Phase 4
-const moduleLifecycle  = require("../services/moduleLifecycle");    // Phase 4
-const sseEmitter       = require("../services/sseEmitter");         // Phase 4
-const mongoose         = require("mongoose");
+const cache                 = require("../config/cache");
+const schemaEvolution       = require("../services/schemaEvolution");    // Phase 4
+const moduleLifecycle       = require("../services/moduleLifecycle");     // Phase 4
+const sseEmitter            = require("../services/sseEmitter");          // Phase 4
+const { injectIntoTemplate } = require("../services/strictTemplateExport"); // Export fix
+const mongoose              = require("mongoose");
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 const VALID_FIELD_TYPES = new Set(["text", "number", "date", "time", "month", "url", "textarea", "select", "email", "file", "checklist", "year", "phone", "checkbox", "radio", "signature", "table", "section", "richtext"]);
@@ -1150,5 +1151,117 @@ router.get("/:id/lifecycle-history", authenticateToken, authorizeRoles("institut
     res.status(500).json({ error: err.message });
   }
 });
+
+// ── POST /:moduleId/export-saved-template ──────────────────────────────────
+//
+// STRICT 1:1 TEMPLATE EXPORT — for modules with hasTemplate: true
+// (i.e. imported via AI Manager and already have a stored ModuleTemplate).
+//
+// Logic:
+//   1. Verify module exists and hasTemplate is true
+//   2. Load ModuleTemplate.originalFileData (the raw .xlsx binary)
+//   3. Fetch all ActivityRecords for this module scoped to the caller's institute
+//   4. Call strictTemplateExport.injectIntoTemplate() — value-only injection,
+//      zero style mutation guaranteed by xlsx-populate's XML-level write
+//   5. Stream the resulting buffer as a .xlsx download
+//
+router.post(
+  "/:moduleId/export-saved-template",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const { moduleId } = req.params;
+      const { userId, instituteName, role } = req.user;
+
+      // ── 1. Load module ──
+      const mod = await Module.findOne({ moduleId }).lean();
+      if (!mod) {
+        return res.status(404).json({ error: "Module not found." });
+      }
+      if (!mod.hasTemplate) {
+        return res.status(400).json({
+          error:
+            "This module does not have a saved template. Use the upload flow instead.",
+        });
+      }
+
+      // ── 2. Load the stored template binary ──
+      const template = await ModuleTemplate.findOne({ moduleId }).lean();
+      if (!template || !template.originalFileData) {
+        return res.status(404).json({
+          error:
+            "Template file not found in database. Please re-import the module via AI Manager.",
+        });
+      }
+
+      const origName = template.originalFileName || `${mod.name}.xlsx`;
+      const isXlsx =
+        (template.originalMimeType || "").includes("spreadsheet") ||
+        (template.originalMimeType || "").includes("excel") ||
+        origName.match(/\.(xlsx|xls)$/i);
+
+      if (!isXlsx) {
+        return res.status(422).json({
+          error:
+            "Saved template is not an Excel file (.xlsx/.xls). Only Excel templates support strict formatting preservation.",
+        });
+      }
+
+      // ── 3. Fetch records scoped to institute + module ──
+      //     Admins see all institute records; faculty/students see their own.
+      const ADMIN_ROLES = [
+        "super_admin",
+        "university_admin",
+        "institute_admin",
+        "admin",
+      ];
+      const recordQuery = {
+        moduleId,
+        inRecycleBin: { $ne: true },
+        status: { $nin: ["Archived", "Deprecated", "Superseded"] },
+      };
+      if (ADMIN_ROLES.includes(role)) {
+        if (instituteName) recordQuery.instituteId = instituteName;
+      } else {
+        recordQuery.userUUID = userId;
+      }
+
+      const ActivityRecord = require("../models/ActivityRecord");
+      const records = await ActivityRecord.find(recordQuery)
+        .sort({ createdAt: 1 })
+        .lean();
+
+      // ── 4. Inject data into template using xlsx-populate (value-only) ──
+      const outputBuffer = await injectIntoTemplate(
+        template.originalFileData,
+        mod,
+        records
+      );
+
+      // ── 5. Stream as download ──
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const safeModName = mod.name.replace(/[^a-zA-Z0-9\-_]/g, "_");
+      const fileName = `${safeModName}_${dateStr}.xlsx`;
+
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${encodeURIComponent(fileName)}"`
+      );
+      res.setHeader("X-Record-Count", String(records.length));
+      return res.send(outputBuffer);
+    } catch (err) {
+      console.error("[StrictTemplateExport] Route error:", err);
+      return res.status(500).json({
+        error: "Export failed.",
+        details: err.message,
+      });
+    }
+  }
+);
 
 module.exports = router;

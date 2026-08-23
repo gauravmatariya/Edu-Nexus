@@ -1,161 +1,234 @@
-const ExcelJS = require('exceljs');
-const { Module } = require('../models/Module');
-const ActivityRecord = require('../models/ActivityRecord');
+/**
+ * services/excelAggregator.js
+ *
+ * Bundle Export Engine — Aggregates all module data and injects it into a
+ * user-supplied Excel template using xlsx-populate for strict formatting
+ * preservation.
+ *
+ * ABSOLUTE RULES (non-negotiable for NAAC/Government compliance):
+ *  ✅ Only cell.value() writes are permitted.
+ *  ❌ Never call cell.style(), cell.fill(), cell.font(), cell.border().
+ *  ❌ Never call sheet.insertRow() — breaks merged cell coordinates.
+ *  ✅ Write into existing pre-formatted slot rows only.
+ *  ✅ Blank unused slots with cell.value(null) — styles are untouched.
+ */
+
+"use strict";
+
+const XlsxPopulate = require("xlsx-populate");
+const { Module } = require("../models/Module");
+const ActivityRecord = require("../models/ActivityRecord");
+
+// ── Value formatter ───────────────────────────────────────────────────────────
+
+function _fmt(val, fieldType) {
+  if (val === null || val === undefined || val === "") return null;
+  if (fieldType === "date") {
+    const d = new Date(val);
+    if (!isNaN(d.getTime()))
+      return d.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+  }
+  if (fieldType === "month") {
+    const d = new Date(val);
+    if (!isNaN(d.getTime()))
+      return d.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  }
+  if (Array.isArray(val)) return val.join(", ");
+  if (typeof val === "object") return JSON.stringify(val);
+  return String(val);
+}
+
+// ── Safe cell text extractor ──────────────────────────────────────────────────
+
+function _txt(v) {
+  if (!v) return "";
+  if (typeof v === "object" && v.richText) {
+    return v.richText.map((r) => r.text || "").join("");
+  }
+  return String(v).trim();
+}
+
+// ── Main function ─────────────────────────────────────────────────────────────
 
 /**
- * Aggregates all data from all modules in a bundle and injects it into the provided Excel template.
- * @param {string} bundleId 
- * @param {string} instituteName 
- * @param {Buffer} templateBuffer 
- * @returns {Promise<Buffer>} Modified workbook buffer
+ * Aggregates all data from all modules in a bundle and injects it into the
+ * provided Excel template. Returns a Buffer ready for HTTP streaming.
+ *
+ * @param {string} bundleId
+ * @param {string} instituteName
+ * @param {Buffer} templateBuffer  — raw .xlsx binary uploaded by user
+ * @returns {Promise<Buffer>}
  */
 async function aggregateAndInject(bundleId, instituteName, templateBuffer) {
-  // 1. Fetch all modules for this bundle
+  // ── 1. Fetch bundle modules ──
   const modules = await Module.find({ bundleId }).lean();
-  const moduleIds = modules.map(m => m.moduleId);
-  
   if (modules.length === 0) {
     throw new Error("No modules found for this collection.");
   }
+  const moduleIds = modules.map((m) => m.moduleId);
 
-  // 2. Fetch all records for these modules for the given institute
+  // ── 2. Fetch submitted records ──
   const records = await ActivityRecord.find({
     moduleId: { $in: moduleIds },
     instituteId: instituteName,
-    inRecycleBin: { $ne: true }
+    inRecycleBin: { $ne: true },
   }).lean();
 
   if (records.length === 0) {
     throw new Error("No submitted records found for this collection.");
   }
 
-  // 3. Load user template
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(templateBuffer);
-  
-  // 4. Scan and inject data per sheet
-  for (const sheet of workbook.worksheets) {
-    const originalRows = [];
-    sheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
-      // row.values can contain rich text objects if formatted, we need raw text for matching
-      let rowValues = [];
-      if (Array.isArray(row.values)) {
-        rowValues = row.values.map(v => {
-          if (v && typeof v === 'object' && v.richText) {
-            return v.richText.map(rt => rt.text).join('');
-          }
-          return v;
-        });
-      } else if (row.values) {
-          // If sparse object
-          const maxCol = Math.max(...Object.keys(row.values).map(Number).filter(n => !isNaN(n)));
-          for(let i=0; i<=maxCol; i++) {
-              let v = row.values[i];
-              if (v && typeof v === 'object' && v.richText) {
-                  rowValues[i] = v.richText.map(rt => rt.text).join('');
-              } else {
-                  rowValues[i] = v;
-              }
-          }
+  // ── 3. Load workbook via xlsx-populate (XML-level, zero style serialization) ──
+  const workbook = await XlsxPopulate.fromDataAsync(templateBuffer);
+
+  // ── 4. Process each sheet ──
+  for (const sheet of workbook.sheets()) {
+    const usedRange = sheet.usedRange();
+    if (!usedRange) continue;
+
+    const lastRow = usedRange.endCell().rowNumber();
+    const lastCol = usedRange.endCell().columnNumber();
+
+    // Build snapshot of row values for header detection
+    const rowSnapshots = []; // 0-indexed, rowSnapshots[r-1] = array of strings (1-indexed cols)
+    for (let r = 1; r <= lastRow; r++) {
+      const vals = [];
+      for (let c = 1; c <= lastCol; c++) {
+        try {
+          vals[c] = _txt(sheet.cell(r, c).value());
+        } catch {
+          vals[c] = "";
+        }
       }
-      originalRows.push({ rowNumber, values: rowValues, originalRow: row });
-    });
-    
+      rowSnapshots.push({ rowNumber: r, vals });
+    }
+
+    // ── 5. Find the best header row for each module ──
     const headerMappings = [];
-    
-    // Detect header rows for each module
+
     for (const mod of modules) {
       if (!mod.fields || mod.fields.length === 0) continue;
-      
-      const modLabels = mod.fields.map(f => (f.label || f.name || "").toLowerCase().trim());
-      let bestMatch = { rowIndex: -1, score: 0 };
-      
-      for (let i = 0; i < originalRows.length; i++) {
-        const rowVals = originalRows[i].values;
-        if (!rowVals) continue;
-        
-        let matchCount = 0;
-        for (let j = 1; j < rowVals.length; j++) {
-          if (!rowVals[j]) continue;
-          const cellStr = String(rowVals[j]).toLowerCase().trim();
-          if (modLabels.includes(cellStr) || modLabels.some(l => cellStr.includes(l))) {
-            matchCount++;
+
+      const modLabels = mod.fields.map((f) =>
+        (f.label || f.name || "").toLowerCase().trim()
+      );
+
+      let bestRow = -1,
+        bestScore = 0;
+
+      for (const { rowNumber, vals } of rowSnapshots) {
+        let score = 0;
+        for (let c = 1; c < vals.length; c++) {
+          const txt = (vals[c] || "").toLowerCase().trim();
+          if (!txt) continue;
+          if (modLabels.some((l) => l && (txt === l || txt.includes(l)))) {
+            score++;
           }
         }
-        
-        // Threshold: at least 2 fields matched, or all fields if the module has <2 fields
-        const required = Math.min(2, modLabels.length);
-        if (matchCount >= required && matchCount > bestMatch.score) {
-          bestMatch = { rowIndex: i + 1, score: matchCount, matchedRow: rowVals };
+        const threshold = Math.min(2, modLabels.length);
+        if (score >= threshold && score > bestScore) {
+          bestScore = score;
+          bestRow = rowNumber;
         }
       }
-      
-      if (bestMatch.rowIndex > 0) {
+
+      if (bestRow > 0) {
         headerMappings.push({
-          module: mod,
-          headerRowNumber: bestMatch.rowIndex,
-          matchedRow: bestMatch.matchedRow
+          mod,
+          headerRow: bestRow,
+          headerVals: rowSnapshots[bestRow - 1].vals,
         });
       }
     }
-    
-    // Sort descending by row number to allow safe row insertion without affecting upper row indices
-    headerMappings.sort((a, b) => b.headerRowNumber - a.headerRowNumber);
-    
-    for (const mapping of headerMappings) {
-      const { module: mod, headerRowNumber, matchedRow } = mapping;
-      const modRecords = records.filter(r => r.moduleId === mod.moduleId);
-      
+
+    // Process bottom-to-top so row numbers above are unaffected
+    headerMappings.sort((a, b) => b.headerRow - a.headerRow);
+
+    for (const { mod, headerRow, headerVals } of headerMappings) {
+      const modRecords = records.filter((r) => r.moduleId === mod.moduleId);
       if (modRecords.length === 0) continue;
-      
-      const colMap = {};
-      for (let j = 1; j < matchedRow.length; j++) {
-        if (!matchedRow[j]) continue;
-        const cellStr = String(matchedRow[j]).toLowerCase().trim();
-        const matchedField = mod.fields.find(f => 
-          (f.label && cellStr.includes(f.label.toLowerCase().trim())) || 
-          (f.name && cellStr.includes(f.name.toLowerCase().trim()))
+
+      // ── 6. Build field→column map ──
+      const colMap = {}; // fieldName → 1-indexed colNumber
+      for (let c = 1; c < headerVals.length; c++) {
+        const txt = (headerVals[c] || "").toLowerCase().trim();
+        if (!txt) continue;
+        const field = mod.fields.find(
+          (f) =>
+            (f.label && txt.includes(f.label.toLowerCase().trim())) ||
+            (f.name && txt.includes(f.name.toLowerCase().trim()))
         );
-        if (matchedField) {
-          colMap[j] = matchedField.name;
-        }
+        if (field && !colMap[field.name]) colMap[field.name] = c;
       }
-      
-      // Inject records
-      for (let i = 0; i < modRecords.length; i++) {
-        // Reverse order so they end up in normal order (since we insert at the same index)
-        const record = modRecords[modRecords.length - 1 - i]; 
-        const formFields = record.formFields || {};
-        
-        // Insert empty row
-        const newRow = sheet.insertRow(headerRowNumber + 1, []);
-        const headerRowObj = sheet.getRow(headerRowNumber);
-        
-        for (const colIdx of Object.keys(colMap)) {
-          const fieldName = colMap[colIdx];
-          const val = formFields[fieldName];
-          const cell = newRow.getCell(Number(colIdx));
-          cell.value = val !== undefined && val !== null ? String(val) : "";
-          
-          // Clone style from header but remove bold formatting to differentiate data from header
-          const headerCell = headerRowObj.getCell(Number(colIdx));
-          if (headerCell.style) {
-             cell.style = JSON.parse(JSON.stringify(headerCell.style));
-             if (cell.style.font) {
-                 cell.style.font.bold = false;
-             }
+
+      if (Object.keys(colMap).length === 0) continue;
+
+      // ── 7. Count pre-formatted slot rows below the header ──
+      // A slot row is one with no substantial text content (just borders/colors from the template).
+      let slotCount = 0;
+      for (let r = headerRow + 1; r <= Math.min(headerRow + 200, lastRow + 50); r++) {
+        let hasSubstantial = false;
+        for (let c = 1; c <= lastCol; c++) {
+          try {
+            const v = _txt(sheet.cell(r, c).value());
+            if (v.length > 2 && isNaN(Number(v))) {
+              hasSubstantial = true;
+              break;
+            }
+          } catch {
+            break;
           }
         }
-        newRow.commit();
+        if (hasSubstantial) break;
+        slotCount++;
+      }
+      // Always have at least 1 slot
+      if (slotCount === 0) slotCount = 1;
+
+      // ── 8. VALUE-ONLY INJECTION ───────────────────────────────────────────
+      // ABSOLUTE RULE: ONLY cell.value() writes below this line.
+      // Do NOT add .style(), .fill(), .font(), or .border() calls — ever.
+      // ─────────────────────────────────────────────────────────────────────
+      for (let i = 0; i < modRecords.length; i++) {
+        const rec = modRecords[i];
+        const formFields = rec.formFields || {};
+        // Clamp to last slot — never overflow into the next template section
+        const targetRow = headerRow + 1 + Math.min(i, slotCount - 1);
+
+        for (const [fieldName, colNum] of Object.entries(colMap)) {
+          const field = mod.fields.find((f) => f.name === fieldName);
+          const rawVal = formFields[fieldName];
+          try {
+            // ── ONLY cell.value() — no style writes ──
+            sheet.cell(targetRow, colNum).value(_fmt(rawVal, field?.type));
+          } catch {
+            /* merged cell or out-of-range — skip silently */
+          }
+        }
+      }
+
+      // ── 9. Clear unused slot rows (values only, styles fully preserved) ──
+      if (slotCount > modRecords.length) {
+        for (let i = modRecords.length; i < slotCount; i++) {
+          const clearRow = headerRow + 1 + i;
+          for (const colNum of Object.values(colMap)) {
+            try {
+              sheet.cell(clearRow, colNum).value(null);
+            } catch {
+              /* merged — skip */
+            }
+          }
+        }
       }
     }
   }
 
-  // 5. Generate and return final buffer
-  const outBuffer = await workbook.xlsx.writeBuffer();
-  return outBuffer;
+  // ── 10. Output ──
+  return workbook.outputAsync({ type: "nodebuffer" });
 }
 
-module.exports = {
-  aggregateAndInject
-};
+module.exports = { aggregateAndInject };
